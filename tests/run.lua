@@ -362,6 +362,42 @@ fire("CHAT_MSG_LOOT", "Healz ha seleccionado Necesidad para: " .. ring)
 assert(#C.openRolls() == 0, "fuera de instancias no se anota")
 print("tiradas OK")
 
+-- WoW Forever (motor nuevo): los links vienen coloreados con «|cnIQ<calidad>:» en vez del hex. Antes
+-- quedaban con calidad 0 y no se anotaba ni el botín ni ninguna tirada.
+function IsInInstance() return true, "party" end
+function GetInstanceInfo() return "Stratholme", "party", 1, "Normal", 5, 0, false, 329 end
+local evBefore = #events("^lt1;") + #events("^rl1;")
+local helm = "|cnIQ3:|Hitem:13359::::::::60:::::|h[Yelmo de Balnazzar]|h|r"
+local boots = "|cnIQ4:|Hitem:18721::::::::60:::::|h[Botas de Barón]|h|r"
+local greens = "|cnIQ2:|Hitem:10087::::::::60:::::|h[Guantes de baron]|h|r"
+fire("CHAT_MSG_LOOT", "Healz recibe botín: " .. boots .. ".")
+fire("CHAT_MSG_LOOT", "Recibes botín: " .. greens .. ".") -- verde: no es botín de instancia
+fire("ENCOUNTER_END", 472, "Barón Osahendido", 1, 5, 1)
+fire("CHAT_MSG_LOOT", "Healz ha seleccionado Necesidad para: " .. helm)
+fire("CHAT_MSG_LOOT", "Has seleccionado Codicia para: " .. helm)
+fire("CHAT_MSG_LOOT", "Tirada de Necesidad - 63 por " .. helm .. " de Healz")
+fire("CHAT_MSG_LOOT", "Tirada de Codicia - Roguebash saca 18 por " .. helm)
+fire("CHAT_MSG_LOOT", "Healz gana: " .. helm)
+fire("CHAT_MSG_LOOT", "Has seleccionado Codicia para: " .. greens)
+fire("CHAT_MSG_LOOT", "Has ganado: " .. greens)
+local flt = events("^lt1;")
+assert(flt[#flt]:match("^lt1;;%d+;Healz;329;1;18721;1;Stratholme$"), flt[#flt])
+local frl = events("^rl1;")
+assert(frl[#frl - 1]:match(";329;1;Stratholme;13359;3;Yelmo de Balnazzar;w;Healz;n;63;Barón Osahendido;Healz:n:63,Roguebash:g:18$"), frl[#frl - 1])
+assert(frl[#frl]:match(";10087;2;Guantes de baron;w;Roguebash;g;;"), frl[#frl])
+assert(#events("^lt1;") + #events("^rl1;") == evBefore + 3)
+-- Un link sin color reconocible: la calidad se le pregunta al juego.
+local savedCItem = C_Item
+C_Item = { GetItemQualityByID = function(id) return id == 22691 and 4 or nil end }
+fire("CHAT_MSG_LOOT", "Healz recibe botín: |cnPURE_RED_COLOR:|Hitem:22691::::::::60:::::|h[Corrupción]|h|r.")
+C_Item = savedCItem
+flt = events("^lt1;")
+assert(flt[#flt]:match(";22691;1;Stratholme$"), flt[#flt])
+assert(#C.openRolls() == 0)
+function IsInInstance() return false end
+function GetInstanceInfo() return "Minas de la Muerte", "party", 1, "Normal", 5, 0, false, 36 end
+print("Forever (|cnIQ) OK")
+
 -- Reenvío: las tiradas y el botín salen por el canal; lo recibido se guarda una vez con quién lo mandó
 -- y se le reenvía al que entra si lo conocimos después de su última salida.
 function IsInInstance() return true, "party" end

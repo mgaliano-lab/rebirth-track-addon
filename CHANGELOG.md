@@ -13,6 +13,18 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.14.2] - 2026-11-30
+
+### Para todos
+
+- **Tiradas y botín de instancias en WoW Forever**: desde la 0.14.0 el addon no anotaba ninguna tirada ni el botín raro o mejor de las mazmorras y bandas en Forever, aunque fueras con todo actualizado. Ahora sí: quién eligió Necesidad, Codicia o Paso, qué sacó cada uno, quién ganó y quién se llevó cada ítem llegan al sitio.
+
+### Técnico
+
+- `Collect.lua`: `quality(link)` solo entendía el color hex (`|cffa335ee`). El cliente de Forever (motor nuevo, build 1.60.x, igual que retail desde la 11.1.5) colorea los links con `|cnIQ4:`, así que todo daba calidad 0 y se cortaba en el umbral de `lt1` (≥3) y de `rl1` (≥2). Ahora lee `|cnIQ<n>:` y `|cnITEM_QUALITY<n>_COLOR:`, después el hex, y si no, le pregunta al juego (`C_Item.GetItemQualityByID`, `GetItemInfo`).
+- Evidencia: en el sitio no había ningún `lt1` ni `rl1` en `game_events`, y los últimos `RebirthTrack.lua` subidos (addon 0.14.1, sesiones con jefes en Forever) tenían `relay` vacío y cientos de `bf1`: la app y la web los habrían recibido, el addon no los anotaba.
+- Pruebas en `tests/run.lua`: botín y tiradas con links `|cnIQ` y textos en español (verde que no entra como botín, ganador y números), y un link sin color reconocible que resuelve con `C_Item.GetItemQualityByID`.
+
 ## [0.14.1] - 2026-11-24
 
 ### Para todos

@@ -636,9 +636,24 @@ local function getLootPatterns()
   return lootPatterns
 end
 local QUALITY = { ["9d9d9d"] = 0, ffffff = 1, ["1eff00"] = 2, ["0070dd"] = 3, a335ee = 4, ff8000 = 5, e6cc80 = 6 }
+-- La calidad de un ítem a partir de su link. Los clientes viejos lo colorean con «|cffa335ee»; los de
+-- motor nuevo (WoW Forever, retail desde la 11.1.5) con «|cnIQ4:» (o el nombre del color global), sin
+-- hex. Si el link no dice, se le pregunta al juego por el ítem.
 local function quality(link)
+  local q = link:match("|cnIQ(%d+):") or link:match("|cnITEM_QUALITY(%d+)_COLOR:")
+  if q then return tonumber(q) end
   local hex = link:match("|c%x%x(%x%x%x%x%x%x)")
-  return hex and QUALITY[hex:lower()] or 0
+  if hex and QUALITY[hex:lower()] then return QUALITY[hex:lower()] end
+  local id = tonumber(link:match("item:(%d+)"))
+  if id and C_Item and C_Item.GetItemQualityByID then
+    local ok, v = pcall(C_Item.GetItemQualityByID, id)
+    if ok and type(v) == "number" then return v end
+  end
+  if id and GetItemInfo then
+    local ok, _, _, v = pcall(GetItemInfo, link)
+    if ok and type(v) == "number" then return v end
+  end
+  return 0
 end
 
 local function onLoot(msg)
