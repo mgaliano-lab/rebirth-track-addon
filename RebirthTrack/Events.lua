@@ -28,7 +28,7 @@ local DISCORD_URL = "https://discord.com/channels/1560770278701797547/1560771901
 local TEXTS = {
   es = {
     title = "Eventos de la guild", none = "No hay eventos abiertos. Los arma el organizador en el sitio o en Discord.",
-    discordTip = "Recomendado: anotate por Discord en #calendario-raids (te avisa cuando te confirman). Link:",
+    discordTip = "Mejor anotate por Discord en |cffffffff#calendario-raids|r: te avisa cuando te confirman.",
     copy = "Copiar link", copyHint = "Ctrl+C para copiar · Esc para cerrar",
     signup = "Anotarme", change = "Cambiar", leave = "Bajarme", back = "‹ Volver", alt = "Alternativo", altTip = "Es un personaje alternativo: no ocupa lugar, el organizador puede usarlo en lugar de tu principal.",
     how = "¿Cómo vas?", people = "Anotados", tanks = "Tanques", healers = "Sanadores", dps = "DPS",
@@ -41,7 +41,7 @@ local TEXTS = {
   },
   en = {
     title = "Guild events", none = "No open events. The organizer creates them on the site or on Discord.",
-    discordTip = "Recommended: sign up on Discord in #calendario-raids (it lets you know when you're confirmed). Link:",
+    discordTip = "Better sign up on Discord in |cffffffff#calendario-raids|r: it lets you know when you're confirmed.",
     copy = "Copy link", copyHint = "Ctrl+C to copy · Esc to close",
     signup = "Sign up", change = "Change", leave = "Leave", back = "‹ Back", alt = "Alternate", altTip = "It is an alternate character: takes no spot, the organizer can use it instead of your main one.",
     how = "How are you going?", people = "Signed up", tanks = "Tanks", healers = "Healers", dps = "DPS",
@@ -221,7 +221,30 @@ local function loadWeb()
 end
 
 -- ── Acciones ─────────────────────────────────────────────────────────────────────────────
-local function eventName(e) return e.instance ~= "" and e.instance or e.name end
+-- El nombre del evento viene de Discord: markdown (**negrita**, __, ~~, `) y emojis que las fuentes del
+-- juego dibujan como cuadrados. Se dejan solo letras y signos que se ven, y se corta a `max` caracteres.
+local function cleanText(s, max)
+  s = tostring(s or "")
+  s = s:gsub("|", "")                                        -- secuencias de escape del juego
+  s = s:gsub("[\240-\244][\128-\191][\128-\191][\128-\191]", " ") -- fuera del plano básico (emojis)
+  s = s:gsub("\226[\152-\159][\128-\191]", " ")              -- símbolos y dingbats (U+2600–27BF)
+  s = s:gsub("\226\172[\128-\191]", " ")                     -- flechas y estrellas (U+2B00–2B3F)
+  s = s:gsub("\239\184[\128-\143]", ""):gsub("\226\128\141", "") -- selectores de variante y ZWJ
+  s = s:gsub("[%*_~`]", " "):gsub("<a?:[%w_]+:%d+>", " ")    -- markdown y emojis propios de Discord
+  s = s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+  s = s:gsub("^[%p ]+$", "")                                 -- si quedó solo puntuación, nada
+  if max then
+    local n, cut = 0, nil
+    for pos in s:gmatch("()[^\128-\191]") do n = n + 1; if n > max then cut = pos; break end end
+    if cut then s = s:sub(1, cut - 1):gsub(" $", "") .. "…" end
+  end
+  return s
+end
+local function eventName(e) return cleanText(e.instance ~= "" and e.instance or e.name, 40) end
+local function subtitle(e)
+  local n = cleanText(e.name, 40)
+  return (n ~= "" and n:lower() ~= (e.instance or ""):lower()) and n or nil
+end
 
 local function signUp(ev, spec, alt)
   local e = store().defs[tostring(ev)] and parseEv(store().defs[tostring(ev)])
@@ -273,17 +296,24 @@ local function create()
   local U = ns.ui
   win = U.window("RebirthTrackEventsFrame", WIN_W, WIN_H, "", { point = { "CENTER", 0, 40 } })
   win.tip = U.font(win, "GameFontHighlightSmall", U.C.muted, "LEFT")
-  win.tip:SetPoint("TOPLEFT", 12, win.top - 8); win.tip:SetWidth(WIN_W - 130)
+  win.tip:SetPoint("TOPLEFT", 12, win.top - 6); win.tip:SetSize(WIN_W - 140, 36)
   if win.tip.SetWordWrap then win.tip:SetWordWrap(true) end
+  if win.tip.SetJustifyV then win.tip:SetJustifyV("MIDDLE") end
+  if win.tip.SetMaxLines then win.tip:SetMaxLines(2) end
   win.copyBtn = U.button(win, "", "pri", function() copyBox(store().discord or DISCORD_URL) end)
-  win.copyBtn:SetPoint("TOPRIGHT", -12, win.top - 10)
+  win.copyBtn:SetPoint("TOPRIGHT", -12, win.top - 13)
   U.hline(win, win.top - 48, 0)
   win.rows = {}
   for i = 1, 6 do
     local r = U.row(win, ROW_H, i)
     r:SetPoint("TOPLEFT", 1, win.top - 50 - (i - 1) * ROW_H); r:SetPoint("TOPRIGHT", -1, win.top - 50 - (i - 1) * ROW_H)
-    r.t1 = U.font(r, "GameFontNormal", U.C.gold, "LEFT"); r.t1:SetPoint("TOPLEFT", 12, -8); r.t1:SetWidth(WIN_W - 130)
-    r.t2 = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.t2:SetPoint("TOPLEFT", 12, -28); r.t2:SetWidth(WIN_W - 130)
+    -- Una línea cada texto, cortada con «…» si no entra: así nunca se pisan.
+    r.t1 = U.font(r, "GameFontNormal", U.C.gold, "LEFT"); r.t1:SetPoint("TOPLEFT", 12, -9); r.t1:SetSize(WIN_W - 130, 16)
+    r.t2 = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.t2:SetPoint("TOPLEFT", 12, -29); r.t2:SetSize(WIN_W - 130, 14)
+    for _, fs in ipairs({ r.t1, r.t2 }) do
+      if fs.SetWordWrap then fs:SetWordWrap(false) end
+      if fs.SetMaxLines then fs:SetMaxLines(1) end
+    end
     r.btn = U.button(r, "", "pri", function(self) sel = self.ev; wantAlt = false; pickSpec = nil; refresh() end)
     r.btn:SetPoint("RIGHT", -12, 0)
     win.rows[i] = r
@@ -292,7 +322,8 @@ local function create()
   -- Detalle de un evento: «¿Cómo vas?», alternativo, anotarse/bajarse y la lista por rol.
   win.det = CreateFrame("Frame", nil, win)
   win.det:SetPoint("TOPLEFT", 0, win.top - 50); win.det:SetPoint("BOTTOMRIGHT", 0, 40)
-  win.dTitle = U.font(win.det, "GameFontNormal", U.C.gold, "LEFT"); win.dTitle:SetPoint("TOPLEFT", 12, -6); win.dTitle:SetWidth(WIN_W - 24)
+  win.dTitle = U.font(win.det, "GameFontNormal", U.C.gold, "LEFT"); win.dTitle:SetPoint("TOPLEFT", 12, -6); win.dTitle:SetSize(WIN_W - 24, 16)
+  if win.dTitle.SetWordWrap then win.dTitle:SetWordWrap(false) end
   win.dMe = U.font(win.det, "GameFontHighlightSmall", U.C.text, "LEFT"); win.dMe:SetPoint("TOPLEFT", 12, -26); win.dMe:SetWidth(WIN_W - 24)
   win.dHow = U.label(win.det, ""); win.dHow:SetPoint("TOPLEFT", 12, -48)
   win.specBtns = {}
@@ -310,7 +341,9 @@ local function create()
   win.list = U.font(win.det, "GameFontHighlightSmall", U.C.text, "LEFT"); win.list:SetPoint("TOPLEFT", 12, -152); win.list:SetWidth(WIN_W - 24)
   if win.list.SetWordWrap then win.list:SetWordWrap(true) end
   if win.list.SetJustifyV then win.list:SetJustifyV("TOP") end
+  -- El pie (con «Volver») solo existe en el detalle; en la lista no hay nada que poner ahí.
   local ft = U.footer(win, 36)
+  win.foot = ft
   win.back = U.button(ft, "", nil, function() sel = nil; refresh() end)
   win.back:SetPoint("LEFT", 10, 0)
 end
@@ -321,20 +354,21 @@ function refresh()
   if not win or not win:IsShown() then return end
   local U = ns.ui
   win.title:SetText(T("title"))
-  win.tip:SetText(T("discordTip") .. "\n|cff" .. U.HEX.text .. (store().discord or DISCORD_URL) .. "|r")
+  win.tip:SetText(T("discordTip"))
   win.copyBtn:SetLabel(T("copy"))
   win.back:SetLabel(T("back"))
   local list = events()
   local e = sel and store().defs[tostring(sel)] and parseEv(store().defs[tostring(sel)])
   if sel and not e then sel = nil end
-  win.det:SetShown(e and true or false); win.back:SetShown(e and true or false)
+  win.det:SetShown(e and true or false); win.back:SetShown(e and true or false); win.foot:SetShown(e and true or false)
   win.empty:SetShown(not e and #list == 0); win.empty:SetText(T("none"))
   for i, r in ipairs(win.rows) do
     local ev = not e and list[i]
     r:SetShown(ev and true or false)
     if ev then
       local mine = mySignup(ev.id)
-      r.t1:SetText(eventName(ev) .. (ev.name ~= "" and ev.name ~= ev.instance and ("|cff" .. U.HEX.muted .. " · " .. ev.name .. "|r") or ""))
+      local sub = subtitle(ev)
+      r.t1:SetText(eventName(ev) .. (sub and ("|cff" .. U.HEX.muted .. " · " .. sub .. "|r") or ""))
       r.t2:SetText(T("when"):format(fmtWhen(ev.starts), counts(ev)) .. (ev.state ~= "o" and (" · " .. T("closed")) or ""))
       r.btn.ev = ev.id
       r.btn:SetLabel((mine and mine.state == "a") and T("change") or T("signup"))
@@ -416,5 +450,5 @@ f:SetScript("OnEvent", function(_, event)
 end)
 
 -- Para las pruebas (tests/run.lua).
-ns._events = { parseEv = parseEv, parseSu = parseSu, acceptEv = acceptEv, acceptSu = acceptSu, events = events, signUp = signUp, leave = leave,
-  loadWeb = loadWeb, mySignup = mySignup, store = store, SPECS = SPECS, open = open, refresh = function() return refresh() end }
+ns._events = { cleanText = cleanText, subtitle = subtitle, parseEv = parseEv, parseSu = parseSu, acceptEv = acceptEv, acceptSu = acceptSu, events = events, signUp = signUp, leave = leave,
+  loadWeb = loadWeb, mySignup = mySignup, store = store, SPECS = SPECS, open = open, refresh = function() return refresh() end, win = function() return win end }
