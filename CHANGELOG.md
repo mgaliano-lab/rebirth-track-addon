@@ -13,6 +13,20 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.15.0] - 2026-12-01
+
+### Para todos
+
+- **Eventos de la guild**: en la ventana principal hay un mosaico nuevo, **Eventos** (también `/rt eventos`), con los eventos abiertos (por ejemplo, Onyxia), los cupos por rol y quién está anotado. Te anotás con el personaje que tenés conectado eligiendo **¿Cómo vas?** (por ejemplo «DPS Sombras» o «Sanador Sagrado»). Si es un personaje de reserva, marcás **Alternativo**. También te podés bajar.
+- La inscripción viaja por la guild hasta alguien que tenga la app, así llega al sitio aunque vos no la tengas. Lo recomendado igual es anotarse por **Discord** en #calendario-raids, que te avisa cuando el organizador te confirma: la ventana trae el link para copiar.
+
+### Técnico
+
+- `Events.lua` nuevo. Formatos compartidos con `shared/eventSignup.ts` del sitio: `ev1` (evento, del sitio al juego: Plans.lua `RebirthTrackEvents` y de addon en addon) y `es1` (inscripción, del juego al sitio: `RebirthTrackDB.eventsData.signups`, lo sube la app). Las recibidas por el canal se guardan con `@remitente;` adelante.
+- Canal RTK1: `A;ev1;…` (evento), `S;es1;…` (inscripción) y `G;desde` (al entrar; responde con hasta 10 eventos y 30 inscripciones abiertas). Gana siempre la línea más nueva; un evento borrado en el sitio (`x`) no vuelve con una línea vieja, y lo que Plans.lua ya no lista se saca.
+- La tabla de ramas por clase (rol + rama de Forever) está duplicada a propósito de `SPECS` en el sitio; Chamán Mejora y Druida Combate feral también pueden ir de tanque.
+- Ventana principal: una fila más de mosaicos (`UI_H` 492), con contador de eventos abiertos sin anotarse.
+
 ## [0.14.2] - 2026-11-30
 
 ### Para todos
