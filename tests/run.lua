@@ -20,6 +20,7 @@ assert(loadfile("RebirthTrack/Recruit.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Plan.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Council.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Requests.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Events.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Professions.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Vendors.lua"))("RebirthTrack", ns)
 fire("ADDON_LOADED", "RebirthTrack")
@@ -1761,3 +1762,77 @@ do
   GetUnitName, GetNormalizedRealmName, GetRealmName = realName, realNorm, realRealm
   print("pedidos: Forever sin reino, repetidos y admin = GM OK")
 end
+
+-- Eventos con inscripción (Events.lua): lo del sitio, anotarse, bajarse y el reenvío por la guild.
+do
+  local E = ns._events
+  local function lastSent(pat) for i = #sentAddon, 1, -1 do local m = sentAddon[i]; if m[1] == "RTK1" and m[2]:match(pat) then return m[2] end end end
+  RebirthTrackDB.eventsData = nil
+  local now = time()
+  -- La línea del sitio (shared/eventSignup.ts): ida y vuelta.
+  local line = "ev1;54;" .. (now - 100) .. ";" .. (now + 86400) .. ";o;Onyxia;Guarida de Onyxia;3/7/30;1/0/2;Silver_Hands:t:protection:m,Don:d:combat:k"
+  local e = E.parseEv(line)
+  assert(e and e.id == 54 and e.slots[3] == 30 and e.counts[1] == 1 and #e.people == 2 and e.people[1].name == "Silver Hands" and e.people[2].spot == "k", "ev1")
+  assert(not E.parseEv("ev1;x;1;2;o;a;b;1/1/1;0/0/0;"), "id inválido")
+  -- Plans.lua: entra y se reenvía a la guild; una línea vieja después no lo pisa.
+  RebirthTrackEvents = { at = now - 100, discord = "https://discord.com/channels/1/2", lines = { anniversary = { line } } }
+  assert(E.loadWeb() == 1, "carga el evento del sitio")
+  assert(lastSent("^A;ev1;54;"), "lo reenvía a la guild")
+  assert(E.store().discord == "https://discord.com/channels/1/2", "toma el link del canal")
+  assert(not E.acceptEv("ev1;54;" .. (now - 200) .. ";" .. (now + 86400) .. ";o;Viejo;X;1/1/1;0/0/0;"), "una versión vieja no pisa")
+  assert(#E.events() == 1, "se ve el evento")
+  -- Anotarse con el personaje conectado (pícaro): rama válida de su clase.
+  assert(not E.signUp(54, "holy", false), "un pícaro no va de sanador")
+  local r = E.signUp(54, "combat", false)
+  assert(r and r.state == "a", "anotado")
+  local sent = lastSent("^S;es1;54;")
+  assert(sent == "S;es1;54;Player-6065-044C2423;Roguebash;Nightslayer;ROGUE;combat;" .. now .. ";a;0", tostring(sent))
+  assert(E.mySignup(54).spec == "combat", "la ve como propia")
+  assert(ns.eventsBadge() == 0, "ya anotado: sin aviso en el mosaico")
+  -- Bajarse en el mismo segundo: gana igual (la hora sube uno).
+  local x = E.leave(54)
+  assert(x and x.state == "x" and x.at == now + 1, "baja")
+  assert(lastSent("^S;es1;54;Player%-6065%-044C2423;.*;x;0$"), "la baja sale por el canal")
+  assert(ns.eventsBadge() == 1, "evento abierto sin anotarse")
+  -- La de otro miembro, por el canal: se guarda con «@remitente;» (así el sitio sabe por dónde llegó).
+  local other = "es1;54;Player-6065-0411;Healz;Nightslayer;PRIEST;holy;" .. (now - 50) .. ";a;1"
+  fire("CHAT_MSG_ADDON", "RTK1", "S;" .. other, "GUILD", "Healz-Nightslayer")
+  assert(E.store().signups["54:Player-6065-0411"] == "@Healz-Nightslayer;" .. other, tostring(E.store().signups["54:Player-6065-0411"]))
+  fire("CHAT_MSG_ADDON", "RTK1", "S;es1;54;Player-6065-0411;Healz;Nightslayer;PRIEST;shadow;" .. (now - 60) .. ";a;0", "GUILD", "Otro-Dreamscythe")
+  assert(E.parseSu(E.store().signups["54:Player-6065-0411"]).spec == "holy", "una más vieja no pisa")
+  -- Alguien entra y pide: se le mandan el evento y las inscripciones abiertas.
+  local before = #sentAddon
+  fire("CHAT_MSG_ADDON", "RTK1", "G;0", "GUILD", "Otro-Dreamscythe")
+  local gotA, gotS = false, 0
+  for i = before + 1, #sentAddon do
+    if sentAddon[i][2]:match("^A;ev1;54;") then gotA = true end
+    if sentAddon[i][2]:match("^S;es1;54;") then gotS = gotS + 1 end
+  end
+  assert(gotA and gotS == 2, "responde con el evento y las 2 inscripciones")
+  -- Por el canal, un evento borrado en el sitio (x) lo saca; uno más viejo no lo trae de vuelta.
+  fire("CHAT_MSG_ADDON", "RTK1", "A;ev1;54;" .. now .. ";" .. (now + 86400) .. ";x;Onyxia;X;3/7/30;0/0/0;", "GUILD", "Otro-Dreamscythe")
+  assert(#E.events() == 0, "borrado")
+  fire("CHAT_MSG_ADDON", "RTK1", "A;" .. line, "GUILD", "Otro-Dreamscythe")
+  assert(#E.events() == 0, "no vuelve")
+  -- Plans.lua sin el evento (y más nuevo que él): se saca.
+  E.acceptEv("ev1;77;" .. (now - 10) .. ";" .. (now + 3600) .. ";o;Molten;Núcleo de Magma;2/4/14;0/0/0;")
+  assert(#E.events() == 1, "evento 77")
+  RebirthTrackEvents = { at = now, lines = { anniversary = {} } }
+  E.loadWeb()
+  assert(#E.events() == 0, "el sitio ya no lo lista")
+  -- La ventana: abre con un evento, entra al detalle y se anota con el botón.
+  RebirthTrackEvents = { at = now, lines = { anniversary = { "ev1;78;" .. (now + 1) .. ";" .. (now + 7200) .. ";o;Onyxia;Guarida de Onyxia;3/7/30;0/0/0;" } } }
+  rt("eventos")
+  assert(#E.events() == 1, "abre y carga")
+  click("Anotarme") -- el de la fila: entra al detalle
+  click("DPS Combate")
+  click("Alternativo")
+  click("Anotarme: DPS Combate") -- el del detalle
+  local mine = E.mySignup(78)
+  assert(mine and mine.spec == "combat" and mine.alt, "anotado desde la ventana como alternativo")
+  click("Copiar link")
+  rt("idioma en"); E.refresh(); rt("idioma es")
+  RebirthTrackEvents = nil
+  print("eventos: sitio, anotarse, bajarse, reenvío y ventana OK")
+end
+

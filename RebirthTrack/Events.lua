@@ -1,0 +1,420 @@
+-- Rebirth Track · Eventos con inscripción (/rt eventos)
+-- Los eventos que se arman en el sitio (rebirthknights.fun) o desde Discord, con sus anotados por rol.
+-- Desde acá te anotás con el personaje conectado: elegís «¿Cómo vas?» (rol + rama de tu clase) y si es
+-- un personaje alternativo. La inscripción viaja por el canal de addons de la guild (RTK1) hasta
+-- alguien que tenga Rebirth Track Uploader, que la sube con el resto (así llega al sitio aunque vos no
+-- tengas la app). El organizador confirma la lista en el sitio. Lo recomendado igual es anotarse por
+-- Discord (#calendario-raids): ahí te llega el aviso cuando te confirman.
+--
+-- La tabla de ramas y los dos formatos son los de shared/eventSignup.ts del sitio: cambiar los dos juntos.
+--   ev1;id;cambiado;empieza;estado;nombre;instancia;cupos t/h/d;anotados t/h/d;quién:rol:rama:lugar,…
+--       estado: o abierta · c cerrada · x borrada. rol t/h/d. lugar: m titular · b suplente · a alternativa · k confirmado
+--   es1;evento;GUID;nombre;reino;CLASE;rama;hora;estado;alt     estado: a anotado · x se bajó. alt: 1 = alternativo
+--
+-- RebirthTrackEvents (Plans.lua, lo escribe la app): { at, discord = link al canal, lines = { [versión] = { "ev1;…" } } }
+-- RebirthTrackDB.eventsData = { defs = { [id] = "ev1;…" }, gone = { [id] = cambiado }, signups = { ["evento:GUID"] = "es1;…" } }
+--   (las inscripciones de otros se guardan con «@remitente;» adelante, como las tiradas reenviadas)
+--
+-- Por el canal:
+--   "A;ev1;…"  un evento (lo manda quien lo tiene más nuevo: la app escribió Plans.lua, o lo recibió)
+--   "S;es1;…"  una inscripción (propia o reenviada)
+--   "G;desde"  al entrar: «mandenme los eventos que cambiaron desde esta hora y las inscripciones abiertas»
+local ADDON, ns = ...
+ns = ns or {}
+
+local MAX_REPLY_DEFS, MAX_REPLY_SIGNUPS, KEEP_AFTER = 10, 30, 6 * 3600
+local DISCORD_URL = "https://discord.com/channels/1560770278701797547/1560771901943586826"
+
+local TEXTS = {
+  es = {
+    title = "Eventos de la guild", none = "No hay eventos abiertos. Los arma el organizador en el sitio o en Discord.",
+    discordTip = "Recomendado: anotate por Discord en #calendario-raids (te avisa cuando te confirman). Link:",
+    copy = "Copiar link", copyHint = "Ctrl+C para copiar · Esc para cerrar",
+    signup = "Anotarme", change = "Cambiar", leave = "Bajarme", back = "‹ Volver", alt = "Alternativo", altTip = "Es un personaje alternativo: no ocupa lugar, el organizador puede usarlo en lugar de tu principal.",
+    how = "¿Cómo vas?", people = "Anotados", tanks = "Tanques", healers = "Sanadores", dps = "DPS",
+    spot = { m = "titular", b = "suplente", a = "alternativo", k = "confirmado" },
+    you = "Vos: %s", youPending = "%s (todavía no llegó al sitio)", notSigned = "No estás anotado con este personaje.",
+    closed = "Cerrado: ya no se anota.", saved = "te anotaste a %s como %s. Viaja por la guild hasta alguien con la app; el organizador confirma en el sitio.",
+    left = "te bajaste de %s.", noClass = "tu clase no tiene ramas para anotarse.", tile = "Eventos",
+    tTile = "Eventos de la guild con inscripción: anotate con este personaje (o mejor, por Discord).",
+    when = "%s · %s",
+  },
+  en = {
+    title = "Guild events", none = "No open events. The organizer creates them on the site or on Discord.",
+    discordTip = "Recommended: sign up on Discord in #calendario-raids (it lets you know when you're confirmed). Link:",
+    copy = "Copy link", copyHint = "Ctrl+C to copy · Esc to close",
+    signup = "Sign up", change = "Change", leave = "Leave", back = "‹ Back", alt = "Alternate", altTip = "It is an alternate character: takes no spot, the organizer can use it instead of your main one.",
+    how = "How are you going?", people = "Signed up", tanks = "Tanks", healers = "Healers", dps = "DPS",
+    spot = { m = "main", b = "bench", a = "alternate", k = "confirmed" },
+    you = "You: %s", youPending = "%s (not on the site yet)", notSigned = "You're not signed up with this character.",
+    closed = "Closed: sign-ups are over.", saved = "you signed up for %s as %s. It travels through the guild to someone with the app; the organizer confirms on the site.",
+    left = "you left %s.", noClass = "your class has no specs to sign up with.", tile = "Events",
+    tTile = "Guild events with sign-up: sign up with this character (or better, on Discord).",
+    when = "%s · %s",
+  },
+}
+local function lang() return ns.lang and ns.lang() or "es" end
+local function T(key) return (TEXTS[lang()] or TEXTS.es)[key] or TEXTS.es[key] end
+local function say(msg) if ns.say then ns.say(msg) else print(msg) end end
+
+-- «¿Cómo vas?» por clase (token del juego): clave, rol, texto.
+local function s(key, role, es, en) return { key = key, role = role, es = es, en = en } end
+local SPECS = {
+  WARRIOR = { s("arms", "DPS", "DPS Armas", "DPS Arms"), s("fury", "DPS", "DPS Furia", "DPS Fury"), s("protection", "TANK", "Tanque Protección", "Tank Protection") },
+  PALADIN = { s("holy", "HEALING", "Sanador Sagrado", "Healer Holy"), s("protection", "TANK", "Tanque Protección", "Tank Protection"), s("retribution", "DPS", "DPS Reprensión", "DPS Retribution") },
+  HUNTER = { s("beastmastery", "DPS", "DPS Dominio de bestias", "DPS Beast Mastery"), s("marksmanship", "DPS", "DPS Puntería", "DPS Marksmanship"), s("survival", "DPS", "DPS Supervivencia", "DPS Survival") },
+  ROGUE = { s("assassination", "DPS", "DPS Asesinato", "DPS Assassination"), s("combat", "DPS", "DPS Combate", "DPS Combat"), s("subtlety", "DPS", "DPS Sutileza", "DPS Subtlety") },
+  PRIEST = { s("shadow", "DPS", "DPS Sombras", "DPS Shadow"), s("discipline-dps", "DPS", "DPS Disciplina", "DPS Discipline"), s("holy", "HEALING", "Sanador Sagrado", "Healer Holy"), s("discipline", "HEALING", "Sanador Disciplina", "Healer Discipline") },
+  SHAMAN = { s("elemental", "DPS", "DPS Elemental", "DPS Elemental"), s("enhancement", "DPS", "DPS Mejora", "DPS Enhancement"), s("enhancement-tank", "TANK", "Tanque Mejora", "Tank Enhancement"), s("restoration", "HEALING", "Sanador Restauración", "Healer Restoration") },
+  MAGE = { s("arcane", "DPS", "DPS Arcano", "DPS Arcane"), s("fire", "DPS", "DPS Fuego", "DPS Fire"), s("frost", "DPS", "DPS Escarcha", "DPS Frost") },
+  WARLOCK = { s("affliction", "DPS", "DPS Aflicción", "DPS Affliction"), s("demonology", "DPS", "DPS Demonología", "DPS Demonology"), s("destruction", "DPS", "DPS Destrucción", "DPS Destruction") },
+  DRUID = { s("balance", "DPS", "DPS Equilibrio", "DPS Balance"), s("feral", "DPS", "DPS Combate feral", "DPS Feral"), s("feral-tank", "TANK", "Tanque Combate feral", "Tank Feral"), s("restoration", "HEALING", "Sanador Restauración", "Healer Restoration") },
+}
+local ROLE_OF_WIRE = { t = "TANK", h = "HEALING", d = "DPS" }
+local function specLabel(cls, key)
+  for _, x in ipairs(SPECS[cls] or {}) do if x.key == key then return lang() == "en" and x.en or x.es, x.role end end
+  return key, nil
+end
+
+local function split(str)
+  local out = {}
+  for part in (str .. ";"):gmatch("([^;]*);") do out[#out + 1] = part end
+  return out
+end
+local function tok(v) return (tostring(v == nil and "" or v):gsub("[|;,=:@\n\r\"\\]", " ")) end
+
+local function store()
+  local db = ns.db and ns.db() or RebirthTrackDB
+  db.eventsData = db.eventsData or {}
+  local d = db.eventsData
+  d.defs = d.defs or {}; d.gone = d.gone or {}; d.signups = d.signups or {}
+  return d
+end
+
+-- ── Líneas ───────────────────────────────────────────────────────────────────────────────
+local function parseEv(line)
+  local f = split(tostring(line or ""))
+  if f[1] ~= "ev1" or #f < 10 then return nil end
+  local id, changed, starts = tonumber(f[2]), tonumber(f[3]), tonumber(f[4])
+  if not id or not changed or not starts or not ({ o = true, c = true, x = true })[f[5]] then return nil end
+  local function three(v) local a, b, c = tostring(v):match("^(%d+)/(%d+)/(%d+)$"); return { tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0 } end
+  local people = {}
+  for p in (f[10] or ""):gmatch("[^,]+") do
+    local name, role, spec, spot = p:match("^([^:]+):(%a):([%a%-]+):(%a)$")
+    if name then people[#people + 1] = { name = name:gsub("_", " "), role = ROLE_OF_WIRE[role] or "DPS", spec = spec, spot = spot } end
+  end
+  return { line = line, id = id, changed = changed, starts = starts, state = f[5], name = f[6], instance = f[7], slots = three(f[8]), counts = three(f[9]), people = people }
+end
+
+local function parseSu(line)
+  local via, rest = tostring(line or ""):match("^@([^;]+);(es1;.*)$")
+  local f = split(rest or line or "")
+  if f[1] ~= "es1" or #f < 10 then return nil end
+  local ev, at = tonumber(f[2]), tonumber(f[8])
+  if not ev or not at or not f[3]:match("^Player%-") or (f[9] ~= "a" and f[9] ~= "x") then return nil end
+  return { line = rest or line, via = via, ev = ev, guid = f[3], name = f[4], realm = f[5], class = f[6], spec = f[7], at = at, state = f[9], alt = f[10] == "1" }
+end
+
+local function buildSu(ev, spec, alt, state)
+  local _, cls = UnitClass("player")
+  local name = UnitName("player")
+  local realm = ns.selfRealm and ns.selfRealm() or (GetRealmName and GetRealmName()) or ""
+  return table.concat({ "es1", ev, UnitGUID("player") or "", tok(name), tok(realm), cls or "", spec, time(), state, alt and "1" or "0" }, ";")
+end
+
+-- Un evento: entra si es más nuevo que el que hay (y no se borró después).
+local function acceptEv(line)
+  local e = parseEv(line)
+  if not e then return nil end
+  local d = store()
+  local cur = d.defs[tostring(e.id)] and parseEv(d.defs[tostring(e.id)])
+  if (cur and cur.changed >= e.changed) or (d.gone[tostring(e.id)] or 0) >= e.changed then return nil end
+  if e.state == "x" then d.defs[tostring(e.id)] = nil; d.gone[tostring(e.id)] = e.changed; return e end
+  d.defs[tostring(e.id)] = e.line
+  return e
+end
+
+local function acceptSu(line, sender)
+  local r = parseSu(line)
+  if not r then return nil end
+  local d, key = store(), r.ev .. ":" .. r.guid
+  local cur = d.signups[key] and parseSu(d.signups[key])
+  if cur and cur.at >= r.at then return nil end
+  local mine = r.guid == (UnitGUID("player") or "")
+  d.signups[key] = (mine or not sender) and r.line or ("@" .. tok(sender) .. ";" .. r.line)
+  return r
+end
+
+-- Los eventos que se ven: los que no terminaron hace más de unas horas, por fecha.
+local function events(now)
+  now = now or time()
+  local out = {}
+  for _, line in pairs(store().defs) do
+    local e = parseEv(line)
+    if e and e.starts + KEEP_AFTER > now then out[#out + 1] = e end
+  end
+  table.sort(out, function(a, b) if a.starts ~= b.starts then return a.starts < b.starts end return a.id < b.id end)
+  return out
+end
+
+local function mySignup(ev)
+  local line = store().signups[ev .. ":" .. (UnitGUID("player") or "")]
+  return line and parseSu(line)
+end
+
+-- ── Canal ────────────────────────────────────────────────────────────────────────────────
+local function send(msg) if ns.send then ns.send(msg) end end
+local heard = {}
+local function nowT() return GetTime and GetTime() or time() end
+local function newest() local n = 0; for _, e in ipairs(events(0)) do n = math.max(n, e.changed) end; return n end
+
+local changed
+local function reply(since)
+  local asked = nowT()
+  C_Timer.After(1 + math.random() * 5, function()
+    local n = 0
+    for _, e in ipairs(events()) do
+      if e.changed > since and not (heard["A" .. e.id] and heard["A" .. e.id] >= asked) then
+        send("A;" .. e.line); n = n + 1
+        if n >= MAX_REPLY_DEFS then break end
+      end
+    end
+    -- Las inscripciones a eventos abiertos (propias y de otros) hasta que el sitio las tenga: el sitio
+    -- descarta las repetidas.
+    local open, m = {}, 0
+    for _, e in ipairs(events()) do if e.state == "o" then open[e.id] = true end end
+    for key, line in pairs(store().signups) do
+      local r = parseSu(line)
+      if r and open[r.ev] and not (heard[key] and heard[key] >= asked) then
+        send("S;" .. r.line); m = m + 1
+        if m >= MAX_REPLY_SIGNUPS then break end
+      end
+    end
+  end)
+end
+
+ns.onComm = ns.onComm or {}
+ns.onComm.A = function(rest) local e = acceptEv(rest); if e then heard["A" .. e.id] = nowT(); changed() end end
+ns.onComm.S = function(rest, sender) local r = acceptSu(rest, sender); if r then heard[r.ev .. ":" .. r.guid] = nowT(); changed() end end
+ns.onComm.G = function(rest) local since = tonumber(rest); if since then reply(since) end end
+
+-- Lo que escribió la app (Plans.lua): manda sobre lo que hay. Lo nuevo se reenvía a la guild; lo que
+-- el sitio ya no lista, se saca.
+local GAMES = { [1] = "retail", [2] = "era", [5] = "anniversary", [11] = "classic", [14] = "classic", [19] = "classic", [18] = "forever" }
+local function loadWeb()
+  local src = rawget(_G, "RebirthTrackEvents")
+  if type(src) ~= "table" then return 0 end
+  if type(src.discord) == "string" and src.discord:match("^https://discord%.com/channels/%d+/%d+$") then store().discord = src.discord end
+  local list = type(src.lines) == "table" and src.lines[GAMES[WOW_PROJECT_ID or 0] or ""] or {}
+  local listed, n = {}, 0
+  for _, line in ipairs(list) do
+    local e = parseEv(tostring(line))
+    if e then listed[tostring(e.id)] = true end
+    if acceptEv(tostring(line)) then n = n + 1; send("A;" .. tostring(line)) end
+  end
+  local d = store()
+  for id, line in pairs(d.defs) do
+    local e = parseEv(line)
+    if not listed[id] and e and e.changed <= (tonumber(src.at) or 0) then d.defs[id] = nil; d.gone[id] = e.changed end
+  end
+  return n
+end
+
+-- ── Acciones ─────────────────────────────────────────────────────────────────────────────
+local function eventName(e) return e.instance ~= "" and e.instance or e.name end
+
+local function signUp(ev, spec, alt)
+  local e = store().defs[tostring(ev)] and parseEv(store().defs[tostring(ev)])
+  if not e or e.state ~= "o" then say(T("closed")); return nil end
+  local _, cls = UnitClass("player")
+  local label, role = specLabel(cls, spec)
+  if not role then say(T("noClass")); return nil end
+  local line = buildSu(ev, spec, alt, "a")
+  local r = acceptSu(line)
+  if r then send("S;" .. line); say(T("saved"):format(eventName(e), label)) end
+  changed()
+  return r
+end
+
+local function leave(ev)
+  local cur = mySignup(ev)
+  if not cur then return nil end
+  local e = store().defs[tostring(ev)] and parseEv(store().defs[tostring(ev)])
+  local line = buildSu(ev, cur.spec, cur.alt, "x")
+  -- Misma hora que la anterior (mismo segundo): la baja tiene que ganar igual.
+  if tonumber(split(line)[8]) <= cur.at then line = line:gsub("^(es1;[^;]*;[^;]*;[^;]*;[^;]*;[^;]*;[^;]*;)%d+", "%1" .. (cur.at + 1)) end
+  local r = acceptSu(line)
+  if r then send("S;" .. line); say(T("left"):format(e and eventName(e) or tostring(ev))) end
+  changed()
+  return r
+end
+
+-- ── Ventana ──────────────────────────────────────────────────────────────────────────────
+local WIN_W, WIN_H, ROW_H = 440, 470, 52
+local win, sel, wantAlt, pickSpec = nil, nil, false, nil
+local refresh
+
+local function fmtWhen(t) local d = date or os.date; return d("%d/%m %H:%M", t) end
+
+local function copyBox(text)
+  local U = ns.ui
+  if not win.copy then
+    win.copy = U.input(win, WIN_W - 24, 22, "")
+    win.copy:SetPoint("BOTTOMLEFT", 12, 44)
+    win.copy:SetScript("OnEscapePressed", function(self) self:ClearFocus(); self:Hide() end)
+  end
+  win.copy:SetText(text); win.copy:Show()
+  if win.copy.SetFocus then win.copy:SetFocus() end
+  if win.copy.HighlightText then win.copy:HighlightText() end
+  say(T("copyHint"))
+end
+
+local function create()
+  local U = ns.ui
+  win = U.window("RebirthTrackEventsFrame", WIN_W, WIN_H, "", { point = { "CENTER", 0, 40 } })
+  win.tip = U.font(win, "GameFontHighlightSmall", U.C.muted, "LEFT")
+  win.tip:SetPoint("TOPLEFT", 12, win.top - 8); win.tip:SetWidth(WIN_W - 130)
+  if win.tip.SetWordWrap then win.tip:SetWordWrap(true) end
+  win.copyBtn = U.button(win, "", "pri", function() copyBox(store().discord or DISCORD_URL) end)
+  win.copyBtn:SetPoint("TOPRIGHT", -12, win.top - 10)
+  U.hline(win, win.top - 48, 0)
+  win.rows = {}
+  for i = 1, 6 do
+    local r = U.row(win, ROW_H, i)
+    r:SetPoint("TOPLEFT", 1, win.top - 50 - (i - 1) * ROW_H); r:SetPoint("TOPRIGHT", -1, win.top - 50 - (i - 1) * ROW_H)
+    r.t1 = U.font(r, "GameFontNormal", U.C.gold, "LEFT"); r.t1:SetPoint("TOPLEFT", 12, -8); r.t1:SetWidth(WIN_W - 130)
+    r.t2 = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.t2:SetPoint("TOPLEFT", 12, -28); r.t2:SetWidth(WIN_W - 130)
+    r.btn = U.button(r, "", "pri", function(self) sel = self.ev; wantAlt = false; pickSpec = nil; refresh() end)
+    r.btn:SetPoint("RIGHT", -12, 0)
+    win.rows[i] = r
+  end
+  win.empty = U.font(win, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.empty:SetPoint("TOPLEFT", 12, win.top - 62); win.empty:SetWidth(WIN_W - 24)
+  -- Detalle de un evento: «¿Cómo vas?», alternativo, anotarse/bajarse y la lista por rol.
+  win.det = CreateFrame("Frame", nil, win)
+  win.det:SetPoint("TOPLEFT", 0, win.top - 50); win.det:SetPoint("BOTTOMRIGHT", 0, 40)
+  win.dTitle = U.font(win.det, "GameFontNormal", U.C.gold, "LEFT"); win.dTitle:SetPoint("TOPLEFT", 12, -6); win.dTitle:SetWidth(WIN_W - 24)
+  win.dMe = U.font(win.det, "GameFontHighlightSmall", U.C.text, "LEFT"); win.dMe:SetPoint("TOPLEFT", 12, -26); win.dMe:SetWidth(WIN_W - 24)
+  win.dHow = U.label(win.det, ""); win.dHow:SetPoint("TOPLEFT", 12, -48)
+  win.specBtns = {}
+  for i = 1, 4 do
+    local b = U.button(win.det, "", nil, function(self) pickSpec = self.key; refresh() end, { w = math.floor((WIN_W - 30) / 2) })
+    b:SetPoint("TOPLEFT", 12 + ((i - 1) % 2) * (math.floor((WIN_W - 30) / 2) + 6), -64 - math.floor((i - 1) / 2) * 26)
+    win.specBtns[i] = b
+  end
+  win.altBtn = U.button(win.det, "", "off", function() wantAlt = not wantAlt; refresh() end)
+  win.altBtn:SetPoint("TOPLEFT", 12, -120)
+  win.go = U.button(win.det, "", "pri", function() if sel and pickSpec then signUp(sel, pickSpec, wantAlt) end end)
+  win.go:SetPoint("LEFT", win.altBtn, "RIGHT", 6, 0)
+  win.leave = U.button(win.det, "", "dng", function() if sel then leave(sel) end end)
+  win.leave:SetPoint("LEFT", win.go, "RIGHT", 6, 0)
+  win.list = U.font(win.det, "GameFontHighlightSmall", U.C.text, "LEFT"); win.list:SetPoint("TOPLEFT", 12, -152); win.list:SetWidth(WIN_W - 24)
+  if win.list.SetWordWrap then win.list:SetWordWrap(true) end
+  if win.list.SetJustifyV then win.list:SetJustifyV("TOP") end
+  local ft = U.footer(win, 36)
+  win.back = U.button(ft, "", nil, function() sel = nil; refresh() end)
+  win.back:SetPoint("LEFT", 10, 0)
+end
+
+local function counts(e) return ("%s %d/%d · %s %d/%d · %s %d/%d"):format(T("tanks"), e.counts[1], e.slots[1], T("healers"), e.counts[2], e.slots[2], T("dps"), e.counts[3], e.slots[3]) end
+
+function refresh()
+  if not win or not win:IsShown() then return end
+  local U = ns.ui
+  win.title:SetText(T("title"))
+  win.tip:SetText(T("discordTip") .. "\n|cff" .. U.HEX.text .. (store().discord or DISCORD_URL) .. "|r")
+  win.copyBtn:SetLabel(T("copy"))
+  win.back:SetLabel(T("back"))
+  local list = events()
+  local e = sel and store().defs[tostring(sel)] and parseEv(store().defs[tostring(sel)])
+  if sel and not e then sel = nil end
+  win.det:SetShown(e and true or false); win.back:SetShown(e and true or false)
+  win.empty:SetShown(not e and #list == 0); win.empty:SetText(T("none"))
+  for i, r in ipairs(win.rows) do
+    local ev = not e and list[i]
+    r:SetShown(ev and true or false)
+    if ev then
+      local mine = mySignup(ev.id)
+      r.t1:SetText(eventName(ev) .. (ev.name ~= "" and ev.name ~= ev.instance and ("|cff" .. U.HEX.muted .. " · " .. ev.name .. "|r") or ""))
+      r.t2:SetText(T("when"):format(fmtWhen(ev.starts), counts(ev)) .. (ev.state ~= "o" and (" · " .. T("closed")) or ""))
+      r.btn.ev = ev.id
+      r.btn:SetLabel((mine and mine.state == "a") and T("change") or T("signup"))
+      r.btn:SetEnabled(ev.state == "o" or (mine and true or false))
+    end
+  end
+  if not e then return end
+  local _, cls = UnitClass("player")
+  local mine = mySignup(e.id)
+  if mine and mine.state == "a" and not pickSpec then pickSpec = mine.spec; wantAlt = mine.alt end
+  win.dTitle:SetText(eventName(e) .. " · " .. fmtWhen(e.starts))
+  local onWeb
+  local me = (UnitName("player") or ""):lower()
+  for _, p in ipairs(e.people) do if (p.name:lower():match("^(%S+)") or "") == me then onWeb = p end end
+  if onWeb then win.dMe:SetText(T("you"):format(specLabel(cls, onWeb.spec) .. " · " .. (T("spot")[onWeb.spot] or onWeb.spot)))
+  elseif mine and mine.state == "a" then win.dMe:SetText(T("youPending"):format(T("you"):format(specLabel(cls, mine.spec))))
+  else win.dMe:SetText(T("notSigned")) end
+  win.dHow:SetText(T("how"):upper())
+  local specs = SPECS[cls] or {}
+  for i, b in ipairs(win.specBtns) do
+    local sp = specs[i]
+    b:SetShown(sp and true or false)
+    if sp then
+      b.key = sp.key
+      b:SetLabel(lang() == "en" and sp.en or sp.es)
+      b:SetKind(pickSpec == sp.key and "on" or nil)
+    end
+  end
+  win.altBtn:SetLabel((wantAlt and U.ICON.check or "") .. T("alt")); win.altBtn.tip = T("altTip")
+  win.altBtn:SetKind(wantAlt and "on" or "off")
+  win.go:SetLabel(((mine and mine.state == "a") and T("change") or T("signup")) .. (pickSpec and (": " .. specLabel(cls, pickSpec)) or ""))
+  win.go:SetEnabled(e.state == "o" and pickSpec ~= nil)
+  win.leave:SetLabel(T("leave")); win.leave:SetShown(mine and mine.state == "a" and true or false)
+  local lines = {}
+  for _, role in ipairs({ { "TANK", "tanks" }, { "HEALING", "healers" }, { "DPS", "dps" } }) do
+    local names = {}
+    for _, p in ipairs(e.people) do
+      if p.role == role[1] then
+        local c = U.classOf(p.name)
+        local cc = U.classColor(c)
+        names[#names + 1] = ("|cff%02x%02x%02x%s|r |cff%s(%s)|r"):format(cc[1] * 255, cc[2] * 255, cc[3] * 255, p.name, U.HEX.muted, T("spot")[p.spot] or p.spot)
+      end
+    end
+    lines[#lines + 1] = "|cff" .. U.HEX.gold .. T(role[2]) .. "|r: " .. (#names > 0 and table.concat(names, ", ") or "—")
+  end
+  win.list:SetText(T("people"):upper() .. "\n" .. table.concat(lines, "\n"))
+end
+
+function changed()
+  pcall(refresh)
+  if ns.refreshMain then ns.refreshMain() end
+end
+
+local function open()
+  if not win then create() end
+  loadWeb()
+  win:Show()
+  refresh()
+end
+ns.openEvents = open
+-- Para el mosaico de la ventana principal: eventos abiertos en los que no estoy anotado.
+ns.eventsBadge = function()
+  local n = 0
+  for _, e in ipairs(events()) do local m = mySignup(e.id); if e.state == "o" and not (m and m.state == "a") then n = n + 1 end end
+  return n
+end
+
+-- Al entrar: lo del sitio (Plans.lua) y pedirle a la guild lo que cambió.
+local f = CreateFrame("Frame")
+f:RegisterEvent("PLAYER_LOGIN")
+local greeted = false
+f:SetScript("OnEvent", function(_, event)
+  if event ~= "PLAYER_LOGIN" or greeted then return end
+  greeted = true
+  C_Timer.After(12, function()
+    pcall(loadWeb)
+    send("G;" .. newest())
+  end)
+end)
+
+-- Para las pruebas (tests/run.lua).
+ns._events = { parseEv = parseEv, parseSu = parseSu, acceptEv = acceptEv, acceptSu = acceptSu, events = events, signUp = signUp, leave = leave,
+  loadWeb = loadWeb, mySignup = mySignup, store = store, SPECS = SPECS, open = open, refresh = function() return refresh() end }

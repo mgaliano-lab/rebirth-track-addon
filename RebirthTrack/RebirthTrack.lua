@@ -59,7 +59,7 @@ local TEXTS = {
     optAlphaTip = "Qué tan opaco es el fondo de las ventanas del addon (80–100 %, por defecto 96 %).",
     sPerson = "Personaje", sGuild = "Guild", chipDun = "Mazmorras", recStart = "Registrar", recStop = "Detener",
     stOn = "Registrando", stOff = "Registro apagado",
-    tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlProfs = "Profesiones", tlPositions = "Posiciones",
+    tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlProfs = "Profesiones", tlPositions = "Posiciones",
     tlRecruit = "Invitador", tlRanks = "Rangos", tlLink = "Vincular",
     chipLinked = "Vinculado", tLinked = "Este personaje ya está vinculado a tu usuario en rebirthknights.fun.",
     bLoot = "Reparto de botín", tLoot = "El reparto por consejo: responder por los ítems del jefe y, si sos del consejo, votar (/rt reparto).",
@@ -70,6 +70,7 @@ local TEXTS = {
     optPins = "Mostrar a la guild en el mapa del juego", optPinsTip = "Un punto del color de su clase por cada miembro que comparte su posición, en el mapa del mundo (el de Blizzard o el addon de mapa que uses). No reemplaza tu mapa.",
     bBank = "Banco personal", tBank = "Lo que tenés en el banco, sin ir al banco (/rt banco). Se anota cada vez que lo abrís y queda solo en tu PC.",
     tProfs = "Profesiones de la guild: quién tiene cada una y a qué nivel, y todas las recetas con quién las sabe hacer, como en la web (/rt profesiones).",
+    tEvents = "Eventos con inscripción: anotate con este personaje. Lo recomendado es anotarse por Discord (#calendario-raids), que te avisa cuando te confirman (/rt eventos).",
     bRequests = "Pedidos de la guild", tRequests = "Materiales que pide la gente de la guild para sus recetas. El GM, los oficiales y los revisores los trasladan a toda la guild (/rt pedidos).",
     optRequests = "Pedidos de materiales a la guild", optRequestsTip = "«Solicitar a la Guild» en las recetas, los pedidos por el canal de la guild, «Requerido por» en el tooltip de los ítems y los avisos al vender o destruir. Apagado, el addon no muestra ni reenvía pedidos.",
     optBankCraft = "Mostrar lo del banco en las recetas", optBankCraftTip = "En la ventana de profesión, «(+Banco n) (total)» y «(+Parcial Banco)» al lado de cada receta, con lo que anotó tu banco personal.",
@@ -92,6 +93,7 @@ local TEXTS = {
       "• |cffffffffMazmorras|r: incluir o no las mazmorras (vienen incluidas).",
       "• |cffffffffBanco personal|r: lo que tenés en el banco, sin ir al banco (queda solo en tu PC).",
       "• |cffffffffPedidos de la guild|r: tildá «Solicitar a la Guild» en una receta para pedir lo que te falta. El GM y los oficiales lo trasladan a la guild y, desde ahí, el tooltip del ítem muestra quién lo necesita (Alt+clic para copiar los nombres).",
+      "• |cffffffffEventos|r: los eventos de la guild con inscripción. Te anotás con el personaje conectado eligiendo «¿Cómo vas?» (rol y rama); llega al sitio por la guild. Mejor todavía: anotate por Discord en #calendario-raids, que te avisa cuando te confirman.",
       "• |cffffffffPosición|r: compartir o no dónde está tu personaje con la guild, para el mapa del sitio (viene compartida).",
       "• |cffffffffES / EN|r: idioma del addon.",
       "",
@@ -158,7 +160,7 @@ local TEXTS = {
     optAlphaTip = "How opaque the addon windows' background is (80–100 %, 96 % by default).",
     sPerson = "Character", sGuild = "Guild", chipDun = "Dungeons", recStart = "Record", recStop = "Stop",
     stOn = "Recording", stOff = "Logging off",
-    tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlProfs = "Professions", tlPositions = "Positions",
+    tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlProfs = "Professions", tlPositions = "Positions",
     tlRecruit = "Recruit", tlRanks = "Ranks", tlLink = "Link",
     chipLinked = "Linked", tLinked = "This character is already linked to your user on rebirthknights.fun.",
     bLoot = "Loot council", tLoot = "Council loot: answer for the boss items and, if you're on the council, vote (/rt loot).",
@@ -169,6 +171,7 @@ local TEXTS = {
     optPins = "Show the guild on the game's map", optPinsTip = "A class-coloured dot for each member sharing their position, on the world map (Blizzard's or whatever map addon you use). It doesn't replace your map.",
     bBank = "Personal bank", tBank = "What's in your bank, without going there (/rt bank). Recorded every time you open it; stays on your PC only.",
     tProfs = "Guild professions: who has each one and at what level, and every recipe with who can craft it, like on the site (/rt professions).",
+    tEvents = "Events with sign-up: sign up with this character. Signing up on Discord (#calendario-raids) is recommended: it lets you know when you're confirmed (/rt events).",
     bRequests = "Guild requests", tRequests = "Materials guild members need for their recipes. The GM, officers and reviewers promote them to the whole guild (/rt requests).",
     optRequests = "Guild material requests", optRequestsTip = "«Request from the Guild» on recipes, requests over the guild channel, «Needed by» on item tooltips and the warnings when selling or destroying. Off, the addon neither shows nor relays requests.",
     optBankCraft = "Show bank items on recipes", optBankCraftTip = "In the profession window, «(+Bank n) (total)» and «(+Partial Bank)» next to each recipe, from what your personal bank recorded.",
@@ -191,6 +194,7 @@ local TEXTS = {
       "• |cffffffffDungeons|r: include dungeons or not (included by default).",
       "• |cffffffffPersonal bank|r: what's in your bank, without going there (stays on your PC).",
       "• |cffffffffGuild requests|r: tick «Request from the Guild» on a recipe to ask for what you're missing. The GM and officers promote it to the guild, and from then on the item tooltip shows who needs it (Alt+click to copy the names).",
+      "• |cffffffffEvents|r: guild events with sign-up. Sign up with the character you're on by choosing how you're going (role and spec); it reaches the site through the guild. Even better: sign up on Discord in #calendario-raids, which lets you know when you're confirmed.",
       "• |cffffffffPosition|r: share where your character is with the guild, for the site's map (shared by default).",
       "• |cffffffffES / EN|r: addon language.",
       "",
@@ -709,7 +713,7 @@ end
 -- botón, los interruptores como chips, y cada ventana del addon es un mosaico con ícono (y contador,
 -- como los pedidos pendientes). La ayuda reemplaza los mosaicos. Recuerda posición y si estaba
 -- abierta. /rt mostrar (show) la vuelve a abrir; /rt ayuda (help) la abre con la explicación.
-local UI_W, UI_H = 340, 424
+local UI_W, UI_H = 340, 492
 local TILE_H = 62
 
 local ui
@@ -887,6 +891,7 @@ local function createUI()
   tile("tlPositions", "Interface\\Icons\\INV_Misc_Map_01", "tPositions", slash("posiciones"), 0, -274)
   tile("tlRecruit", "Interface\\Icons\\Ability_Warrior_BattleShout", "tRecruit", slash("invitar"), 1, -274)
   tile("tlRanks", "Interface\\Icons\\INV_BannerPVP_02", "tRanksBtn", slash("rangos"), 2, -274)
+  tile("tlEvents", "Interface\\Icons\\INV_Misc_Note_01", "tEvents", slash("eventos"), 0, -342, function() return ns.eventsBadge and ns.eventsBadge() or 0 end)
 
   -- Pie: versión, ayuda y opciones.
   local ft = U.footer(ui, 36)
@@ -1421,6 +1426,7 @@ local COMMANDS = {
   posicion = "position", ["posición"] = "position", position = "position", ubicacion = "position", mapa = "position",
   opciones = "options", options = "options", config = "options",
   banco = "bank", bank = "bank",
+  eventos = "events", evento = "events", events = "events", event = "events", inscripciones = "events", signup = "events",
   pedidos = "requests", pedido = "requests", requests = "requests", request = "requests", requeridos = "requests",
   profesiones = "professions", profesion = "professions", ["profesión"] = "professions", professions = "professions", profs = "professions", recetas = "professions", recipes = "professions",
   posiciones = "positions", positions = "positions", ubicaciones = "positions",
@@ -1470,6 +1476,8 @@ SlashCmdList.REBIRTHTRACK = function(msg)
   elseif cmd == "requests" then
     if arg == "diag" and ns.requestsDiag then ns.requestsDiag()
     elseif ns.openRequests then ns.openRequests() end
+  elseif cmd == "events" then
+    if ns.openEvents then ns.openEvents() end
   elseif cmd == "options" then
     if ns.openOptions then ns.openOptions() end
   elseif cmd == "minimap" then
