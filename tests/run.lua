@@ -1820,17 +1820,32 @@ do
   RebirthTrackEvents = { at = now, lines = { anniversary = {} } }
   E.loadWeb()
   assert(#E.events() == 0, "el sitio ya no lo lista")
+  -- El nombre viene de Discord: sin markdown ni emojis (el juego los dibuja como cuadrados), cortado.
+  local dirty = "**¡SIGN UP ABIERTO!** 🛡️ Tank | 💚 Healer | 🗡️ DPS"
+  assert(E.cleanText(dirty) == "¡SIGN UP ABIERTO! Tank Healer DPS", E.cleanText(dirty))
+  assert(E.cleanText("__Onyxia__ <:tank:123> ~~jueves~~ ⚔️") == "Onyxia jueves", E.cleanText("__Onyxia__ <:tank:123> ~~jueves~~ ⚔️"))
+  assert(E.cleanText("🔥 ** 🔥") == "", "solo emojis y markdown: nada")
+  assert(E.cleanText("ñandú áéíóú ÁÉÍÓÚ ¿qué?") == "ñandú áéíóú ÁÉÍÓÚ ¿qué?", "los acentos quedan")
+  local long = E.cleanText(("Guarida de Onyxia con ñandúes "):rep(3), 20)
+  assert(long == "Guarida de Onyxia co…", long)
+  assert(E.subtitle(E.parseEv("ev1;9;1;2;o;" .. dirty .. ";Guarida de Onyxia;3/7/30;0/0/0;")) == "¡SIGN UP ABIERTO! Tank Healer DPS")
+  assert(E.subtitle(E.parseEv("ev1;9;1;2;o;guarida de onyxia;Guarida de Onyxia;3/7/30;0/0/0;")) == nil, "igual a la instancia: no se repite")
   -- La ventana: abre con un evento, entra al detalle y se anota con el botón.
   RebirthTrackEvents = { at = now, lines = { anniversary = { "ev1;78;" .. (now + 1) .. ";" .. (now + 7200) .. ";o;Onyxia;Guarida de Onyxia;3/7/30;0/0/0;" } } }
   rt("eventos")
   assert(#E.events() == 1, "abre y carga")
+  assert(not E.win().foot:IsShown(), "en la lista no hay pie vacío")
   click("Anotarme") -- el de la fila: entra al detalle
   click("DPS Combate")
   click("Alternativo")
   click("Anotarme: DPS Combate") -- el del detalle
   local mine = E.mySignup(78)
   assert(mine and mine.spec == "combat" and mine.alt, "anotado desde la ventana como alternativo")
+  local w = E.win()
+  assert(not w.tip:GetText():find("https://", 1, true), "la cabecera no muestra el link entero")
+  assert(w.foot:IsShown(), "en el detalle, el pie con «Volver»")
   click("Copiar link")
+  assert(w.copy:GetText() == "https://discord.com/channels/1/2", "el link entero va al cuadro para copiar")
   rt("idioma en"); E.refresh(); rt("idioma es")
   RebirthTrackEvents = nil
   print("eventos: sitio, anotarse, bajarse, reenvío y ventana OK")

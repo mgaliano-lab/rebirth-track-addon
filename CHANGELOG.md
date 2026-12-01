@@ -13,6 +13,18 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.15.1] - 2026-12-01
+
+### Para todos
+
+- **Eventos de la guild se ve prolijo**: el nombre del evento ya no trae los asteriscos ni los cuadraditos de los emojis de Discord, y cada fila muestra el nombre y la fecha en una línea, sin pisarse. Arriba queda un aviso corto para anotarte por Discord en #calendario-raids; el link entero aparece al tocar **Copiar link**. La barra vacía de abajo ya no se ve en la lista.
+
+### Técnico
+
+- `Events.lua`: `cleanText(s, max)` saca escapes `|`, caracteres fuera del plano básico (emojis), símbolos/dingbats U+2600–27BF y U+2B00–2B3F, selectores de variante, ZWJ, markdown (`* _ ~ \``) y emojis propios `<:x:id>`; colapsa espacios y corta por caracteres UTF-8 con «…». `eventName` lo usa (fila, detalle y mensajes) y `subtitle` no repite la instancia.
+- Filas: `t1`/`t2` con alto fijo, `SetWordWrap(false)` y `SetMaxLines(1)`. Cabecera sin URL (máx. 2 líneas); la URL queda solo en el cuadro de copiar. El pie (`win.foot`) se muestra solo en el detalle.
+- Tests: limpieza del nombre, subtítulo, cabecera sin link, pie oculto en la lista y link en el cuadro de copiar.
+
 ## [0.15.0] - 2026-12-01
 
 ### Para todos
