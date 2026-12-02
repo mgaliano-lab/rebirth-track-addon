@@ -277,16 +277,18 @@ local inv = events("^ahi1;")
 assert(#inv == 1 and inv[1]:match("^ahi1;Player%-6065%-044C2423;%d+;seller;Barra de arcanita;Comprador;1200000;1200000;6000;60000;2$"), inv[1])
 print("subasta OK")
 
--- Botín en instancias (raro o mejor), con el texto del juego en el idioma del cliente.
+-- Botín en instancias (de verde para arriba), con el texto del juego en el idioma del cliente.
 LOOT_ITEM, LOOT_ITEM_MULTIPLE = "%s recibe botín: %s.", "%s recibe botín: %sx%d."
 LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = "Recibes botín: %s.", "Recibes botín: %sx%d."
 function IsInInstance() return true, "raid" end
 function GetInstanceInfo() return "Núcleo de Magma", "raid", 9, "40 jugadores", 40, 0, false, 409 end
 fire("CHAT_MSG_LOOT", "Healz recibe botín: |cffa335ee|Hitem:19019:0:0:0|h[Furia de los vientos]|h|r.")
 fire("CHAT_MSG_LOOT", "Recibes botín: |cff0070dd|Hitem:16800:0:0:0|h[Brazales arcanos]|h|rx2.")
-fire("CHAT_MSG_LOOT", "Healz recibe botín: |cff1eff00|Hitem:2589:0:0:0|h[Lino]|h|r.") -- verde: no
+fire("CHAT_MSG_LOOT", "Healz recibe botín: |cffffffff|Hitem:2589:0:0:0|h[Lino]|h|r.") -- blanco: no
+fire("CHAT_MSG_LOOT", "Healz recibe botín: |cff1eff00|Hitem:2039:0:0:0|h[Anillo]|h|r.") -- verde: sí
 local loot = events("^lt1;")
-assert(#loot == 2, #loot)
+assert(#loot == 3, #loot)
+assert(loot[3]:match(";Healz;409;9;2039;1;"), loot[3])
 assert(loot[1]:match("^lt1;;%d+;Healz;409;9;19019;1;Núcleo de Magma$"), loot[1])
 assert(loot[2]:match("^lt1;Player%-6065%-044C2423;%d+;Roguebash;409;9;16800;2;"), loot[2])
 assert(C.pattern("%1$s gana: %2$s") == "^(.+) gana: (.+)$", C.pattern("%1$s gana: %2$s"))
@@ -372,7 +374,7 @@ local helm = "|cnIQ3:|Hitem:13359::::::::60:::::|h[Yelmo de Balnazzar]|h|r"
 local boots = "|cnIQ4:|Hitem:18721::::::::60:::::|h[Botas de Barón]|h|r"
 local greens = "|cnIQ2:|Hitem:10087::::::::60:::::|h[Guantes de baron]|h|r"
 fire("CHAT_MSG_LOOT", "Healz recibe botín: " .. boots .. ".")
-fire("CHAT_MSG_LOOT", "Recibes botín: " .. greens .. ".") -- verde: no es botín de instancia
+fire("CHAT_MSG_LOOT", "Recibes botín: " .. greens .. ".") -- verde: también se anota
 fire("ENCOUNTER_END", 472, "Barón Osahendido", 1, 5, 1)
 fire("CHAT_MSG_LOOT", "Healz ha seleccionado Necesidad para: " .. helm)
 fire("CHAT_MSG_LOOT", "Has seleccionado Codicia para: " .. helm)
@@ -382,11 +384,11 @@ fire("CHAT_MSG_LOOT", "Healz gana: " .. helm)
 fire("CHAT_MSG_LOOT", "Has seleccionado Codicia para: " .. greens)
 fire("CHAT_MSG_LOOT", "Has ganado: " .. greens)
 local flt = events("^lt1;")
-assert(flt[#flt]:match("^lt1;;%d+;Healz;329;1;18721;1;Stratholme$"), flt[#flt])
+assert(flt[#flt - 1]:match("^lt1;;%d+;Healz;329;1;18721;1;Stratholme$"), flt[#flt - 1])
 local frl = events("^rl1;")
 assert(frl[#frl - 1]:match(";329;1;Stratholme;13359;3;Yelmo de Balnazzar;w;Healz;n;63;Barón Osahendido;Healz:n:63,Roguebash:g:18$"), frl[#frl - 1])
 assert(frl[#frl]:match(";10087;2;Guantes de baron;w;Roguebash;g;;"), frl[#frl])
-assert(#events("^lt1;") + #events("^rl1;") == evBefore + 3)
+assert(#events("^lt1;") + #events("^rl1;") == evBefore + 4)
 -- Un link sin color reconocible: la calidad se le pregunta al juego.
 local savedCItem = C_Item
 C_Item = { GetItemQualityByID = function(id) return id == 22691 and 4 or nil end }
@@ -398,6 +400,46 @@ assert(#C.openRolls() == 0)
 function IsInInstance() return false end
 function GetInstanceInfo() return "Minas de la Muerte", "party", 1, "Normal", 5, 0, false, 36 end
 print("Forever (|cnIQ) OK")
+
+-- Motor nuevo: cada texto de tirada empieza con el link al historial de botín («|HlootHistory:%d|h…»),
+-- que corre todos los argumentos uno. Antes no se entendía ninguno y las tiradas quedaban abiertas.
+do
+  local saved = {}
+  local H = "|HlootHistory:%d|h[Botín]|h: "
+  local T = { LOOT_ROLL_NEED = H .. "%s ha seleccionado Necesidad para: %s", LOOT_ROLL_GREED = H .. "%s ha seleccionado Codicia para: %s",
+    LOOT_ROLL_PASSED = H .. "%s ha pasado de: %s", LOOT_ROLL_GREED_SELF = H .. "Has seleccionado Codicia para: %s",
+    LOOT_ROLL_ROLLED_NEED = H .. "Tirada de Necesidad - %d por %s de %s", LOOT_ROLL_ROLLED_GREED = H .. "Tirada de Codicia - %4$s saca %2$d por %3$s",
+    LOOT_ROLL_WON = H .. "%s gana: %s", LOOT_ROLL_YOU_WON = H .. "Has ganado: %s", LOOT_ROLL_ALL_PASSED = H .. "Todos han pasado de: %s" }
+  for k, v in pairs(T) do saved[k] = _G[k]; _G[k] = v end
+  C.resetPatterns()
+  function IsInInstance() return true, "party" end
+  function GetInstanceInfo() return "Minas de la Muerte", "party", 1, "Normal", 5, 0, false, 36 end
+  local gloves = "|cnIQ3:|Hitem:5195::::::::20:::::|h[Guantes con motas de oro]|h|r"
+  local before = #events("^rl1;")
+  local h = function(id) return "|HlootHistory:" .. id .. "|h[Botín]|h: " end
+  fire("CHAT_MSG_LOOT", h(7) .. "Has seleccionado Codicia para: " .. gloves)
+  fire("CHAT_MSG_LOOT", h(7) .. "Ogadrak Awinor ha seleccionado Necesidad para: " .. gloves)
+  fire("CHAT_MSG_LOOT", h(7) .. "Tirada de Codicia - Roguebash saca 33 por " .. gloves)
+  fire("CHAT_MSG_LOOT", h(7) .. "Tirada de Necesidad - 91 por " .. gloves .. " de Ogadrak Awinor")
+  fire("CHAT_MSG_LOOT", h(7) .. "Ogadrak Awinor gana: " .. gloves)
+  local rl = events("^rl1;")
+  assert(#rl == before + 1, #rl - before)
+  assert(rl[#rl]:match(";5195;3;Guantes con motas de oro;w;Ogadrak Awinor;n;91;[^;]*;Roguebash:g:33,Ogadrak Awinor:n:91$"), rl[#rl])
+  fire("CHAT_MSG_LOOT", h(8) .. "Todos han pasado de: " .. gloves)
+  rl = events("^rl1;")
+  assert(rl[#rl]:match(";5195;3;Guantes con motas de oro;p;"), rl[#rl])
+  -- Un texto que no se entiende queda de muestra (sin colores ni links), sin repetir.
+  RebirthTrackDB.lootUnmatched = nil
+  fire("CHAT_MSG_LOOT", h(9) .. "Algo nuevo con " .. gloves)
+  fire("CHAT_MSG_LOOT", h(9) .. "Algo nuevo con " .. gloves)
+  local u = RebirthTrackDB.lootUnmatched
+  assert(u and #u == 1 and u[1] == "[Botín]: Algo nuevo con [Guantes con motas de oro]", u and u[1])
+  for k in pairs(T) do _G[k] = saved[k] end
+  C.resetPatterns()
+  function IsInInstance() return false end
+  assert(#C.openRolls() == 0)
+  print("tiradas con historial de botín OK")
+end
 
 -- Reenvío: las tiradas y el botín salen por el canal; lo recibido se guarda una vez con quién lo mandó
 -- y se le reenvía al que entra si lo conocimos después de su última salida.
