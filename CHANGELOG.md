@@ -13,7 +13,7 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
-## [0.15.1] - 2026-12-01
+## [0.15.1] - 2026-12-02
 
 ### Para todos
 
