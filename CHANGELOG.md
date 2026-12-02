@@ -13,6 +13,20 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.15.2] - 2026-12-02
+
+### Para todos
+
+- **Tiradas de botín en WoW Forever**: ahora se anota quién eligió Necesidad, Codicia o Paso, el número que sacó cada uno y quién ganó. Hasta ahora todas las tiradas quedaban «sin resolver» en el sitio.
+- **El botín de instancias se anota de verde para arriba** (antes, solo de azul para arriba).
+
+### Técnico
+
+- `Collect.lua`: los textos `LOOT_ROLL_*` del motor nuevo empiezan con `|HlootHistory:%d|h[Botín]|h: `, que agrega un argumento al principio y corría los roles (`who` = id del historial, sin ítem → se descartaba todo). `fmtPattern` saca ese prefijo y resta su cantidad de argumentos a los posicionales; `onRollMsg` lo saca del mensaje.
+- `lt1` con calidad ≥ 2 (era ≥ 3).
+- `RebirthTrackDB.lootUnmatched`: últimos 20 mensajes del chat de botín con un ítem que no se entendieron (sin colores ni links), para diagnosticar desde el archivo subido.
+- Tests: tiradas con el prefijo (posicional y no), todos pasan, muestras sin repetir; verdes en `lt1`.
+
 ## [0.15.1] - 2026-12-01
 
 ### Para todos

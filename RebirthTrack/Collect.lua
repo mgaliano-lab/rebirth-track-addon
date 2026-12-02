@@ -664,7 +664,7 @@ local function onLoot(msg)
       local who, link, count
       if p.self then who, link, count = UnitName("player"), a, b else who, link, count = a, b, c end
       local id = link:match("item:(%d+)")
-      if id and quality(link) >= 3 then
+      if id and quality(link) >= 2 then
         local name, _, difficulty, _, _, _, _, instanceId = GetInstanceInfo()
         event("lt1", (p.self and me() or UnitGUID(who)) or "", J(tok(who), instanceId or 0, difficulty or 0, id, tonumber(count) or 1, tok(name)))
       end
@@ -701,11 +701,20 @@ local ROLL_TEXTS = {
 }
 
 -- Patrón de un texto del juego y, por cada captura (en el orden en que aparecen), qué argumento es.
+-- Los clientes de motor nuevo (WoW Forever, Classic Era desde la 1.15, retail) ponen adelante un link
+-- al historial de botín: «|HlootHistory:%d|h[Botín]|h: %s ha seleccionado…». Ese primer argumento no
+-- es de nadie: se saca del texto (y del mensaje) y los demás se corren uno.
+local HISTORY_PREFIX = "^|HlootHistory:[^|]*|h.-|h:?%s*"
 local function fmtPattern(fmt)
-  local order, n, lits = {}, 0, 0
+  local order, n, lits, skip = {}, 0, 0, 0
+  local pre = fmt:match(HISTORY_PREFIX)
+  if pre then
+    skip = select(2, pre:gsub("%%%d?%$?[sd]", ""))
+    fmt = fmt:sub(#pre + 1)
+  end
   local p = fmt:gsub("%%(%d?)%$?([sd])", function(pos, kind)
     n = n + 1
-    order[#order + 1] = tonumber(pos) or n
+    order[#order + 1] = tonumber(pos) and (tonumber(pos) - skip) or n
     return kind == "s" and "\1" or "\2"
   end)
   lits = #(p:gsub("[\1\2]", ""))
@@ -781,8 +790,22 @@ local function setChoice(r, who, c, n)
   if n then x.n = n end
 end
 
+-- Unos pocos mensajes del chat de botín que no se entendieron (sin repetir), para ver en el archivo
+-- subido qué textos usa el cliente si algún día cambian. Se guardan los últimos 20.
+local function unmatched(msg)
+  local d = store()
+  d.lootUnmatched = d.lootUnmatched or {}
+  local l = d.lootUnmatched
+  local plain = msg:gsub("|H.-|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]*:", ""):gsub("|r", "")
+  for _, x in ipairs(l) do if x == plain then return end end
+  l[#l + 1] = plain
+  while #l > 20 do table.remove(l, 1) end
+end
+
 local function onRollMsg(msg)
   if type(msg) ~= "string" or not inInstance() then return end
+  local full = msg
+  msg = msg:gsub(HISTORY_PREFIX, "", 1)
   for _, p in ipairs(getRollPatterns()) do
     local caps = { msg:match(p.pat) }
     if caps[1] then
@@ -817,6 +840,9 @@ local function onRollMsg(msg)
       return
     end
   end
+  -- Ni tirada ni botín recibido: se anota de muestra.
+  for _, p in ipairs(getLootPatterns()) do if msg:match(p.pat) then return end end
+  if full:find("item:", 1, true) then unmatched(full) end
 end
 
 -- Al empezar una tirada (la ventana de Necesidad/Codicia): queda abierta desde ahora.
@@ -1194,4 +1220,5 @@ ns._collect = { put = put, collectPosition = collectPosition, resetPosition = fu
   collectTalentTree = collectTalentTree, collectOwnedAuctions = collectOwnedAuctions, collectInvoices = collectInvoices, readTradeSkill = readTradeSkill,
   readCraft = readCraft, collectGuildBank = collectGuildBank, collectGuildEvents = collectGuildEvents, collectGuildMoneyLog = collectGuildMoneyLog, onLoot = onLoot,
   onRollMsg = onRollMsg, putRelay = putRelay, relayIndex = relayIndex, pruneRelay = pruneRelay, onStartRoll = onStartRoll, onEncounterEnd = onEncounterEnd, flushStaleRolls = flushStaleRolls, fmtPattern = fmtPattern, openRolls = function() return rolls end,
+  resetPatterns = function() rollPatterns = nil; lootPatterns = nil end,
   onEncounterStart = onEncounterStart, inspectNext = inspectNext, onInspectReady = onInspectReady }
