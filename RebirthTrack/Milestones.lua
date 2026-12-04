@@ -178,6 +178,10 @@ local function onMilestone(rest, sender)
   local kind, value, who, key = rest:match("^([lp]);(%d+);([^;]+);?([%w]*)$")
   value = tonumber(value)
   if not kind or not value or clean(who) == "" then return end
+  -- El juego devuelve los mensajes propios por el canal de la guild. En Forever el remitente llega
+  -- como «Nombre Apellido» y el filtro general (contra UnitName, solo el nombre) no lo reconoce:
+  -- el aviso propio ya se mostró al mandarlo, así que el eco se descarta acá.
+  if nameKey(who) == nameKey(myName()) then return end
   if test then
     -- Una prueba vale si la manda quien dice ser (mismo nombre de pila) y puede mandarla.
     local first = function(n) return (short(n):match("^(%S+)") or ""):lower() end

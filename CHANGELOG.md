@@ -13,6 +13,17 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.16.2] - 2026-12-04
+
+### Para todos
+
+- **La alerta ya no sale repetida**: quien mandaba una prueba (`/rt alerta`) la veía una vez al mandarla y otra vez un ratito después. Ahora se ve una sola vez.
+
+### Técnico
+
+- `Milestones.lua`: `onMilestone` descarta los mensajes `M` cuyo nombre es el propio. El juego devuelve los mensajes de addon propios por GUILD y en Forever el remitente llega como «Nombre Apellido», que el filtro general de `RebirthTrack.lua` (contra `UnitName`, solo el nombre) no reconoce. Los logros reales ya lo frenaba el dedupe de 10 min; las pruebas no pasan por ese dedupe.
+- Test: eco de Baldor (nivel y profesión) sin aviso extra.
+
 ## [0.16.1] - 2026-12-04
 
 ### Para todos

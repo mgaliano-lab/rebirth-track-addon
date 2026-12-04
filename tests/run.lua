@@ -1970,6 +1970,12 @@ assert(#sentM() == 0 and st.p.blacksmithing == 299, "299: todavía no")
   rt("alerta profesion")
   assert(sentM()[#sentM()] == "M;t;p;300;Baldor Dwimorberg;blacksmithing", sentM()[#sentM()])
   assert(banners[#banners]:find("[Prueba] Baldor Dwimorberg llegó a 300 en Herrería", 1, true), banners[#banners])
+  -- Eco: el juego le devuelve a Baldor sus propios mensajes (el remitente «Baldor Dwimorberg» no es
+  -- UnitName, «Roguebash» acá): no se vuelve a mostrar.
+  local mine = #banners
+  fire("CHAT_MSG_ADDON", "RTK1", "M;t;l;60;Baldor Dwimorberg", "GUILD", "Baldor Dwimorberg")
+  fire("CHAT_MSG_ADDON", "RTK1", "M;t;p;300;Baldor Dwimorberg;blacksmithing", "GUILD", "Baldor Dwimorberg")
+  assert(#banners == mine, "el eco propio no se muestra dos veces")
   GetUnitName = oldName
   n = #banners
   fire("CHAT_MSG_ADDON", "RTK1", "M;t;l;60;Baldor Dwimorberg", "GUILD", "Baldor Dwimorberg")
