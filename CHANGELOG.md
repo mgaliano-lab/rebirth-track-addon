@@ -18,11 +18,13 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 ### Para todos
 
 - **La alerta ya no sale repetida**: quien mandaba una prueba (`/rt alerta`) la veía una vez al mandarla y otra vez un ratito después. Ahora se ve una sola vez.
+- **Nombre completo en la alerta**: se muestra siempre «Nombre Apellido» (por ejemplo «Baldor Dwimorberg»), no solo el nombre.
 
 ### Técnico
 
 - `Milestones.lua`: `onMilestone` descarta los mensajes `M` cuyo nombre es el propio. El juego devuelve los mensajes de addon propios por GUILD y en Forever el remitente llega como «Nombre Apellido», que el filtro general de `RebirthTrack.lua` (contra `UnitName`, solo el nombre) no reconoce. Los logros reales ya lo frenaba el dedupe de 10 min; las pruebas no pasan por ese dedupe.
-- Test: eco de Baldor (nivel y profesión) sin aviso extra.
+- Nombre: `myName()` usa `GetUnitName("player", true)` y, si viene sin apellido, lo saca de la lista de la guild por GUID (`GetGuildRosterInfo`, campo 17), que en Forever trae «Nombre Apellido». Se usa al mandar (mensaje `M` y aviso local), para los permisos de la prueba y para descartar el eco.
+- Tests: eco de Baldor (nivel y profesión) sin aviso extra; con `GetUnitName` = «Baldor», el aviso y el mensaje salen como «Baldor Dwimorberg».
 
 ## [0.16.1] - 2026-12-04
 

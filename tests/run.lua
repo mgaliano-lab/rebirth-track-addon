@@ -1985,6 +1985,17 @@ assert(#sentM() == 0 and st.p.blacksmithing == 299, "299: todavía no")
   fire("CHAT_MSG_ADDON", "RTK1", "M;t;l;60;Otro", "GUILD", "Otro-Dreamscythe")
   assert(#banners == n + 2, "ni suplantando a Baldor ni sin permiso")
   local roster = _G.__roster
+  -- Nombre completo: si GetUnitName da solo «Baldor», el apellido sale de la lista de la guild (GUID).
+  local oldRoster1 = roster[1][1]
+  roster[1][1] = "Baldor Dwimorberg"
+  GetUnitName = function() return "Baldor" end
+  rt("alerta")
+  assert(sentM()[#sentM()] == "M;t;l;60;Baldor Dwimorberg", sentM()[#sentM()])
+  assert(banners[#banners]:find("[Prueba] Baldor Dwimorberg llegó a nivel 60", 1, true), banners[#banners])
+  local echo = #banners
+  fire("CHAT_MSG_ADDON", "RTK1", "M;t;l;60;Baldor Dwimorberg", "GUILD", "Baldor-Dwimorberg")
+  assert(#banners == echo, "tampoco el eco con el nombre sacado de la lista")
+  roster[1][1], GetUnitName = oldRoster1, oldName
   roster[2][3] = 0 -- Healz pasa a GM
   fire("CHAT_MSG_ADDON", "RTK1", "M;t;p;300;Healz;fishing", "GUILD", "Healz-Nightslayer")
   assert(banners[#banners]:find("[Prueba] Healz llegó a 300 en Pesca", 1, true), banners[#banners])
