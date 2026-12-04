@@ -1422,6 +1422,80 @@ do
   print("opción banco en recetas OK")
 end
 
+-- Checkbox de pedidos con los componentes en 2 columnas (ventana nueva de Forever): cada uno queda
+-- pegado a su fila, dentro de su columna y de la ventana; con 1 columna no cambia nada.
+do
+  local R = ns._requests
+  local PICK_W, PAD = 52, 4
+  -- Como la captura (Cinturón de seda azur): 4 a la izquierda, la Hebilla sola a la derecha.
+  local WIN_RIGHT, COL1, COL2, BTN, NAME_W = 700, 300, 480, 44, 180
+  local names = { { "Madeja de paño de seda", 150 }, { "Agua elemental", 90 }, { "Tinte azul", 60 }, { "Hilo refinado", 80 }, { "Hebilla de hierro", 100 } }
+  local rows = {}
+  for i, n in ipairs(names) do
+    local left = i <= 4 and COL1 or COL2
+    rows[i] = { left = left, nameLeft = left + BTN, nameRight = left + BTN + NAME_W, textW = n[2] }
+  end
+  local lay = R.pickerLayout(rows, WIN_RIGHT)
+  assert(lay and #lay == 5, "con 2 columnas calcula una posición por componente")
+  for i, r in ipairs(rows) do
+    local limit = i <= 4 and COL2 or WIN_RIGHT
+    local x0 = r.nameLeft + lay[i].x
+    local drawn = lay[i].w or r.textW
+    assert(x0 + PICK_W <= limit - PAD, ("%s: el checkbox no se mete en la columna de al lado ni sale de la ventana (%d > %d)"):format(names[i][1], x0 + PICK_W, limit - PAD))
+    assert(x0 > r.nameLeft + drawn, names[i][1] .. ": el checkbox va después del texto, sin pisarlo")
+    assert(x0 > r.left, names[i][1] .. ": el checkbox queda en su propia fila/columna")
+  end
+  assert(lay[1].w and lay[1].w < 150, "el nombre largo se achica para que entre")
+  assert(not lay[3].w and lay[3].x == 66, "el nombre corto no se toca y el checkbox va pegado al texto")
+  assert(not lay[5].w, "la Hebilla entra sin achicarse")
+  -- Una sola columna: no cambia (se ancla como siempre).
+  local one = {}
+  for i = 1, 4 do one[i] = { left = COL1, nameLeft = COL1 + BTN, nameRight = COL1 + BTN + NAME_W, textW = 150 } end
+  assert(R.pickerLayout(one, WIN_RIGHT) == nil, "1 columna: sin cambios")
+  assert(R.pickerLayout({ { left = 1 }, { left = 400 } }, WIN_RIGHT) == nil, "sin geometría: sin cambios")
+
+  -- En la ventana nueva con geometría simulada: anclado al nombre de su fila y nombre achicado.
+  local function fs(left, w, textW)
+    local f = { w = w }
+    f.GetLeft = function() return left end
+    f.GetRight = function() return left + f.w end
+    f.GetWidth = function() return f.w end
+    f.SetWidth = function(_, v) f.w = v end
+    f.GetStringWidth = function() return textW end
+    return f
+  end
+  local slots, byIndex = {}, {}
+  for i, n in ipairs(names) do
+    local left = i <= 4 and COL1 or COL2
+    local slot = CreateFrame("Frame")
+    slot.GetLeft = function() return left end
+    slot.Name = fs(left + BTN, NAME_W, n[2])
+    local id = 20000 + i
+    slot.GetReagentSlotSchematic = function() return { reagents = { { itemID = id } } } end
+    slots[i], byIndex[i] = slot, { reagentType = 1, quantityRequired = 2, reagents = { { itemID = id } } }
+  end
+  ProfessionsFrame = CreateFrame("Frame"); ProfessionsFrame.GetRight = function() return WIN_RIGHT end
+  ProfessionsFrame.CraftingPage = { SchematicForm = { reagentSlots = { [1] = slots }, GetRecipeInfo = function() return { recipeID = 88, name = "Cinturón de seda azur" } end } }
+  C_TradeSkillUI = { GetRecipeSchematic = function() return { reagentSlotSchematics = byIndex } end }
+  local prevTrade = TradeSkillFrame; TradeSkillFrame = nil
+  R.updatePickers()
+  for i = 1, 5 do
+    local p = R.pickers[i]
+    assert(p and p:IsShown() and p.lastFrame == slots[i], "picker en el hueco " .. i)
+    assert(p.spec and p.spec:match("^col:"), "anclado por columna en el hueco " .. i)
+  end
+  assert(slots[1].Name.w < NAME_W and R.shrunk[slots[1].Name] == NAME_W, "el nombre largo de la izquierda se achica")
+  assert(slots[5].Name.w == NAME_W and R.pickers[5].spec == "col:106", "la Hebilla entra: nombre intacto y checkbox pegado al texto, dentro de la ventana")
+  -- Si pasa a una sola columna (otra receta), el nombre vuelve a su ancho y el anclaje al de siempre.
+  for i = 1, 5 do slots[i].GetLeft = function() return COL1 end; slots[i].Name.GetLeft = function() return COL1 + BTN end end
+  R.updatePickers()
+  assert(slots[1].Name.w == NAME_W and slots[5].Name.w == NAME_W and not next(R.shrunk), "1 columna: los nombres vuelven a su ancho")
+  assert(R.pickers[1].spec == "row", "1 columna: anclaje de siempre")
+  ProfessionsFrame, C_TradeSkillUI, TradeSkillFrame = nil, nil, prevTrade
+  R.updatePickers()
+  print("pedidos en 2 columnas OK")
+end
+
 -- ── Profesiones de la guild (/rt profesiones) ─────────────────────────────────────────────
 do
   local P = ns._professions

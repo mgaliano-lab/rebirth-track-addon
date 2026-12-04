@@ -13,6 +13,18 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.16.3] - 2026-12-04
+
+### Para todos
+
+- **Pedidos en recetas con muchos componentes**: cuando la ventana de profesión acomoda los componentes en 2 columnas, el checkbox y la cantidad para pedir a la guild ahora quedan al lado de cada componente, dentro de su columna. Antes los de la izquierda caían encima de los de la derecha y los de la derecha quedaban afuera de la ventana. Si el nombre es largo, se achica o pasa a otra línea para que entre.
+
+### Técnico
+
+- `Requests.lua`: en la ventana nueva (`ProfessionsFrame` de Forever) el picker se anclaba a `slot.Name` RIGHT, pero ese FontString tiene ancho fijo, más ancho que una columna. Ahora `modernLayout` lee la geometría real (`GetLeft` del hueco y del nombre, ancho del texto, borde derecho del form/ventana) y `pickerLayout` (función pura) detecta las columnas por el `left` de los huecos. Con más de una columna el picker va pegado al final del texto (`LEFT` del nombre + ancho del texto + 6) y, si no entra antes de la columna siguiente o del borde de la ventana, se achica `slot.Name` con `SetWidth` (se guarda el ancho original y se devuelve al volver a 1 columna, al cambiar de receta o al apagar los pedidos).
+- Con 1 columna, en la ventana clásica o sin geometría (nil), el anclaje es el de siempre.
+- Tests: posiciones con los 5 componentes de «Cinturón de seda azur» (4 + 1): ningún checkbox se mete en la columna de al lado ni sale de la ventana, ninguno pisa el texto; 1 columna sin cambios; integración con geometría simulada (anclaje por columna, nombre achicado y restaurado).
+
 ## [0.16.2] - 2026-12-04
 
 ### Para todos
