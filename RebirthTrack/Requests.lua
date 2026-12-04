@@ -755,34 +755,112 @@ local function newPicker(i)
     pcall(p.refresh)
   end)
   p.n:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  local function tip(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(T("ask"), 1, 0.82, 0); GameTooltip:AddLine(T("askTip"), 1, 1, 1, true); GameTooltip:Show() end
+  local function tip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(T("ask"), 1, 0.82, 0); GameTooltip:AddLine(T("askTip"), 1, 1, 1, true)
+    -- Si el componente se vende (Vendors.lua): dónde y a cuánto.
+    local v = p.id and ns.vendorText and ns.vendorText(p.id)
+    if v then GameTooltip:AddLine(v, 0.88, 0.69, 0.29, true) end
+    GameTooltip:Show()
+  end
   p.check:SetScript("OnEnter", tip)
   p.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
   pickers[i] = p
   return p
 end
 
+-- ── Posición en la ventana nueva cuando los componentes van en 2 columnas ───────────────────
+-- El nombre de cada hueco (slot.Name) tiene un ancho fijo más grande que la columna: anclado a su
+-- borde derecho, el checkbox de la columna izquierda caía encima de la derecha y el de la derecha
+-- fuera de la ventana. Con más de una columna se pega al final del texto y, si no entra, se achica
+-- el nombre (pasa a 2 líneas o se corta) para que el checkbox quede dentro de su columna.
+-- rows: { { left, nameLeft, nameRight, textW } } en coordenadas de pantalla; right: borde derecho
+-- de la ventana (o nil). Devuelve nil con una sola columna (se deja como siempre) o, por fila,
+-- { x = desde el borde izquierdo del nombre, w = ancho nuevo del nombre o nil si no hace falta }.
+local PICK_W, PICK_GAP, PICK_PAD, COL_TOL, NAME_MIN = 52, 6, 4, 4, 24
+local function pickerLayout(rows, right)
+  local cols = {}
+  for _, r in ipairs(rows) do
+    if not (r.left and r.nameLeft and r.textW) then return nil end
+    local known = false
+    for _, c in ipairs(cols) do if math.abs(c - r.left) <= COL_TOL then known = true end end
+    if not known then cols[#cols + 1] = r.left end
+  end
+  if #cols < 2 then return nil end
+  table.sort(cols)
+  local out = {}
+  for i, r in ipairs(rows) do
+    local limit
+    for _, c in ipairs(cols) do if c > r.left + COL_TOL then limit = c; break end end
+    limit = limit or right or ((r.nameRight or (r.nameLeft + r.textW)) + PICK_GAP + PICK_W + PICK_PAD)
+    local room = limit - PICK_PAD - PICK_W - PICK_GAP - r.nameLeft
+    local w = math.max(NAME_MIN, math.min(r.textW, room))
+    out[i] = { x = w + PICK_GAP, w = r.textW > w and w or nil }
+  end
+  return out
+end
+
+local shrunk = {} -- slot.Name achicado → su ancho original, para devolvérselo
+local function textWidth(fs)
+  local w = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or (fs.GetStringWidth and fs:GetStringWidth())
+  -- Ya achicado y lleno: sigue sin entrar (algunas versiones miden el texto ya cortado).
+  if w and shrunk[fs] and fs.GetWidth and w >= (fs:GetWidth() or 0) - 1 then w = math.max(w, shrunk[fs]) end
+  return w
+end
+local function edge(f) return f and type(f.GetRight) == "function" and f:GetRight() or nil end
+
+-- Calcula el layout de la ventana nueva con la geometría real; nil si hay una sola columna o no hay datos.
+local function modernLayout(c, list)
+  local rows = {}
+  for i, e in ipairs(list) do
+    local name = e.frame.Name
+    if e.classic or not name or type(name.GetLeft) ~= "function" or type(e.frame.GetLeft) ~= "function" then return nil end
+    rows[i] = { left = e.frame:GetLeft(), nameLeft = name:GetLeft(), nameRight = name:GetRight(), textW = textWidth(name) }
+  end
+  local right
+  for _, r in ipairs({ edge(c.form), edge(_G.ProfessionsFrame) }) do right = right and math.min(right, r) or r end
+  return pickerLayout(rows, right)
+end
+
+local function setNameWidth(fs, w)
+  if w then
+    if not shrunk[fs] then shrunk[fs] = fs:GetWidth() end
+    if math.abs((fs:GetWidth() or 0) - w) > 0.5 then fs:SetWidth(w) end
+  elseif shrunk[fs] then
+    fs:SetWidth(shrunk[fs]); shrunk[fs] = nil
+  end
+end
+
 local function hidePickers(from) for i = from, #pickers do pickers[i]:Hide() end end
 
 local function updatePickers()
   local c = enabled() and current() or nil
-  if not c then hidePickers(1); return end
+  if not c then hidePickers(1); for fs in pairs(shrunk) do setNameWidth(fs, nil) end; return end
   local list = reagentFrames(c)
   local mine = mineFor(c.recipe)
   local asked = {}
   for _, it in ipairs(mine and mine.items or {}) do asked[it.id] = it.n end
   local fresh = lastRecipe ~= c.recipe
   lastRecipe = c.recipe
+  local ok, layout = pcall(modernLayout, c, list)
+  layout = ok and layout or nil
+  local keep = {}
   for i, e in ipairs(list) do
     local p = pickers[i] or newPicker(i)
     p.refresh = updatePickers
-    if p.lastFrame ~= e.frame then
+    local lay = layout and layout[i]
+    if lay then
+      keep[e.frame.Name] = true
+      setNameWidth(e.frame.Name, lay.w)
+    end
+    local spec = lay and ("col:" .. math.floor(lay.x + 0.5)) or "row"
+    if p.lastFrame ~= e.frame or p.spec ~= spec then
       p:SetParent(e.frame)
       p:ClearAllPoints()
       if e.classic then p:SetPoint("TOPRIGHT", e.frame, "TOPRIGHT", 2, 4)
+      elseif lay then p:SetPoint("LEFT", e.frame.Name, "LEFT", math.floor(lay.x + 0.5), 0)
       else p:SetPoint("LEFT", e.anchor, "RIGHT", 6, 0) end
       p:SetFrameLevel((e.frame.GetFrameLevel and e.frame:GetFrameLevel() or 1) + 10)
-      p.lastFrame = e.frame
+      p.lastFrame, p.spec = e.frame, spec
     end
     local changed = fresh or p.id ~= e.g.id
     p.id = e.g.id
@@ -793,6 +871,7 @@ local function updatePickers()
     end
     p:Show()
   end
+  for fs in pairs(shrunk) do if not keep[fs] then setNameWidth(fs, nil) end end
   hidePickers(#list + 1)
 end
 
@@ -1074,4 +1153,5 @@ ns._requests = { parse = parse, build = build, accept = accept, allowed = allowe
   setStatus = setStatus, cycleExpiry = cycleExpiry, setReviewers = setReviewers, isReviewer = isReviewer, forItem = forItem, officerRanks = officerRanks, dedupe = dedupe, isGM = isGM, isOpen = isOpen,
   setItem = setItem, suggested = suggested, mineFor = mineFor, tabRows = tabRows, loadWeb = loadWeb, warnBags = warnBags, addLines = addLines,
   showCopy = showCopy, onDeletePopup = onDeletePopup, prune = prune, all = all, store = store, full = full,
-  refreshWin = function() return refreshWin() end, pickers = pickers, updatePickers = updatePickers, reagentFrames = reagentFrames, current = current }
+  refreshWin = function() return refreshWin() end, pickers = pickers, updatePickers = updatePickers, reagentFrames = reagentFrames, current = current,
+  pickerLayout = pickerLayout, shrunk = shrunk }

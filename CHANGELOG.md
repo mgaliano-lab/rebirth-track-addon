@@ -13,6 +13,23 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.16.3] - 2026-12-04
+
+### Para todos
+
+- **«(+Vendedor)» en las recetas**: si todo lo que te falta para una receta se compra en un vendedor (hilos, tintes, aguas, especias…) y lo demás lo tenés en el bolso o en el banco, la receta se marca «(+Vendedor)» con cuántas podés hacer. Si además usa lo del banco, dice «(+Banco +Vendedor)». Con el mouse encima: qué comprar, cuántos y cuánto cuesta en total (con los precios que la guild ya vio en los vendedores).
+- **Etiquetas más prolijas**: «(+Banco)», «(+Parcial Banco)» y «(+Vendedor)» ahora van alineadas contra el borde derecho de la lista de recetas; si el nombre es largo, se acorta para que no se pisen.
+- **Ventana de profesión más ancha** (la de Forever): un poco más ancha para que entren bien los componentes, el pedido a la guild y las etiquetas. Nunca se sale de la pantalla.
+- **Pedidos en recetas con muchos componentes**: cuando los componentes van en 2 columnas, el checkbox y la cantidad para pedir a la guild quedan al lado de cada componente, dentro de su columna. Antes los de la izquierda caían encima de los de la derecha y los de la derecha quedaban afuera de la ventana. Con el mouse sobre el checkbox, si ese componente se vende, dónde y a cuánto.
+
+### Técnico
+
+- `BankCraft.lua` · `calc`: los componentes con `ns.vendorInfo` cuentan como disponibles. Si con eso se hacen más que con bolso + banco, devuelve `{ vendor = true, total (nil si todo es de vendedor), target, usesBank, cost, unknownCost, lines }` (`vendorResult`). El costo suma `price × cantidad` de lo visto en vendedores; lo de la lista fija (sin precio) se avisa aparte. `refresh`/`refreshModern` calculan aunque no haya banco anotado (`totals = {}`), para que el vendedor sirva con el bolso solo.
+- `BankCraft.lua` · `place`: la etiqueta se ancla `RIGHT` de la fila (−4) en vez de detrás del texto; el nombre se achica a `ancho − 24 − [n] − etiqueta − 6 − 4` (mínimo 60).
+- `BankCraft.lua` · `widenModern` (en el ticker de la ventana nueva, fuera de combate, solo con `CraftingPage` visible): `ProfessionsFrame` +160 (acotado por `widenBy` al ancho de `UIParent` − 8 desde su borde izquierdo), `RecipeList` +60 y `SchematicForm` el resto si tiene un solo punto de anclaje. Recuerda el ancho que puso (tabla débil) y vuelve a ensanchar si el juego lo resetea. Clásicas sin cambios. `Vendors.lua` expone `ns.vendorCoins`.
+- `Requests.lua`: con más de una columna, `modernLayout` lee la geometría real (`GetLeft` del hueco y del nombre, ancho del texto, borde derecho del form/ventana) y `pickerLayout` (pura) detecta las columnas por el `left` de los huecos. Pega el picker al final del texto y achica `slot.Name` si no entra (ancho original guardado y devuelto al volver a 1 columna, cambiar de receta o apagar los pedidos). Con 1 columna, ventana clásica o sin geometría, el anclaje de siempre. El tooltip del checkbox suma `ns.vendorText`.
+- Tests: «(+Vendedor)» con banco/bolso/todo de vendedor/falta algo que no se vende/ya alcanza, costo con y sin precio; etiqueta anclada a la derecha y nombre achicado; `widenBy` en 1920×1080 (UIParent 1365) y en pantalla chica; `widenModern` (no re-ensancha, re-aplica tras reset, formulario anclado se estira solo); posiciones de los 5 componentes de «Cinturón de seda azur» en 2 columnas.
+
 ## [0.16.2] - 2026-12-04
 
 ### Para todos

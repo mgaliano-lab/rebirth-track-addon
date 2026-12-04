@@ -1068,6 +1068,101 @@ do
   print("recetas con banco (ventana nueva) OK")
 end
 
+-- «(+Vendedor)»: lo que falta se compra y lo demás está en el bolso o el banco; costo en el tooltip.
+do
+  local C, V = ns._bankCraft, ns._vendors
+  V.remember(4291, 500, "Proveedora", "Ventormenta", false) -- Hilo de seda a 5p, visto en un vendedor
+  assert(ns.vendorCoins(1000) == "10p")
+  -- Cinturón de seda azur: la madeja del banco + hilo (con precio) y tinte (lista fija, sin precio).
+  local r = C.calc({
+    { id = 4305, name = "Madeja", need = 4, have = 2, bank = 6 },
+    { id = 4291, name = "Hilo de seda", need = 1, have = 0, bank = 0 },
+    { id = 2604, name = "Tinte rojo", need = 2, have = 0, bank = 0 },
+  })
+  assert(r and r.vendor and r.total == 2 and r.usesBank and not r.partial, "banco + vendedor: hacés 2")
+  assert(C.label(r):find("+Banco +Vendedor", 1, true) and C.label(r):find("(2)", 1, true), C.label(r))
+  local all = table.concat(r.lines, " / ")
+  assert(all:find("Madeja: 6 del banco", 1, true) and all:find("Hilo de seda: comprar 2 (10p)", 1, true) and all:find("Tinte rojo: comprar 4", 1, true), all)
+  assert(r.cost == 1000 and r.unknownCost, "suma lo que tiene precio y avisa lo que no")
+  -- Solo con el bolso: «(+Vendedor) (1)», sin banco.
+  local b = C.calc({ { id = 4305, name = "Madeja", need = 4, have = 4, bank = 0 }, { id = 4291, name = "Hilo de seda", need = 1, have = 0, bank = 0 } })
+  assert(b and b.vendor and b.total == 1 and not b.usesBank and b.cost == 500 and not b.unknownCost, "bolso + vendedor")
+  assert(C.label(b):find("(+Vendedor)", 1, true) and not C.label(b):find("Banco", 1, true), C.label(b))
+  -- Todo de vendedor: sin tope, la marca sola y el costo de una.
+  local v = C.calc({ { id = 4291, name = "Hilo de seda", need = 1, have = 0, bank = 0 } })
+  assert(v and v.vendor and v.total == nil and v.target == 1 and v.cost == 500 and not C.label(v):find("%(%d"), C.label(v))
+  -- Falta algo que no se vende: no se marca (sin banco, nada).
+  assert(C.calc({ { id = 4305, name = "Madeja", need = 4, have = 1, bank = 0 }, { id = 4291, name = "Hilo de seda", need = 1, have = 0, bank = 0 } }) == nil, "falta la madeja: nada")
+  -- Ya alcanza sin comprar: el vendedor no suma.
+  assert(C.calc({ { id = 4305, name = "Madeja", need = 4, have = 4, bank = 0 }, { id = 4291, name = "Hilo de seda", need = 1, have = 3, bank = 0 } }) == nil, "ya alcanza: nada")
+  -- En la ventana clásica, sin banco anotado: la etiqueta igual sale, contra el borde derecho de la fila.
+  RebirthTrackBank = nil
+  TradeSkillFrame = CreateFrame("Frame")
+  local btn = CreateFrame("Button"); btn.GetID = function() return 4 end; btn.GetName = function() return "TradeSkillSkill1" end
+  btn.GetWidth = function() return 293 end
+  TradeSkillSkill1 = btn
+  local name = { w = 270 }
+  name.GetWidth = function() return name.w end; name.SetWidth = function(_, w) name.w = w end
+  name.GetStringWidth = function() return 250 end; name.IsShown = function() return true end
+  TradeSkillSkill1Text, TradeSkillSkill1Count = name, nil
+  function GetTradeSkillInfo() return "Cinturón de seda azur", "medium", 0 end
+  function GetTradeSkillNumReagents() return 2 end
+  function GetTradeSkillReagentInfo(_, i) if i == 1 then return "Madeja", "tex", 4, 4 end return "Hilo de seda", "tex", 1, 0 end
+  function GetTradeSkillReagentItemLink(_, i) return ("|cffffffff|Hitem:%d::::::::|h[x]|h|r"):format(i == 1 and 4305 or 4291) end
+  C.refresh("trade")
+  local t = btn.rtBank
+  assert(t and t:IsShown() and t.text:GetText():find("+Vendedor", 1, true), "sin banco anotado igual marca el vendedor")
+  local pt = {}
+  t.SetPoint = function(_, ...) pt = { ... } end
+  t.text.GetStringWidth = function() return 70 end
+  C.refresh("trade")
+  assert(pt[1] == "RIGHT" and pt[2] == btn and pt[3] == "RIGHT", "alineada al borde derecho de la fila")
+  assert(name.w < 270 and name.w + 24 + 72 + 6 + 4 <= 293, "el nombre se achica para no pisar la etiqueta: " .. name.w)
+  t.scripts.OnEnter(t)
+  TradeSkillFrame:Hide()
+  TradeSkillSkill1, TradeSkillSkill1Text = nil, nil
+  ns.db().vendors[4291] = nil -- que no se mezcle con la prueba de Vendedores
+  print("recetas con vendedor OK")
+end
+
+-- Ventana nueva más ancha: entra en 1920×1080 con la escala por defecto y no se pasa de la pantalla.
+do
+  local C = ns._bankCraft
+  local SCREEN = 768 * 16 / 9 -- ancho de UIParent en 1920×1080 con la escala por defecto
+  assert(C.widenBy(942, 16, SCREEN) == 160, "entra entera")
+  assert(16 + 942 + C.widenBy(942, 16, SCREEN) <= SCREEN - 8, "no se sale de la pantalla")
+  assert(C.widenBy(942, 16, 1024) == 58, "pantalla chica: lo que entra")
+  assert(C.widenBy(1100, 16, 1024) == 0 and C.widenBy(nil, 0, SCREEN) == 0, "no entra: nada")
+  local function box(w, points)
+    local f = { w = w }
+    f.GetWidth = function() return f.w end; f.SetWidth = function(_, v) f.w = v end
+    f.GetNumPoints = function() return points or 2 end
+    return f
+  end
+  local pf = CreateFrame("Frame")
+  pf.w = 942; pf.GetWidth = function() return pf.w end; pf.SetWidth = function(_, v) pf.w = v end
+  pf.GetLeft = function() return 16 end
+  local list, form = box(274), box(600, 1)
+  pf.CraftingPage = { RecipeList = list, SchematicForm = form }
+  local oldPF = ProfessionsFrame
+  ProfessionsFrame = pf
+  UIParent.GetWidth = function() return SCREEN end
+  C.widenModern()
+  assert(pf.w == 1102 and list.w == 334 and form.w == 700, ("ensancha ventana, lista y formulario: %d %d %d"):format(pf.w, list.w, form.w))
+  C.widenModern()
+  assert(pf.w == 1102 and list.w == 334 and form.w == 700, "no vuelve a ensanchar")
+  pf.w = 942 -- el juego pone su ancho al cambiar de pestaña
+  C.widenModern()
+  assert(pf.w == 1102 and list.w == 334 and form.w == 700, "lo vuelve a ensanchar sin agrandar de más la lista")
+  local anchored = box(600, 2)
+  pf.w, pf.CraftingPage.SchematicForm = 900, anchored
+  C.widenModern()
+  assert(anchored.w == 600, "formulario anclado a los dos lados: se estira solo")
+  UIParent.GetWidth = nil
+  ProfessionsFrame = oldPF
+  print("ventana de profesión más ancha OK")
+end
+
 -- Plan: en Forever las profesiones salen de GetProfessions (no hay GetSkillLineInfo).
 do
   local oldN, oldI = GetNumSkillLines, GetSkillLineInfo
@@ -1420,6 +1515,80 @@ do
   RebirthTrackDB.settings.requests = nil
   RebirthTrackBank = nil
   print("opción banco en recetas OK")
+end
+
+-- Checkbox de pedidos con los componentes en 2 columnas (ventana nueva de Forever): cada uno queda
+-- pegado a su fila, dentro de su columna y de la ventana; con 1 columna no cambia nada.
+do
+  local R = ns._requests
+  local PICK_W, PAD = 52, 4
+  -- Como la captura (Cinturón de seda azur): 4 a la izquierda, la Hebilla sola a la derecha.
+  local WIN_RIGHT, COL1, COL2, BTN, NAME_W = 700, 300, 480, 44, 180
+  local names = { { "Madeja de paño de seda", 150 }, { "Agua elemental", 90 }, { "Tinte azul", 60 }, { "Hilo refinado", 80 }, { "Hebilla de hierro", 100 } }
+  local rows = {}
+  for i, n in ipairs(names) do
+    local left = i <= 4 and COL1 or COL2
+    rows[i] = { left = left, nameLeft = left + BTN, nameRight = left + BTN + NAME_W, textW = n[2] }
+  end
+  local lay = R.pickerLayout(rows, WIN_RIGHT)
+  assert(lay and #lay == 5, "con 2 columnas calcula una posición por componente")
+  for i, r in ipairs(rows) do
+    local limit = i <= 4 and COL2 or WIN_RIGHT
+    local x0 = r.nameLeft + lay[i].x
+    local drawn = lay[i].w or r.textW
+    assert(x0 + PICK_W <= limit - PAD, ("%s: el checkbox no se mete en la columna de al lado ni sale de la ventana (%d > %d)"):format(names[i][1], x0 + PICK_W, limit - PAD))
+    assert(x0 > r.nameLeft + drawn, names[i][1] .. ": el checkbox va después del texto, sin pisarlo")
+    assert(x0 > r.left, names[i][1] .. ": el checkbox queda en su propia fila/columna")
+  end
+  assert(lay[1].w and lay[1].w < 150, "el nombre largo se achica para que entre")
+  assert(not lay[3].w and lay[3].x == 66, "el nombre corto no se toca y el checkbox va pegado al texto")
+  assert(not lay[5].w, "la Hebilla entra sin achicarse")
+  -- Una sola columna: no cambia (se ancla como siempre).
+  local one = {}
+  for i = 1, 4 do one[i] = { left = COL1, nameLeft = COL1 + BTN, nameRight = COL1 + BTN + NAME_W, textW = 150 } end
+  assert(R.pickerLayout(one, WIN_RIGHT) == nil, "1 columna: sin cambios")
+  assert(R.pickerLayout({ { left = 1 }, { left = 400 } }, WIN_RIGHT) == nil, "sin geometría: sin cambios")
+
+  -- En la ventana nueva con geometría simulada: anclado al nombre de su fila y nombre achicado.
+  local function fs(left, w, textW)
+    local f = { w = w }
+    f.GetLeft = function() return left end
+    f.GetRight = function() return left + f.w end
+    f.GetWidth = function() return f.w end
+    f.SetWidth = function(_, v) f.w = v end
+    f.GetStringWidth = function() return textW end
+    return f
+  end
+  local slots, byIndex = {}, {}
+  for i, n in ipairs(names) do
+    local left = i <= 4 and COL1 or COL2
+    local slot = CreateFrame("Frame")
+    slot.GetLeft = function() return left end
+    slot.Name = fs(left + BTN, NAME_W, n[2])
+    local id = 20000 + i
+    slot.GetReagentSlotSchematic = function() return { reagents = { { itemID = id } } } end
+    slots[i], byIndex[i] = slot, { reagentType = 1, quantityRequired = 2, reagents = { { itemID = id } } }
+  end
+  ProfessionsFrame = CreateFrame("Frame"); ProfessionsFrame.GetRight = function() return WIN_RIGHT end
+  ProfessionsFrame.CraftingPage = { SchematicForm = { reagentSlots = { [1] = slots }, GetRecipeInfo = function() return { recipeID = 88, name = "Cinturón de seda azur" } end } }
+  C_TradeSkillUI = { GetRecipeSchematic = function() return { reagentSlotSchematics = byIndex } end }
+  local prevTrade = TradeSkillFrame; TradeSkillFrame = nil
+  R.updatePickers()
+  for i = 1, 5 do
+    local p = R.pickers[i]
+    assert(p and p:IsShown() and p.lastFrame == slots[i], "picker en el hueco " .. i)
+    assert(p.spec and p.spec:match("^col:"), "anclado por columna en el hueco " .. i)
+  end
+  assert(slots[1].Name.w < NAME_W and R.shrunk[slots[1].Name] == NAME_W, "el nombre largo de la izquierda se achica")
+  assert(slots[5].Name.w == NAME_W and R.pickers[5].spec == "col:106", "la Hebilla entra: nombre intacto y checkbox pegado al texto, dentro de la ventana")
+  -- Si pasa a una sola columna (otra receta), el nombre vuelve a su ancho y el anclaje al de siempre.
+  for i = 1, 5 do slots[i].GetLeft = function() return COL1 end; slots[i].Name.GetLeft = function() return COL1 + BTN end end
+  R.updatePickers()
+  assert(slots[1].Name.w == NAME_W and slots[5].Name.w == NAME_W and not next(R.shrunk), "1 columna: los nombres vuelven a su ancho")
+  assert(R.pickers[1].spec == "row", "1 columna: anclaje de siempre")
+  ProfessionsFrame, C_TradeSkillUI, TradeSkillFrame = nil, nil, prevTrade
+  R.updatePickers()
+  print("pedidos en 2 columnas OK")
 end
 
 -- ── Profesiones de la guild (/rt profesiones) ─────────────────────────────────────────────

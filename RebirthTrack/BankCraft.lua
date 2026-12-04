@@ -3,6 +3,8 @@
 -- (lo que anotó Bank.lua la última vez que lo abriste, RebirthTrackBank):
 --   · «Venda de lana gruesa [1] (+Banco 3) (4)»: con el bolso hacés 1 y, trayendo lo del banco, 4.
 --   · «(+Parcial Banco)»: el banco tiene parte de lo que falta, pero no alcanza para hacer una más.
+--   · «(+Vendedor) (n)» / «(+Banco +Vendedor) (n)»: todo lo que falta se compra en un vendedor y lo
+--     demás está en el bolso o en el banco; con el mouse encima, qué comprar y cuánto cuesta.
 -- Con el mouse encima, qué componentes están en el banco (y cuáles faltan, si es parcial).
 -- En las ventanas clásicas (TradeSkillFrame y, en Vanilla, CraftFrame de Encantamiento) y en la nueva
 -- (ProfessionsFrame), que es la que usa WoW Forever. En Retail no: el juego ya cuenta los bancos solo.
@@ -12,12 +14,18 @@ ns = ns or {}
 local TEXTS = {
   es = {
     bank = "+Banco %d", partial = "+Parcial Banco", title = "Con lo del banco",
+    vendor = "+Vendedor", bankVendor = "+Banco +Vendedor", titleVendor = "Comprando en el vendedor",
+    buy = "%s: comprar %d (%s)", cost = "Costo: %s", costMore = "Costo: %s + lo que no tiene precio anotado",
+    hintVendor = "Comprando esto y trayendo lo del banco hacés %d.", hintVendorOne = "Comprando esto hacés %d.",
     from = "%s: %d del banco (hay %d)", missing = "%s: faltan %d", inBank = "%s: %d en el banco",
     hint = "Traé esto del banco para hacer %d más.", hintPartial = "Lo del banco no alcanza para hacer una más.",
     at = "Banco anotado %s", ago = { now = "recién", min = "hace %d min", h = "hace %d h", d = "hace %d días" },
   },
   en = {
     bank = "+Bank %d", partial = "+Partial Bank", title = "With what's in the bank",
+    vendor = "+Vendor", bankVendor = "+Bank +Vendor", titleVendor = "Buying from a vendor",
+    buy = "%s: buy %d (%s)", cost = "Cost: %s", costMore = "Cost: %s + items with no known price",
+    hintVendor = "Buy this and bring what's in the bank to make %d.", hintVendorOne = "Buy this to make %d.",
     from = "%s: %d from the bank (%d there)", missing = "%s: %d missing", inBank = "%s: %d in the bank",
     hint = "Bring this from the bank to make %d more.", hintPartial = "What's in the bank isn't enough for one more.",
     at = "Bank recorded %s", ago = { now = "just now", min = "%d min ago", h = "%d h ago", d = "%d days ago" },
@@ -46,16 +54,46 @@ local function bankTotals()
   return out
 end
 
--- reagents = { { id, name, need, have, bank } }. Devuelve nil si el banco no suma nada; si no,
--- { bags, total, extra, partial, lines }.
+-- Lo que se compra en un vendedor (Vendors.lua): { price } si se vio, { seed = true } si es conocido.
+local function vendorOf(r) return r.id and ns.vendorInfo and ns.vendorInfo(r.id) or nil end
+local function coins(c) return ns.vendorCoins and ns.vendorCoins(c) or tostring(c) end
+
+-- «(+Vendedor)»: comprando lo que falta (todo de vendedor) y con lo demás en el bolso o el banco.
+-- target: cuántas se hacen (o la próxima si todo se compra: el vendedor no tiene tope).
+local function vendorResult(reagents, vend, bags, total, withVendor)
+  local target = withVendor < math.huge and withVendor or (total + 1)
+  local lines, cost, unknown, usesBank = {}, 0, false, false
+  for i, r in ipairs(reagents) do
+    local have, bank = r.have or 0, r.bank or 0
+    local fromBank = math.min(bank, math.max(0, r.need * target - have))
+    if fromBank > 0 then usesBank = true; lines[#lines + 1] = T("from"):format(r.name or "?", fromBank, bank) end
+    local buy = vend[i] and math.max(0, r.need * target - have - bank) or 0
+    if buy > 0 then
+      local price = vend[i].price
+      if price then cost = cost + buy * price; lines[#lines + 1] = "|cffe0b04a" .. T("buy"):format(r.name or "?", buy, coins(buy * price)) .. "|r"
+      else unknown = true; lines[#lines + 1] = "|cffe0b04a" .. T("buy"):format(r.name or "?", buy, ns.vendorText and ns.vendorText(r.id) or "?") .. "|r" end
+    end
+  end
+  return { bags = bags, total = withVendor < math.huge and withVendor or nil, target = target, extra = 0, vendor = true,
+    usesBank = usesBank, cost = cost, unknownCost = unknown, lines = lines }
+end
+
+-- reagents = { { id, name, need, have, bank } }. Devuelve nil si ni el banco ni el vendedor suman
+-- nada; si no, { bags, total, extra, partial, vendor, lines }.
 local function calc(reagents)
   if #reagents == 0 then return nil end
-  local bags, total, anyBank = math.huge, math.huge, false
-  for _, r in ipairs(reagents) do
+  local bags, total, withVendor, anyBank, vend = math.huge, math.huge, math.huge, false, {}
+  for i, r in ipairs(reagents) do
     if not r.need or r.need <= 0 then return nil end
     bags = math.min(bags, math.floor((r.have or 0) / r.need))
     total = math.min(total, math.floor(((r.have or 0) + (r.bank or 0)) / r.need))
     if (r.bank or 0) > 0 then anyBank = true end
+    vend[i] = vendorOf(r) or false
+    if not vend[i] then withVendor = math.min(withVendor, math.floor(((r.have or 0) + (r.bank or 0)) / r.need)) end
+  end
+  -- Lo de vendedor cuenta como disponible: si con eso se hacen más que con bolso + banco, se marca.
+  if withVendor > total then
+    return vendorResult(reagents, vend, bags, total, withVendor)
   end
   if not anyBank then return nil end
   local extra = total - bags
@@ -87,6 +125,9 @@ end
 local function label(res)
   if not res then return nil end
   if res.partial then return "|cff9d9d9d(" .. T("partial") .. ")|r" end
+  if res.vendor then
+    return "|cffe0b04a(" .. T(res.usesBank and "bankVendor" or "vendor") .. ")|r" .. (res.total and (" |cffffffff(" .. res.total .. ")|r") or "")
+  end
   return "|cff4fc3f7(" .. T("bank"):format(res.extra) .. ")|r |cffffffff(" .. res.total .. ")|r"
 end
 
@@ -137,9 +178,15 @@ local function tag(btn)
   t:SetScript("OnEnter", function(self)
     if not self.res then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(T("title"), 0.31, 0.76, 0.97)
-    for _, l in ipairs(self.res.lines) do GameTooltip:AddLine(l, 1, 1, 1) end
-    GameTooltip:AddLine(self.res.partial and T("hintPartial") or T("hint"):format(self.res.extra), 0.8, 0.8, 0.8, true)
+    local res = self.res
+    GameTooltip:AddLine(T(res.vendor and "titleVendor" or "title"), 0.31, 0.76, 0.97)
+    for _, l in ipairs(res.lines) do GameTooltip:AddLine(l, 1, 1, 1) end
+    if res.vendor then
+      if res.cost > 0 then GameTooltip:AddLine(T(res.unknownCost and "costMore" or "cost"):format(coins(res.cost)), 1, 0.82, 0) end
+      GameTooltip:AddLine(T(res.usesBank and "hintVendor" or "hintVendorOne"):format(res.target), 0.8, 0.8, 0.8, true)
+    else
+      GameTooltip:AddLine(res.partial and T("hintPartial") or T("hint"):format(res.extra), 0.8, 0.8, 0.8, true)
+    end
     local at = RebirthTrackBank and RebirthTrackBank.at
     if at then GameTooltip:AddLine(T("at"):format(ago(at)), 0.6, 0.6, 0.6) end
     GameTooltip:Show()
@@ -156,6 +203,8 @@ local function textWidth(fs)
   local max = fs:GetWidth() or 0
   return (max > 0 and max < w) and max or w
 end
+
+local LEFT_PAD, TAG_GAP, TAG_RIGHT = 24, 6, 4 -- sangría del nombre, aire antes de la etiqueta y margen derecho
 
 -- text/count: el nombre y el «[n]» de la fila. modern: la ventana nueva, que ajusta el ancho del
 -- nombre en cada fila (no hay que restaurarlo).
@@ -176,15 +225,15 @@ local function place(btn, res, text, count, modern)
   t.text:SetText(label(res))
   local lw = (t.text:GetStringWidth() or 0) + 2
   t:SetWidth(lw)
-  -- Si no entra en la fila, se achica el nombre (el juego lo corta con «…»).
+  -- La etiqueta va contra el borde derecho de la fila: todas quedan alineadas en una columna y no
+  -- tapan el nombre. Si el nombre (más el «[n]») no entra antes, se achica (el juego lo corta con «…»).
   local cur = text and (modern and text:GetWidth() or text.rtW)
   if cur and cur > 0 then
-    local room = (btn:GetWidth() or 0) - 24 - textWidth(count) - lw
+    local room = (btn:GetWidth() or 0) - LEFT_PAD - textWidth(count) - lw - TAG_GAP - TAG_RIGHT
     if room < cur then text:SetWidth(math.max(60, room)) elseif not modern then text:SetWidth(text.rtW) end
   end
-  local after = (count and textWidth(count) > 0) and count or text
   t:ClearAllPoints()
-  if after then t:SetPoint("LEFT", after, "LEFT", textWidth(after) + 4, 0) else t:SetPoint("RIGHT", btn, "RIGHT", -4, 0) end
+  t:SetPoint("RIGHT", btn, "RIGHT", -TAG_RIGHT, 0)
   t:Show()
 end
 
@@ -198,7 +247,8 @@ local function refresh(kind)
   local api = API[kind]
   local frame = _G[api.frame]
   if not frame or (frame.IsShown and not frame:IsShown()) then return end
-  local totals = enabled() and bankTotals() or nil
+  -- Sin banco anotado igual se calcula: «(+Vendedor)» sirve con lo del bolso.
+  local totals = enabled() and (bankTotals() or {}) or nil
   for i = 1, 60 do
     local btn = _G[api.prefix .. i]
     if not btn then break end
@@ -261,13 +311,58 @@ end
 local function refreshModern()
   local pf, box = modernList()
   if not pf or not pf:IsShown() or not box or not box.ForEachFrame then return end
-  local totals = enabled() and bankTotals() or nil
+  -- Sin banco anotado igual se calcula: «(+Vendedor)» sirve con lo del bolso.
+  local totals = enabled() and (bankTotals() or {}) or nil
   box:ForEachFrame(function(row)
     local id = recipeOfRow(row)
     local ok, res = false, nil
     if id and totals then ok, res = pcall(calc, modernReagents(id, totals)) end
     pcall(place, row, ok and res or nil, row.Label, row.Count, true)
   end)
+end
+
+-- ── Ventana nueva más ancha ──────────────────────────────────────────────────────────────
+-- Para que entren las 2 columnas de componentes con el checkbox y la cantidad de pedidos
+-- (Requests.lua) y las etiquetas de la lista de recetas. Ancho fijo: la ventana de profesiones
+-- se ensancha WIDEN (lo que entre en pantalla) y la lista de recetas LIST_WIDEN de eso.
+-- El juego vuelve a poner su ancho al cambiar de pestaña o de modo: se recuerda el ancho que
+-- pusimos y, si cambió, se toma el nuevo como base. Solo en la pestaña de fabricar.
+local WIDEN, LIST_WIDEN, SCREEN_MARGIN = 160, 60, 8
+-- Cuánto se puede ensanchar sin salirse de la pantalla (left = borde izquierdo de la ventana o nil).
+local function widenBy(base, left, screen, want)
+  want = want or WIDEN
+  if not base or base <= 0 or not screen or screen <= 0 then return 0 end
+  local room = screen - SCREEN_MARGIN - (left or 0) - base
+  return math.max(0, math.floor(math.min(want, room)))
+end
+
+local widened = setmetatable({}, { __mode = "k" }) -- frame → ancho que le pusimos
+local function setWider(frame, by)
+  if not frame or type(frame.GetWidth) ~= "function" or type(frame.SetWidth) ~= "function" or by <= 0 then return false end
+  local w = frame:GetWidth() or 0
+  if w <= 0 then return false end
+  if widened[frame] and math.abs(w - widened[frame]) < 0.5 then return false end -- ya está
+  frame:SetWidth(w + by)
+  widened[frame] = w + by
+  return true
+end
+
+local function widenModern()
+  local pf = _G.ProfessionsFrame
+  local page = pf and pf.CraftingPage
+  if not page or (page.IsShown and not page:IsShown()) then return end
+  if InCombatLockdown and InCombatLockdown() then return end
+  local w = pf:GetWidth() or 0
+  if widened[pf] and math.abs(w - widened[pf]) < 0.5 then return end
+  local screen = UIParent and UIParent.GetWidth and UIParent:GetWidth()
+  local by = widenBy(w, pf.GetLeft and pf:GetLeft() or nil, screen)
+  if not setWider(pf, by) then return end
+  -- La lista de recetas se lleva una parte; el formulario de la receta, el resto (si tiene ancho
+  -- fijo, un solo punto de anclaje, se ensancha a mano; si va anclado a los dos lados, solo).
+  local listBy = math.min(LIST_WIDEN, math.floor(by / 2))
+  if page.RecipeList then setWider(page.RecipeList, listBy) end
+  local form = page.SchematicForm
+  if form and form.GetNumPoints and (form:GetNumPoints() or 0) < 2 then setWider(form, by - listBy) end
 end
 
 -- Las filas se reciclan al bajar por la lista o al buscar: mientras la ventana está abierta se repasa
@@ -279,6 +374,7 @@ ticker:SetScript("OnUpdate", function(_, e)
   acc = acc + (e or 0)
   if acc < 0.25 then return end
   acc = 0
+  pcall(widenModern)
   pcall(refreshModern)
 end)
 local modernHooked = false
@@ -324,4 +420,4 @@ function ns.recipeReagents(kind, index)
 end
 
 -- Para las pruebas.
-ns._bankCraft = { calc = calc, label = label, totals = bankTotals, refresh = refresh, hookAll = hookAll, refreshModern = refreshModern, ticker = ticker }
+ns._bankCraft = { calc = calc, label = label, widenBy = widenBy, widenModern = widenModern, totals = bankTotals, refresh = refresh, hookAll = hookAll, refreshModern = refreshModern, ticker = ticker }
