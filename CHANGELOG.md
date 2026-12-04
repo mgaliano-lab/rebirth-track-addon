@@ -13,6 +13,21 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.16.0] - 2026-12-04
+
+### Para todos
+
+- **Festejos de la guild**: cuando alguien llega a nivel 60 o sube una profesión al máximo (300), todos los conectados con el addon ven un aviso grande en el centro de la pantalla, como los de los campos de batalla, con sonido y una línea en el chat. Por ejemplo: «Baldor Dwimorberg llegó a nivel 60» o «Baldor Dwimorberg llegó a 300 en Herrería».
+- Se avisa una sola vez y solo al lograrlo: lo que ya tenías antes de actualizar el addon no se anuncia.
+
+### Técnico
+
+- `Milestones.lua` nuevo (en los 6 `.toc`). Mensaje `M` por el canal RTK1/GUILD: `M;l;nivel;Nombre Apellido` y `M;p;habilidad;Nombre Apellido;clave` (claves de `shared/professions.ts`). El nombre sale de `GetUnitName("player", true)` (en Forever, «Nombre Apellido»).
+- Nivel: `PLAYER_LEVEL_UP` al llegar a `GetMaxPlayerLevel()` (60). Profesiones: `SKILL_LINES_CHANGED`, `CHAT_MSG_SKILL` y `TRADE_SKILL_SHOW` (con 1 s de espera); lee `GetSkillLineInfo` por nombre (Classic: deja afuera las armas, que también llegan a 300) o `GetProfessions`/`GetProfessionInfo` por línea de habilidad (Forever). Tope por nivel máximo: 60 → 300 (70 → 375…); en Retail no avisa profesiones.
+- Sin repetir: `RebirthTrackDB.milestones[guid] = { seen, l, p = { clave = nivel } }`. La primera lectura solo anota; se avisa al cruzar el tope desde abajo. Del lado del que recibe, el mismo aviso dentro de 10 min se muestra una vez.
+- Aviso: `RaidNotice_AddMessage(RaidBossEmoteFrame, …)` (como los de BG; si no está, `RaidWarningFrame` o `UIErrorsFrame`), `PlaySound(SOUNDKIT.RAID_WARNING)` y `ns.say`. Con íconos del juego (estrella de banda e ícono de la profesión): WoW no dibuja emojis. No tiene opción para apagarlo, a pedido.
+- Tests: foto inicial sin aviso, 299 → 300 una vez, armas afuera, nivel 59/60, Forever por `GetProfessions` con «Nombre Apellido», recibir (dedupe, inválidos) y en inglés.
+
 ## [0.15.2] - 2026-12-02
 
 ### Para todos
