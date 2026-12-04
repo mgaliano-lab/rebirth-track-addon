@@ -1125,40 +1125,76 @@ do
   print("recetas con vendedor OK")
 end
 
--- Ventana nueva más ancha: entra en 1920×1080 con la escala por defecto y no se pasa de la pantalla.
+-- Ventana nueva más ancha (medidas de Forever, Blizzard_Professions/Camelot): ventana 750, lista
+-- 304, formulario 360, fondo de tamaño fijo y huecos de 160 en una grilla de 4 por columna.
 do
   local C = ns._bankCraft
   local SCREEN = 768 * 16 / 9 -- ancho de UIParent en 1920×1080 con la escala por defecto
-  assert(C.widenBy(942, 16, SCREEN) == 160, "entra entera")
-  assert(16 + 942 + C.widenBy(942, 16, SCREEN) <= SCREEN - 8, "no se sale de la pantalla")
+  assert(C.widenBy(750, 16, SCREEN) == 160, "entra entera")
+  assert(16 + 750 + C.widenBy(750, 16, SCREEN) <= SCREEN - 8, "no se sale de la pantalla")
   assert(C.widenBy(942, 16, 1024) == 58, "pantalla chica: lo que entra")
   assert(C.widenBy(1100, 16, 1024) == 0 and C.widenBy(nil, 0, SCREEN) == 0, "no entra: nada")
+  local sp = C.widenSplit(160)
+  assert(sp.list == 40 and sp.form == 120 and sp.slot == 60, "reparto: lista 40, formulario 120, cada hueco 60")
+  -- 2 columnas de huecos de 160+60 entran en el formulario de 360+120.
+  assert(1 + 2 * (160 + sp.slot) + 5 <= 360 + sp.form, "las 2 columnas entran en el formulario")
+  assert(C.columnX(1, 4, 1, 220, 5) == 1 and C.columnX(4, 4, 1, 220, 5) == 1 and C.columnX(5, 4, 1, 220, 5) == 226, "grilla de arriba abajo")
+
   local function box(w, points)
-    local f = { w = w }
+    local f = { w = w, points = points or 1 }
     f.GetWidth = function() return f.w end; f.SetWidth = function(_, v) f.w = v end
-    f.GetNumPoints = function() return points or 2 end
+    f.GetNumPoints = function() return f.points end
     return f
   end
-  local pf = CreateFrame("Frame")
-  pf.w = 942; pf.GetWidth = function() return pf.w end; pf.SetWidth = function(_, v) pf.w = v end
-  pf.GetLeft = function() return 16 end
-  local list, form = box(274), box(600, 1)
-  pf.CraftingPage = { RecipeList = list, SchematicForm = form }
+  local bg = box(780); bg.GetAtlas = function() return "Profession-Background-Template2" end
+  local other = box(50); other.GetAtlas = function() return "otra-cosa" end
+  local frameBg = box(360); frameBg.GetAtlas = function() return "common-insideframe" end
+  local pf = box(750); pf.GetLeft = function() return 16 end; pf.IsShown = function() return true end
+  local list = box(304); list.IsShown = function() return true end
+  local form = box(360)
+  form.GetRegions = function() return frameBg end
+  local page = { RecipeList = list, SchematicForm = form, GetRegions = function() return bg, other end, IsShown = function() return true end }
+  pf.CraftingPage = page
+  -- 5 componentes: 4 en la 1ª columna y 1 en la 2ª (x = 1 y 166, como los pone el juego).
+  local slots = {}
+  for i = 1, 5 do
+    local sl = box(160)
+    sl.pt = { "TOPLEFT", "Reagents", "TOPLEFT", i <= 4 and 1 or 166, -20 - ((i - 1) % 4) * 45 }
+    sl.GetPoint = function() return table.unpack(sl.pt) end
+    sl.ClearAllPoints = function() end
+    sl.SetPoint = function(_, ...) sl.pt = { ... } end
+    slots[i] = sl
+  end
+  form.reagentSlots = { [1] = slots }
   local oldPF = ProfessionsFrame
   ProfessionsFrame = pf
   UIParent.GetWidth = function() return SCREEN end
   C.widenModern()
-  assert(pf.w == 1102 and list.w == 334 and form.w == 700, ("ensancha ventana, lista y formulario: %d %d %d"):format(pf.w, list.w, form.w))
+  assert(pf.w == 750, "fuera de Forever no se toca")
+  local oldProject = WOW_PROJECT_ID
+  WOW_PROJECT_ID = 18 -- Forever (Camelot)
   C.widenModern()
-  assert(pf.w == 1102 and list.w == 334 and form.w == 700, "no vuelve a ensanchar")
-  pf.w = 942 -- el juego pone su ancho al cambiar de pestaña
+  assert(pf.w == 910 and bg.w == 940 and other.w == 50, ("ventana y fondo juntos: %d %d"):format(pf.w, bg.w))
+  assert(list.w == 344 and form.w == 480 and frameBg.w == 480, ("lista y formulario con su marco: %d %d %d"):format(list.w, form.w, frameBg.w))
+  assert(slots[1].w == 220 and slots[5].w == 220, "huecos más anchos")
+  assert(slots[1].pt[4] == 1 and slots[4].pt[4] == 1 and slots[5].pt[4] == 226 and slots[5].pt[5] == -20, "la 2ª columna se corre, misma fila")
   C.widenModern()
-  assert(pf.w == 1102 and list.w == 334 and form.w == 700, "lo vuelve a ensanchar sin agrandar de más la lista")
-  local anchored = box(600, 2)
-  pf.w, pf.CraftingPage.SchematicForm = 900, anchored
+  assert(pf.w == 910 and form.w == 480 and slots[1].w == 220 and slots[5].pt[4] == 226, "no vuelve a ensanchar")
+  -- El juego vuelve a poner sus anchos (Refresh del formulario, otra pestaña): se reaplica.
+  form.w, pf.w = 360, 750
   C.widenModern()
-  assert(anchored.w == 600, "formulario anclado a los dos lados: se estira solo")
+  assert(pf.w == 910 and form.w == 480 and list.w == 344, "se reaplica sin agrandar de más")
+  -- Otra receta con 3 componentes (1 columna): los huecos vuelven a 160.
+  form.reagentSlots = { [1] = { slots[1], slots[2], slots[3] } }
+  C.widenModern()
+  assert(slots[1].w == 160 and slots[3].w == 160, "1 columna: huecos como los pone el juego")
+  -- Minimizada (sin lista): no se toca.
+  list.IsShown = function() return false end
+  pf.w = 500
+  C.widenModern()
+  assert(pf.w == 500, "minimizada: como la deja el juego")
   UIParent.GetWidth = nil
+  WOW_PROJECT_ID = oldProject
   ProfessionsFrame = oldPF
   print("ventana de profesión más ancha OK")
 end
@@ -1535,14 +1571,14 @@ do
   for i, r in ipairs(rows) do
     local limit = i <= 4 and COL2 or WIN_RIGHT
     local x0 = r.nameLeft + lay[i].x
-    local drawn = lay[i].w or r.textW
+    local drawn = lay[i].w
     assert(x0 + PICK_W <= limit - PAD, ("%s: el checkbox no se mete en la columna de al lado ni sale de la ventana (%d > %d)"):format(names[i][1], x0 + PICK_W, limit - PAD))
     assert(x0 > r.nameLeft + drawn, names[i][1] .. ": el checkbox va después del texto, sin pisarlo")
     assert(x0 > r.left, names[i][1] .. ": el checkbox queda en su propia fila/columna")
   end
-  assert(lay[1].w and lay[1].w < 150, "el nombre largo se achica para que entre")
-  assert(not lay[3].w and lay[3].x == 66, "el nombre corto no se toca y el checkbox va pegado al texto")
-  assert(not lay[5].w, "la Hebilla entra sin achicarse")
+  assert(lay[1].x == lay[2].x and lay[2].x == lay[3].x and lay[3].x == lay[4].x, "los checkbox de una columna quedan alineados")
+  assert(rows[1].nameLeft + lay[1].x + PICK_W == COL2 - PAD, "al final de su columna")
+  assert(rows[5].nameLeft + lay[5].x + PICK_W == WIN_RIGHT - PAD, "la última columna, contra el borde de la ventana")
   -- Una sola columna: no cambia (se ancla como siempre).
   local one = {}
   for i = 1, 4 do one[i] = { left = COL1, nameLeft = COL1 + BTN, nameRight = COL1 + BTN + NAME_W, textW = 150 } end
@@ -1579,8 +1615,8 @@ do
     assert(p and p:IsShown() and p.lastFrame == slots[i], "picker en el hueco " .. i)
     assert(p.spec and p.spec:match("^col:"), "anclado por columna en el hueco " .. i)
   end
-  assert(slots[1].Name.w < NAME_W and R.shrunk[slots[1].Name] == NAME_W, "el nombre largo de la izquierda se achica")
-  assert(slots[5].Name.w == NAME_W and R.pickers[5].spec == "col:106", "la Hebilla entra: nombre intacto y checkbox pegado al texto, dentro de la ventana")
+  assert(slots[1].Name.w == 74 and R.shrunk[slots[1].Name] == NAME_W, "el nombre ocupa lo que queda de su columna")
+  assert(slots[5].Name.w == 114 and R.pickers[5].spec == "col:120", "la Hebilla: checkbox al final, dentro de la ventana " .. slots[5].Name.w .. " " .. tostring(R.pickers[5].spec))
   -- Si pasa a una sola columna (otra receta), el nombre vuelve a su ancho y el anclaje al de siempre.
   for i = 1, 5 do slots[i].GetLeft = function() return COL1 end; slots[i].Name.GetLeft = function() return COL1 + BTN end end
   R.updatePickers()

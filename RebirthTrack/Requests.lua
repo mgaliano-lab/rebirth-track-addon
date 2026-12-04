@@ -769,18 +769,19 @@ local function newPicker(i)
 end
 
 -- ── Posición en la ventana nueva cuando los componentes van en 2 columnas ───────────────────
--- El nombre de cada hueco (slot.Name) tiene un ancho fijo más grande que la columna: anclado a su
--- borde derecho, el checkbox de la columna izquierda caía encima de la derecha y el de la derecha
--- fuera de la ventana. Con más de una columna se pega al final del texto y, si no entra, se achica
--- el nombre (pasa a 2 líneas o se corta) para que el checkbox quede dentro de su columna.
--- rows: { { left, nameLeft, nameRight, textW } } en coordenadas de pantalla; right: borde derecho
--- de la ventana (o nil). Devuelve nil con una sola columna (se deja como siempre) o, por fila,
--- { x = desde el borde izquierdo del nombre, w = ancho nuevo del nombre o nil si no hace falta }.
+-- El nombre de cada hueco (slot.Name) tiene un ancho fijo: anclado a su borde derecho, el
+-- checkbox de la columna izquierda caía encima de la derecha y el de la derecha fuera de la
+-- ventana. Con más de una columna (BankCraft.lua ensancha los huecos y corre la 2ª) el checkbox
+-- va al final de su columna, alineado con los de las otras filas, y el nombre ocupa lo que queda
+-- (en 2 líneas si hace falta).
+-- rows: { { left, nameLeft } } en coordenadas de pantalla; right: borde derecho de la ventana (o
+-- nil). Devuelve nil con una sola columna (se deja como siempre) o, por fila,
+-- { x = desde el borde izquierdo del nombre, w = ancho del nombre }.
 local PICK_W, PICK_GAP, PICK_PAD, COL_TOL, NAME_MIN = 52, 6, 4, 4, 24
 local function pickerLayout(rows, right)
   local cols = {}
   for _, r in ipairs(rows) do
-    if not (r.left and r.nameLeft and r.textW) then return nil end
+    if not (r.left and r.nameLeft) then return nil end
     local known = false
     for _, c in ipairs(cols) do if math.abs(c - r.left) <= COL_TOL then known = true end end
     if not known then cols[#cols + 1] = r.left end
@@ -791,21 +792,15 @@ local function pickerLayout(rows, right)
   for i, r in ipairs(rows) do
     local limit
     for _, c in ipairs(cols) do if c > r.left + COL_TOL then limit = c; break end end
-    limit = limit or right or ((r.nameRight or (r.nameLeft + r.textW)) + PICK_GAP + PICK_W + PICK_PAD)
-    local room = limit - PICK_PAD - PICK_W - PICK_GAP - r.nameLeft
-    local w = math.max(NAME_MIN, math.min(r.textW, room))
-    out[i] = { x = w + PICK_GAP, w = r.textW > w and w or nil }
+    limit = limit or right or (r.nameRight and (r.nameRight + PICK_GAP + PICK_W + PICK_PAD))
+    if not limit then return nil end
+    local w = math.max(NAME_MIN, math.floor(limit - PICK_PAD - PICK_W - PICK_GAP - r.nameLeft))
+    out[i] = { x = w + PICK_GAP, w = w }
   end
   return out
 end
 
-local shrunk = {} -- slot.Name achicado → su ancho original, para devolvérselo
-local function textWidth(fs)
-  local w = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or (fs.GetStringWidth and fs:GetStringWidth())
-  -- Ya achicado y lleno: sigue sin entrar (algunas versiones miden el texto ya cortado).
-  if w and shrunk[fs] and fs.GetWidth and w >= (fs:GetWidth() or 0) - 1 then w = math.max(w, shrunk[fs]) end
-  return w
-end
+local shrunk = {} -- slot.Name con otro ancho → su ancho original, para devolvérselo
 local function edge(f) return f and type(f.GetRight) == "function" and f:GetRight() or nil end
 
 -- Calcula el layout de la ventana nueva con la geometría real; nil si hay una sola columna o no hay datos.
@@ -814,10 +809,13 @@ local function modernLayout(c, list)
   for i, e in ipairs(list) do
     local name = e.frame.Name
     if e.classic or not name or type(name.GetLeft) ~= "function" or type(e.frame.GetLeft) ~= "function" then return nil end
-    rows[i] = { left = e.frame:GetLeft(), nameLeft = name:GetLeft(), nameRight = name:GetRight(), textW = textWidth(name) }
+    rows[i] = { left = e.frame:GetLeft(), nameLeft = name:GetLeft(), nameRight = name:GetRight() }
   end
   local right
-  for _, r in ipairs({ edge(c.form), edge(_G.ProfessionsFrame) }) do right = right and math.min(right, r) or r end
+  for _, f in ipairs({ c.form or false, _G.ProfessionsFrame or false }) do
+    local r = f and edge(f)
+    if r then right = right and math.min(right, r) or r end
+  end
   return pickerLayout(rows, right)
 end
 

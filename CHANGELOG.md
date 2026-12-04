@@ -13,6 +13,22 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.16.4] - 2026-12-04
+
+### Para todos
+
+- **Ventana de profesión ancha y prolija**: el fondo se estira con la ventana (no quedan franjas de otro tono a la derecha), la lista de recetas y la ficha de la receta se reparten el lugar extra, y con muchos componentes la 2ª columna se corre a la derecha: los nombres («Madeja de paño de seda», «Hebilla de hierro»…) ya no quedan cortados.
+- El checkbox y la cantidad para pedir a la guild van al final de cada columna, alineados entre sí.
+
+### Técnico
+
+- `BankCraft.lua` · `widenModern` (solo Forever, `WOW_PROJECT_CAMELOT`), armado sobre `Blizzard_Professions/Camelot` (Forever): ventana 750, lista 304 (`OverrideArt`), formulario 360 (lo repone cada `Refresh`), fondo `Profession-Background-Template2` y marco `common-insideframe` de tamaño fijo, huecos de 160 (`OnReagentSlotCreated`) en una grilla vertical de 4 que separa columnas por el ancho del primer hueco + 5.
+- Ventana y fondo +160 (`widenBy`, acotado a la pantalla); lista +40; formulario y su marco +120 (`widenSplit`). Con más de una columna, cada hueco +60 y se reubica en x = columna × (ancho + 5) (`columnX`), sin llamar a la grilla del juego.
+- `ensureWider` recuerda el ancho del juego y lo que se sumó, y reaplica si el juego lo repone. Con 1 columna los huecos vuelven a su ancho; minimizada no se toca. Se reaplica al instante con `hooksecurefunc` en `CraftingPage.Refresh` y `SchematicForm.Init`, y además en el repaso de 0,25 s.
+- `Requests.lua` · `pickerLayout`: con más de una columna, el picker va al final de la columna (alineado) y `slot.Name` toma el ancho restante (2 líneas).
+- Arreglo: el borde derecho se perdía si el formulario no lo informaba (`ipairs` cortaba en el primer `nil`).
+- Tests: reparto y pantalla 1920×1080, ventana/fondo/lista/formulario/marco, huecos y 2ª columna corrida, reaplicación tras el reset, 1 columna y minimizada; pickers alineados al final de cada columna.
+
 ## [0.16.3] - 2026-12-04
 
 ### Para todos
