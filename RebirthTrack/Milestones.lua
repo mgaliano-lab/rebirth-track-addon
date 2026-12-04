@@ -57,8 +57,28 @@ end
 local function profTop() return PROF_TOP[maxLevel()] end
 
 local function clean(s) return (tostring(s or ""):gsub("[|;\n\"]", " "):gsub("^%s+", ""):gsub("%s+$", "")) end
--- En Forever, «Nombre Apellido» (GetUnitName(…, true) lo da junto); en Classic, el nombre.
-local function myName() return clean((GetUnitName and GetUnitName("player", true)) or UnitName("player")) end
+local function short(n) return (tostring(n or ""):gsub("%-[^%s]*$", ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+-- En Forever el personaje es «Nombre Apellido» y el aviso lo muestra siempre completo. GetUnitName
+-- puede dar solo el nombre: entonces el apellido sale de la lista de la guild (mismo GUID), que trae
+-- «Nombre Apellido». En Classic queda el nombre.
+local function myName()
+  local n = short((GetUnitName and GetUnitName("player", true)) or UnitName("player"))
+  if not n:find(" ", 1, true) then
+    local guid = UnitGUID and UnitGUID("player")
+    if guid and IsInGuild and IsInGuild() and GetGuildRosterInfo then
+      for i = 1, (GetNumGuildMembers and GetNumGuildMembers()) or 0 do
+        local rn, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, g = GetGuildRosterInfo(i)
+        if g == guid then
+          local f = short(rn)
+          if f:find(" ", 1, true) then n = f end
+          break
+        end
+      end
+    end
+  end
+  return clean(n)
+end
+ns.milestoneName = myName
 
 local function state()
   local d = ns.db()
@@ -137,7 +157,6 @@ end
 -- lo comprueban, así nadie más dispara avisos en la pantalla de todos. Por el canal:
 -- "M;t;l;nivel;Nombre Apellido" o "M;t;p;habilidad;Nombre Apellido;clave". Se ve con «[Prueba]».
 local TESTERS = { ["baldor dwimorberg"] = true }
-local function short(n) return (tostring(n or ""):gsub("%-[^%s]*$", ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function nameKey(n) return (short(n):lower():gsub("%s+", " ")) end
 local function guildRank(name)
   if not IsInGuild or not IsInGuild() then return nil end
@@ -178,6 +197,10 @@ local function onMilestone(rest, sender)
   local kind, value, who, key = rest:match("^([lp]);(%d+);([^;]+);?([%w]*)$")
   value = tonumber(value)
   if not kind or not value or clean(who) == "" then return end
+  -- El juego devuelve los mensajes propios por el canal de la guild. En Forever el remitente llega
+  -- como «Nombre Apellido» y el filtro general (contra UnitName, solo el nombre) no lo reconoce:
+  -- el aviso propio ya se mostró al mandarlo, así que el eco se descarta acá.
+  if nameKey(who) == nameKey(myName()) then return end
   if test then
     -- Una prueba vale si la manda quien dice ser (mismo nombre de pila) y puede mandarla.
     local first = function(n) return (short(n):match("^(%S+)") or ""):lower() end
