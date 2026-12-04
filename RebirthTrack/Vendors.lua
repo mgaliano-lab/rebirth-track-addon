@@ -49,6 +49,8 @@ local function coins(c)
   return table.concat(out, " ")
 end
 
+ns.vendorCoins = coins
+
 -- Lo que se sabe de un ítem: { price, vendor, zone } si se vio en un vendedor, { seed = true } si está
 -- en la lista fija, nil si no se vende (o todavía no se sabe).
 function ns.vendorInfo(id)

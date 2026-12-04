@@ -1068,6 +1068,101 @@ do
   print("recetas con banco (ventana nueva) OK")
 end
 
+-- «(+Vendedor)»: lo que falta se compra y lo demás está en el bolso o el banco; costo en el tooltip.
+do
+  local C, V = ns._bankCraft, ns._vendors
+  V.remember(4291, 500, "Proveedora", "Ventormenta", false) -- Hilo de seda a 5p, visto en un vendedor
+  assert(ns.vendorCoins(1000) == "10p")
+  -- Cinturón de seda azur: la madeja del banco + hilo (con precio) y tinte (lista fija, sin precio).
+  local r = C.calc({
+    { id = 4305, name = "Madeja", need = 4, have = 2, bank = 6 },
+    { id = 4291, name = "Hilo de seda", need = 1, have = 0, bank = 0 },
+    { id = 2604, name = "Tinte rojo", need = 2, have = 0, bank = 0 },
+  })
+  assert(r and r.vendor and r.total == 2 and r.usesBank and not r.partial, "banco + vendedor: hacés 2")
+  assert(C.label(r):find("+Banco +Vendedor", 1, true) and C.label(r):find("(2)", 1, true), C.label(r))
+  local all = table.concat(r.lines, " / ")
+  assert(all:find("Madeja: 6 del banco", 1, true) and all:find("Hilo de seda: comprar 2 (10p)", 1, true) and all:find("Tinte rojo: comprar 4", 1, true), all)
+  assert(r.cost == 1000 and r.unknownCost, "suma lo que tiene precio y avisa lo que no")
+  -- Solo con el bolso: «(+Vendedor) (1)», sin banco.
+  local b = C.calc({ { id = 4305, name = "Madeja", need = 4, have = 4, bank = 0 }, { id = 4291, name = "Hilo de seda", need = 1, have = 0, bank = 0 } })
+  assert(b and b.vendor and b.total == 1 and not b.usesBank and b.cost == 500 and not b.unknownCost, "bolso + vendedor")
+  assert(C.label(b):find("(+Vendedor)", 1, true) and not C.label(b):find("Banco", 1, true), C.label(b))
+  -- Todo de vendedor: sin tope, la marca sola y el costo de una.
+  local v = C.calc({ { id = 4291, name = "Hilo de seda", need = 1, have = 0, bank = 0 } })
+  assert(v and v.vendor and v.total == nil and v.target == 1 and v.cost == 500 and not C.label(v):find("%(%d"), C.label(v))
+  -- Falta algo que no se vende: no se marca (sin banco, nada).
+  assert(C.calc({ { id = 4305, name = "Madeja", need = 4, have = 1, bank = 0 }, { id = 4291, name = "Hilo de seda", need = 1, have = 0, bank = 0 } }) == nil, "falta la madeja: nada")
+  -- Ya alcanza sin comprar: el vendedor no suma.
+  assert(C.calc({ { id = 4305, name = "Madeja", need = 4, have = 4, bank = 0 }, { id = 4291, name = "Hilo de seda", need = 1, have = 3, bank = 0 } }) == nil, "ya alcanza: nada")
+  -- En la ventana clásica, sin banco anotado: la etiqueta igual sale, contra el borde derecho de la fila.
+  RebirthTrackBank = nil
+  TradeSkillFrame = CreateFrame("Frame")
+  local btn = CreateFrame("Button"); btn.GetID = function() return 4 end; btn.GetName = function() return "TradeSkillSkill1" end
+  btn.GetWidth = function() return 293 end
+  TradeSkillSkill1 = btn
+  local name = { w = 270 }
+  name.GetWidth = function() return name.w end; name.SetWidth = function(_, w) name.w = w end
+  name.GetStringWidth = function() return 250 end; name.IsShown = function() return true end
+  TradeSkillSkill1Text, TradeSkillSkill1Count = name, nil
+  function GetTradeSkillInfo() return "Cinturón de seda azur", "medium", 0 end
+  function GetTradeSkillNumReagents() return 2 end
+  function GetTradeSkillReagentInfo(_, i) if i == 1 then return "Madeja", "tex", 4, 4 end return "Hilo de seda", "tex", 1, 0 end
+  function GetTradeSkillReagentItemLink(_, i) return ("|cffffffff|Hitem:%d::::::::|h[x]|h|r"):format(i == 1 and 4305 or 4291) end
+  C.refresh("trade")
+  local t = btn.rtBank
+  assert(t and t:IsShown() and t.text:GetText():find("+Vendedor", 1, true), "sin banco anotado igual marca el vendedor")
+  local pt = {}
+  t.SetPoint = function(_, ...) pt = { ... } end
+  t.text.GetStringWidth = function() return 70 end
+  C.refresh("trade")
+  assert(pt[1] == "RIGHT" and pt[2] == btn and pt[3] == "RIGHT", "alineada al borde derecho de la fila")
+  assert(name.w < 270 and name.w + 24 + 72 + 6 + 4 <= 293, "el nombre se achica para no pisar la etiqueta: " .. name.w)
+  t.scripts.OnEnter(t)
+  TradeSkillFrame:Hide()
+  TradeSkillSkill1, TradeSkillSkill1Text = nil, nil
+  ns.db().vendors[4291] = nil -- que no se mezcle con la prueba de Vendedores
+  print("recetas con vendedor OK")
+end
+
+-- Ventana nueva más ancha: entra en 1920×1080 con la escala por defecto y no se pasa de la pantalla.
+do
+  local C = ns._bankCraft
+  local SCREEN = 768 * 16 / 9 -- ancho de UIParent en 1920×1080 con la escala por defecto
+  assert(C.widenBy(942, 16, SCREEN) == 160, "entra entera")
+  assert(16 + 942 + C.widenBy(942, 16, SCREEN) <= SCREEN - 8, "no se sale de la pantalla")
+  assert(C.widenBy(942, 16, 1024) == 58, "pantalla chica: lo que entra")
+  assert(C.widenBy(1100, 16, 1024) == 0 and C.widenBy(nil, 0, SCREEN) == 0, "no entra: nada")
+  local function box(w, points)
+    local f = { w = w }
+    f.GetWidth = function() return f.w end; f.SetWidth = function(_, v) f.w = v end
+    f.GetNumPoints = function() return points or 2 end
+    return f
+  end
+  local pf = CreateFrame("Frame")
+  pf.w = 942; pf.GetWidth = function() return pf.w end; pf.SetWidth = function(_, v) pf.w = v end
+  pf.GetLeft = function() return 16 end
+  local list, form = box(274), box(600, 1)
+  pf.CraftingPage = { RecipeList = list, SchematicForm = form }
+  local oldPF = ProfessionsFrame
+  ProfessionsFrame = pf
+  UIParent.GetWidth = function() return SCREEN end
+  C.widenModern()
+  assert(pf.w == 1102 and list.w == 334 and form.w == 700, ("ensancha ventana, lista y formulario: %d %d %d"):format(pf.w, list.w, form.w))
+  C.widenModern()
+  assert(pf.w == 1102 and list.w == 334 and form.w == 700, "no vuelve a ensanchar")
+  pf.w = 942 -- el juego pone su ancho al cambiar de pestaña
+  C.widenModern()
+  assert(pf.w == 1102 and list.w == 334 and form.w == 700, "lo vuelve a ensanchar sin agrandar de más la lista")
+  local anchored = box(600, 2)
+  pf.w, pf.CraftingPage.SchematicForm = 900, anchored
+  C.widenModern()
+  assert(anchored.w == 600, "formulario anclado a los dos lados: se estira solo")
+  UIParent.GetWidth = nil
+  ProfessionsFrame = oldPF
+  print("ventana de profesión más ancha OK")
+end
+
 -- Plan: en Forever las profesiones salen de GetProfessions (no hay GetSkillLineInfo).
 do
   local oldN, oldI = GetNumSkillLines, GetSkillLineInfo

@@ -755,7 +755,13 @@ local function newPicker(i)
     pcall(p.refresh)
   end)
   p.n:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  local function tip(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(T("ask"), 1, 0.82, 0); GameTooltip:AddLine(T("askTip"), 1, 1, 1, true); GameTooltip:Show() end
+  local function tip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(T("ask"), 1, 0.82, 0); GameTooltip:AddLine(T("askTip"), 1, 1, 1, true)
+    -- Si el componente se vende (Vendors.lua): dónde y a cuánto.
+    local v = p.id and ns.vendorText and ns.vendorText(p.id)
+    if v then GameTooltip:AddLine(v, 0.88, 0.69, 0.29, true) end
+    GameTooltip:Show()
+  end
   p.check:SetScript("OnEnter", tip)
   p.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
   pickers[i] = p
