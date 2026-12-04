@@ -323,11 +323,16 @@ end
 
 -- ── Ventana nueva más ancha ──────────────────────────────────────────────────────────────
 -- Para que entren las 2 columnas de componentes con el checkbox y la cantidad de pedidos
--- (Requests.lua) y las etiquetas de la lista de recetas. Ancho fijo: la ventana de profesiones
--- se ensancha WIDEN (lo que entre en pantalla) y la lista de recetas LIST_WIDEN de eso.
--- El juego vuelve a poner su ancho al cambiar de pestaña o de modo: se recuerda el ancho que
--- pusimos y, si cambió, se toma el nuevo como base. Solo en la pestaña de fabricar.
-local WIDEN, LIST_WIDEN, SCREEN_MARGIN = 160, 60, 8
+-- (Requests.lua) y las etiquetas de la lista de recetas. En Forever (Blizzard_Professions/Camelot)
+-- la ventana mide 750, la lista 304, el formulario de la receta 360 (el juego lo vuelve a poner en
+-- cada Refresh), el fondo de la página es un atlas de tamaño fijo y cada hueco de componente mide
+-- 160: la grilla separa las columnas por el ancho del hueco + 5.
+-- Se ensancha todo junto: ventana y fondo WIDEN (lo que entre en pantalla), lista LIST_WIDEN, el
+-- formulario y su marco el resto y, con 2 columnas, cada hueco la mitad de eso (la 2ª columna se
+-- corre). Se repasa cada cuarto de segundo y se reaplica lo que el juego vuelva a poner.
+local WIDEN, LIST_WIDEN, SCREEN_MARGIN, SLOT_GAP = 160, 40, 8, 5
+local PAGE_BG = { ["profession-background-template2"] = true }
+local FORM_BG = { ["common-insideframe"] = true }
 -- Cuánto se puede ensanchar sin salirse de la pantalla (left = borde izquierdo de la ventana o nil).
 local function widenBy(base, left, screen, want)
   want = want or WIDEN
@@ -335,34 +340,106 @@ local function widenBy(base, left, screen, want)
   local room = screen - SCREEN_MARGIN - (left or 0) - base
   return math.max(0, math.floor(math.min(want, room)))
 end
-
-local widened = setmetatable({}, { __mode = "k" }) -- frame → ancho que le pusimos
-local function setWider(frame, by)
-  if not frame or type(frame.GetWidth) ~= "function" or type(frame.SetWidth) ~= "function" or by <= 0 then return false end
-  local w = frame:GetWidth() or 0
-  if w <= 0 then return false end
-  if widened[frame] and math.abs(w - widened[frame]) < 0.5 then return false end -- ya está
-  frame:SetWidth(w + by)
-  widened[frame] = w + by
-  return true
+-- Reparto: { list, form, slot } a partir de lo que se ensancha la ventana.
+local function widenSplit(by)
+  local list = math.min(LIST_WIDEN, math.floor(by / 4))
+  local form = by - list
+  return { list = list, form = form, slot = math.floor(form / 2) }
 end
 
+local widened = setmetatable({}, { __mode = "k" }) -- frame → { base = ancho del juego, by = lo que sumamos }
+-- Deja `frame` `by` más ancho que lo que le pone el juego (by = 0: le devuelve su ancho).
+local function ensureWider(frame, by)
+  if not frame or type(frame.GetWidth) ~= "function" or type(frame.SetWidth) ~= "function" then return end
+  local w = frame:GetWidth() or 0
+  if w <= 0 then return end
+  local st = widened[frame]
+  local ours = st and math.abs(w - (st.base + st.by)) < 0.5
+  if ours and st.by == by then return end
+  local base = ours and st.base or w
+  if by <= 0 then
+    if ours then frame:SetWidth(base) end
+    widened[frame] = nil
+    return
+  end
+  frame:SetWidth(base + by)
+  widened[frame] = { base = base, by = by }
+end
+
+-- Texturas de fondo de tamaño fijo (un atlas con un solo anclaje) de un frame.
+local function fixedTextures(frame, names)
+  local out = {}
+  if not frame or type(frame.GetRegions) ~= "function" then return out end
+  for _, r in ipairs({ frame:GetRegions() }) do
+    local a = type(r.GetAtlas) == "function" and r:GetAtlas()
+    if type(a) == "string" and names[a:lower()] and (type(r.GetNumPoints) ~= "function" or r:GetNumPoints() <= 1) then out[#out + 1] = r end
+  end
+  return out
+end
+
+local function basicSlots(form)
+  local basic = (Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic) or 1
+  local slots = type(form.reagentSlots) == "table" and form.reagentSlots[basic]
+  return type(slots) == "table" and slots or nil
+end
+local function strideOf(form)
+  local ok, recraft = pcall(function() return form.transaction and form.transaction.IsRecraft and form.transaction:IsRecraft() end)
+  return (ok and recraft) and 3 or 4
+end
+
+-- x de cada hueco en la grilla del juego (de arriba abajo y después a la derecha): la columna por
+-- el ancho del hueco + el espacio. firstX = la x del primero.
+local function columnX(i, stride, firstX, width, gap)
+  return firstX + math.floor((i - 1) / stride) * (width + gap)
+end
+
+-- Con más de una columna: huecos más anchos y la 2ª columna corrida. Con una: como los pone el juego.
+local function spreadColumns(form, by)
+  local slots = basicSlots(form)
+  if not slots or #slots == 0 then return end
+  local stride = strideOf(form)
+  local multi = #slots > stride
+  for _, slot in ipairs(slots) do ensureWider(slot, multi and by or 0) end
+  if not multi then return end
+  local p1, rel1, rp1, x1 = slots[1]:GetPoint(1)
+  local width = slots[1]:GetWidth() or 0
+  if not p1 or not x1 or width <= 0 then return end
+  local gap = form.forCraftingOrders and 35 or SLOT_GAP
+  for i, slot in ipairs(slots) do
+    local p, rel, rp, x, y = slot:GetPoint(1)
+    local want = columnX(i, stride, x1, width, gap)
+    if p and x and math.abs(x - want) > 0.5 then
+      slot:ClearAllPoints()
+      slot:SetPoint(p, rel, rp, want, y)
+    end
+  end
+end
+
+-- Solo en Forever: las medidas son las de Blizzard_Professions/Camelot (otras versiones tienen otra ventana).
+local function forever() return WOW_PROJECT_ID == (WOW_PROJECT_CAMELOT or 18) end
 local function widenModern()
+  if not forever() then return end
   local pf = _G.ProfessionsFrame
   local page = pf and pf.CraftingPage
   if not page or (page.IsShown and not page:IsShown()) then return end
+  local list, form = page.RecipeList, page.SchematicForm
+  if not list or (list.IsShown and not list:IsShown()) then return end -- minimizada: como la deja el juego
   if InCombatLockdown and InCombatLockdown() then return end
   local w = pf:GetWidth() or 0
-  if widened[pf] and math.abs(w - widened[pf]) < 0.5 then return end
-  local screen = UIParent and UIParent.GetWidth and UIParent:GetWidth()
-  local by = widenBy(w, pf.GetLeft and pf:GetLeft() or nil, screen)
-  if not setWider(pf, by) then return end
-  -- La lista de recetas se lleva una parte; el formulario de la receta, el resto (si tiene ancho
-  -- fijo, un solo punto de anclaje, se ensancha a mano; si va anclado a los dos lados, solo).
-  local listBy = math.min(LIST_WIDEN, math.floor(by / 2))
-  if page.RecipeList then setWider(page.RecipeList, listBy) end
-  local form = page.SchematicForm
-  if form and form.GetNumPoints and (form:GetNumPoints() or 0) < 2 then setWider(form, by - listBy) end
+  local st = widened[pf]
+  local by = (st and math.abs(w - (st.base + st.by)) < 0.5) and st.by
+    or widenBy(w, pf.GetLeft and pf:GetLeft() or nil, UIParent and UIParent.GetWidth and UIParent:GetWidth())
+  if by <= 0 then return end
+  local split = widenSplit(by)
+  ensureWider(pf, by)
+  for _, t in ipairs(fixedTextures(page, PAGE_BG)) do ensureWider(t, by) end
+  ensureWider(list, split.list)
+  if form then
+    ensureWider(form, split.form)
+    for _, t in ipairs(fixedTextures(form, FORM_BG)) do ensureWider(t, split.form) end
+    if form.Background and type(form.Background.GetNumPoints) == "function" and form.Background:GetNumPoints() <= 1 then ensureWider(form.Background, split.form) end
+    spreadColumns(form, split.slot)
+  end
 end
 
 -- Las filas se reciclan al bajar por la lista o al buscar: mientras la ventana está abierta se repasa
@@ -384,6 +461,13 @@ local function hookModern()
   modernHooked = true
   pf:HookScript("OnShow", function() schematics = {}; acc = 1; ticker:Show() end)
   pf:HookScript("OnHide", function() ticker:Hide() end)
+  -- Al elegir otra receta el juego vuelve a poner sus anchos: se reaplica enseguida, sin esperar al repaso.
+  local page = pf.CraftingPage
+  if hooksecurefunc then
+    if page and type(page.Refresh) == "function" then hooksecurefunc(page, "Refresh", function() pcall(widenModern) end) end
+    local form = page and page.SchematicForm
+    if form and type(form.Init) == "function" then hooksecurefunc(form, "Init", function() pcall(widenModern) end) end
+  end
   if pf:IsShown() then ticker:Show() end
 end
 
@@ -420,4 +504,4 @@ function ns.recipeReagents(kind, index)
 end
 
 -- Para las pruebas.
-ns._bankCraft = { calc = calc, label = label, widenBy = widenBy, widenModern = widenModern, totals = bankTotals, refresh = refresh, hookAll = hookAll, refreshModern = refreshModern, ticker = ticker }
+ns._bankCraft = { calc = calc, label = label, widenBy = widenBy, widenSplit = widenSplit, widenModern = widenModern, columnX = columnX, widened = widened, totals = bankTotals, refresh = refresh, hookAll = hookAll, refreshModern = refreshModern, ticker = ticker }
