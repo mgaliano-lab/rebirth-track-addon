@@ -23,6 +23,7 @@ assert(loadfile("RebirthTrack/Requests.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Events.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Professions.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Vendors.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Milestones.lua"))("RebirthTrack", ns)
 fire("ADDON_LOADED", "RebirthTrack")
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD")
@@ -1893,3 +1894,70 @@ do
   print("eventos: sitio, anotarse, bajarse, reenvío y ventana OK")
 end
 
+
+-- Logros: nivel máximo y profesión al tope se anuncian a la guild y se muestran como aviso de BG.
+do
+  local M = ns._milestones
+  local banners, sounds = {}, 0
+  RaidBossEmoteFrame = {}
+  ChatTypeInfo = { RAID_BOSS_EMOTE = { r = 1, g = 0.5, b = 0 } }
+  function RaidNotice_AddMessage(frame, text) assert(frame == RaidBossEmoteFrame); banners[#banners + 1] = text end
+  function PlaySound() sounds = sounds + 1 end
+  local function sentM() local out = {} for _, s in ipairs(sentAddon) do if s[1] == "RTK1" and s[2]:match("^M;") then out[#out + 1] = s[2] end end return out end
+  -- Al entrar ya era 60 y tenía Minería 80: solo se anota, sin aviso.
+  assert(#sentM() == 0, "lo que ya se tenía al entrar no se anuncia")
+  local st = M.state()
+  assert(st.seen and st.l and st.p.mining == 80, "foto inicial")
+  -- Herrería 299 → 300 avisa una vez; un arma a 300 no es profesión.
+  local skills = { { "Profesiones", true }, { "Herrería", false, nil, 299, 0, 0, 300 }, { "Espadas", false, nil, 299, 0, 0, 300 } }
+  local oldN, oldI = GetNumSkillLines, GetSkillLineInfo
+  GetNumSkillLines = function() return #skills end
+  GetSkillLineInfo = function(i) return table.unpack(skills[i], 1, 7) end
+  fire("SKILL_LINES_CHANGED")
+assert(#sentM() == 0 and st.p.blacksmithing == 299, "299: todavía no")
+  skills[2][4], skills[3][4] = 300, 300
+  fire("CHAT_MSG_SKILL", "Tu habilidad en Herrería ha aumentado a 300.")
+  assert(#sentM() == 1 and sentM()[1] == "M;p;300;Roguebash;blacksmithing", tostring(sentM()[1]))
+  assert(banners[1]:find("Roguebash llegó a 300 en Herrería", 1, true) and banners[1]:find("Trade_BlackSmithing", 1, true), banners[1])
+  assert(sounds == 1, "con sonido")
+  fire("SKILL_LINES_CHANGED")
+  assert(#sentM() == 1, "no se repite")
+  GetNumSkillLines, GetSkillLineInfo = oldN, oldI
+  -- Nivel máximo: solo al subir (no si ya lo era).
+  fire("PLAYER_LEVEL_UP", 60)
+  assert(#sentM() == 1, "ya era 60: no se repite")
+  st.l = nil
+  fire("PLAYER_LEVEL_UP", 59)
+  assert(#sentM() == 1 and not st.l, "59 no es el máximo")
+  fire("PLAYER_LEVEL_UP", 60)
+  assert(sentM()[2] == "M;l;60;Roguebash", tostring(sentM()[2]))
+  assert(ns.lastMilestone == "Roguebash llegó a nivel 60", ns.lastMilestone)
+  -- WoW Forever: profesiones por GetProfessions (línea de habilidad) y nombre «Nombre Apellido».
+  local oldName = GetUnitName
+  GetUnitName = function() return "Baldor Dwimorberg" end
+  GetNumSkillLines, GetSkillLineInfo = nil, nil
+  local profs = { [1] = { "Sastrería", nil, 295, 300, 0, 0, 197 } }
+  GetProfessions = function() return 1 end
+  GetProfessionInfo = function(i) return table.unpack(profs[i], 1, 7) end
+  fire("SKILL_LINES_CHANGED")
+  profs[1][3] = 300
+  fire("SKILL_LINES_CHANGED")
+  assert(sentM()[3] == "M;p;300;Baldor Dwimorberg;tailoring", tostring(sentM()[3]))
+  GetProfessions, GetProfessionInfo, GetNumSkillLines, GetSkillLineInfo, GetUnitName = nil, nil, oldN, oldI, oldName
+  -- Llega de otro por el canal: aviso, sonido y chat; repetido o roto, nada.
+  local n = #banners
+  fire("CHAT_MSG_ADDON", "RTK1", "M;l;60;Lunaria Albarrán", "GUILD", "Lunaria Albarrán")
+  assert(#banners == n + 1 and banners[#banners]:find("Lunaria Albarrán llegó a nivel 60", 1, true), banners[#banners])
+  fire("CHAT_MSG_ADDON", "RTK1", "M;l;60;Lunaria Albarrán", "GUILD", "Lunaria Albarrán")
+  assert(#banners == n + 1, "el mismo aviso dos veces: uno solo")
+  for _, bad in ipairs({ "M;p;300;Lunaria;espadas", "M;l;abc;Lunaria", "M;x;60;Lunaria", "M;l;60;", "M;l;999;Lunaria" }) do
+    fire("CHAT_MSG_ADDON", "RTK1", bad, "GUILD", "Lunaria")
+  end
+  assert(#banners == n + 1, "mensajes inválidos no avisan")
+  rt("idioma en")
+  fire("CHAT_MSG_ADDON", "RTK1", "M;p;300;Lunaria Albarrán;firstaid", "GUILD", "Lunaria Albarrán")
+  assert(banners[#banners]:find("Lunaria Albarrán reached 300 in First Aid", 1, true), banners[#banners])
+  rt("idioma es")
+  RaidBossEmoteFrame, RaidNotice_AddMessage, PlaySound, ChatTypeInfo = nil, nil, nil, nil
+  print("logros: nivel máximo y profesión al tope OK")
+end
