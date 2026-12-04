@@ -120,6 +120,7 @@ local TEXTS = {
       "/rt plan · plan del personaje",
       "/rt reparto · reparto de botín (agregar [ítem] · cerrar)",
       "/rt datos · data",
+      "/rt alerta [profesion] · alert (prueba del aviso de logros; solo GM y Baldor)",
       "/rt ayuda · help",
     },
   },
@@ -221,6 +222,7 @@ local TEXTS = {
       "/rt plan · character plan",
       "/rt loot · loot council (add [item] · close)",
       "/rt data · datos",
+      "/rt alert [profession] · alerta (test of the achievement alert; GM and Baldor only)",
       "/rt help · ayuda",
     },
   },
@@ -1438,6 +1440,7 @@ local COMMANDS = {
   plan = "plan", planes = "plan", plans = "plan",
   reparto = "loot", botin = "loot", ["botín"] = "loot", loot = "loot", council = "loot", consejo = "loot",
   datos = "data", data = "data",
+  alerta = "alerttest", alert = "alerttest", ["prueba-alerta"] = "alerttest",
   diag = "diag", diagnostico = "diag", ["diagnóstico"] = "diag",
 }
 
@@ -1465,6 +1468,8 @@ SlashCmdList.REBIRTHTRACK = function(msg)
     say(L("posAlways"))
   elseif cmd == "positions" then
     if ns.openPositions then ns.openPositions() end
+  elseif cmd == "alerttest" then
+    if ns.milestoneTest then ns.milestoneTest(arg) end
   elseif cmd == "diag" then
     if ns.planDiag then ns.planDiag() end
   elseif cmd == "recruit" then

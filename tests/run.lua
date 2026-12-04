@@ -1958,6 +1958,31 @@ assert(#sentM() == 0 and st.p.blacksmithing == 299, "299: todavía no")
   fire("CHAT_MSG_ADDON", "RTK1", "M;p;300;Lunaria Albarrán;firstaid", "GUILD", "Lunaria Albarrán")
   assert(banners[#banners]:find("Lunaria Albarrán reached 300 in First Aid", 1, true), banners[#banners])
   rt("idioma es")
+  -- Prueba de alerta: solo el GM (rango 0) y Baldor Dwimorberg; los que reciben también lo comprueban.
+  local before = #sentM()
+  n = #banners
+  rt("alerta")
+  assert(#banners == n and #sentM() == before, "Roguebash es oficial (rango 1): no puede")
+  GetUnitName = function() return "Baldor Dwimorberg" end
+  rt("alerta")
+  assert(banners[#banners]:find("[Prueba] Baldor Dwimorberg llegó a nivel 60", 1, true), banners[#banners])
+  assert(sentM()[#sentM()] == "M;t;l;60;Baldor Dwimorberg", sentM()[#sentM()])
+  rt("alerta profesion")
+  assert(sentM()[#sentM()] == "M;t;p;300;Baldor Dwimorberg;blacksmithing", sentM()[#sentM()])
+  assert(banners[#banners]:find("[Prueba] Baldor Dwimorberg llegó a 300 en Herrería", 1, true), banners[#banners])
+  GetUnitName = oldName
+  n = #banners
+  fire("CHAT_MSG_ADDON", "RTK1", "M;t;l;60;Baldor Dwimorberg", "GUILD", "Baldor Dwimorberg")
+  fire("CHAT_MSG_ADDON", "RTK1", "M;t;l;60;Baldor Dwimorberg", "GUILD", "Baldor-Dwimorberg")
+  assert(#banners == n + 2, "las pruebas se ven siempre (sin dedupe)")
+  fire("CHAT_MSG_ADDON", "RTK1", "M;t;l;60;Baldor Dwimorberg", "GUILD", "Otro-Dreamscythe")
+  fire("CHAT_MSG_ADDON", "RTK1", "M;t;l;60;Otro", "GUILD", "Otro-Dreamscythe")
+  assert(#banners == n + 2, "ni suplantando a Baldor ni sin permiso")
+  local roster = _G.__roster
+  roster[2][3] = 0 -- Healz pasa a GM
+  fire("CHAT_MSG_ADDON", "RTK1", "M;t;p;300;Healz;fishing", "GUILD", "Healz-Nightslayer")
+  assert(banners[#banners]:find("[Prueba] Healz llegó a 300 en Pesca", 1, true), banners[#banners])
+  roster[2][3] = 3
   RaidBossEmoteFrame, RaidNotice_AddMessage, PlaySound, ChatTypeInfo = nil, nil, nil, nil
-  print("logros: nivel máximo y profesión al tope OK")
+  print("logros: nivel máximo, profesión al tope y prueba de alerta OK")
 end
