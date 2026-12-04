@@ -37,8 +37,12 @@ for _, p in ipairs(PROFS) do
 end
 
 local TEXTS = {
-  es = { level = "%s llegó a nivel %d", prof = "%s llegó a %d en %s" },
-  en = { level = "%s reached level %d", prof = "%s reached %d in %s" },
+  es = { level = "%s llegó a nivel %d", prof = "%s llegó a %d en %s", test = "[Prueba] ",
+    testSent = "prueba de alerta mandada a la guild.", testDenied = "la prueba de alerta es solo para el GM y Baldor Dwimorberg.",
+    testNoGuild = "no estás en una guild: la prueba se ve solo acá." },
+  en = { level = "%s reached level %d", prof = "%s reached %d in %s", test = "[Test] ",
+    testSent = "test alert sent to the guild.", testDenied = "the test alert is only for the GM and Baldor Dwimorberg.",
+    testNoGuild = "you're not in a guild: the test only shows here." },
 }
 local function T(key) local l = ns.lang and ns.lang() or "es"; return (TEXTS[l] or TEXTS.es)[key] or TEXTS.es[key] end
 local function profName(p) return (ns.lang and ns.lang() == "en") and p.en or p.es end
@@ -97,12 +101,14 @@ local function icon(p) return p and ("|TInterface\\Icons\\" .. p.icon .. ":0|t")
 local GOLD = { r = 1, g = 0.82, b = 0 }
 
 local recent = {} -- mismo logro repetido (llega dos veces, o el propio): un solo aviso
-local function show(kind, value, who, p)
+local function show(kind, value, who, p, test)
   local id = kind .. ";" .. value .. ";" .. who .. ";" .. (p and p.key or "")
   local now = GetTime and GetTime() or time()
-  if recent[id] and now - recent[id] < 600 then return false end
-  recent[id] = now
-  local text = kind == "l" and T("level"):format(who, value) or T("prof"):format(who, value, profName(p))
+  if not test then
+    if recent[id] and now - recent[id] < 600 then return false end
+    recent[id] = now
+  end
+  local text = (test and T("test") or "") .. (kind == "l" and T("level"):format(who, value) or T("prof"):format(who, value, profName(p)))
   local banner = STAR .. " " .. icon(kind == "p" and p or nil) .. " " .. text .. " " .. STAR
   local frame = RaidBossEmoteFrame or RaidWarningFrame
   if frame and RaidNotice_AddMessage then
@@ -126,18 +132,64 @@ local function announce(kind, value, p)
   end
 end
 
+-- ── Prueba de alerta (/rt alerta) ───────────────────────────────────────────────────────────
+-- Solo el GM (rango 0 de la guild) y Baldor Dwimorberg pueden mandarla; los que la reciben también
+-- lo comprueban, así nadie más dispara avisos en la pantalla de todos. Por el canal:
+-- "M;t;l;nivel;Nombre Apellido" o "M;t;p;habilidad;Nombre Apellido;clave". Se ve con «[Prueba]».
+local TESTERS = { ["baldor dwimorberg"] = true }
+local function short(n) return (tostring(n or ""):gsub("%-[^%s]*$", ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+local function nameKey(n) return (short(n):lower():gsub("%s+", " ")) end
+local function guildRank(name)
+  if not IsInGuild or not IsInGuild() then return nil end
+  local want = nameKey(name)
+  if want == nameKey(myName()) and GetGuildInfo then
+    local _, _, r = GetGuildInfo("player")
+    if tonumber(r) then return tonumber(r) end
+  end
+  for i = 1, (GetNumGuildMembers and GetNumGuildMembers()) or 0 do
+    local n, _, r = GetGuildRosterInfo(i)
+    if n and nameKey(n) == want then return tonumber(r) end
+  end
+  return nil
+end
+local function canTest(name) return TESTERS[nameKey(name)] == true or guildRank(name) == 0 end
+ns.canTestMilestone = function() return canTest(myName()) end
+
+local function testAlert(arg)
+  local who = myName()
+  if not canTest(who) then if ns.say then ns.say(T("testDenied")) end; return false end
+  local isProf = tostring(arg or ""):lower():match("^prof") ~= nil
+  local p = isProf and BY_KEY.blacksmithing or nil
+  local value = isProf and (profTop() or 300) or maxLevel()
+  show(isProf and "p" or "l", value, who, p, true)
+  if ns.send and IsInGuild and IsInGuild() then
+    ns.send(isProf and ("M;t;p;%d;%s;%s"):format(value, who, p.key) or ("M;t;l;%d;%s"):format(value, who))
+    if ns.say then ns.say(T("testSent")) end
+  elseif ns.say then ns.say(T("testNoGuild")) end
+  return true
+end
+ns.milestoneTest = testAlert
+
 -- Llega de otro de la guild.
-local function onMilestone(rest)
-  local kind, value, who, key = tostring(rest or ""):match("^([lp]);(%d+);([^;]+);?([%w]*)$")
+local function onMilestone(rest, sender)
+  rest = tostring(rest or "")
+  local test = rest:match("^t;(.*)$")
+  if test then rest = test end
+  local kind, value, who, key = rest:match("^([lp]);(%d+);([^;]+);?([%w]*)$")
   value = tonumber(value)
   if not kind or not value or clean(who) == "" then return end
+  if test then
+    -- Una prueba vale si la manda quien dice ser (mismo nombre de pila) y puede mandarla.
+    local first = function(n) return (short(n):match("^(%S+)") or ""):lower() end
+    if not canTest(who) or (sender and sender ~= "" and first(sender) ~= first(who)) then return end
+  end
   if kind == "l" then
     if value < 10 or value > 200 then return end
-    show("l", value, clean(who))
+    show("l", value, clean(who), nil, test ~= nil)
   else
     local p = BY_KEY[key]
     if not p or value < 1 or value > 1000 then return end
-    show("p", value, clean(who), p)
+    show("p", value, clean(who), p, test ~= nil)
   end
 end
 ns.onComm = ns.onComm or {}
@@ -191,4 +243,4 @@ f:SetScript("OnEvent", function(_, event, arg1)
 end)
 
 ns._milestones = { onMilestone = onMilestone, checkLevel = checkLevel, checkProfessions = checkProfessions,
-  readProfessions = readProfessions, state = state, recent = recent, profTop = profTop }
+  readProfessions = readProfessions, state = state, recent = recent, profTop = profTop, testAlert = testAlert, canTest = canTest }

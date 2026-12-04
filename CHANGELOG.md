@@ -13,6 +13,18 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.16.1] - 2026-12-04
+
+### Para todos
+
+- **Prueba del aviso de logros**: el GM y Baldor pueden mandar a toda la guild una alerta de prueba con `/rt alerta` (nivel 60) o `/rt alerta profesion` (300 en Herrería), para ver cómo se ve. Sale marcada como «[Prueba]».
+
+### Técnico
+
+- `Milestones.lua`: `/rt alerta [profesion]` (también `alert`, `prueba-alerta`) → `ns.milestoneTest`. Mensaje `M;t;l;nivel;Nombre Apellido` / `M;t;p;habilidad;Nombre Apellido;clave`.
+- Permiso: rango 0 de la guild (`GetGuildInfo` para el propio, `GetGuildRosterInfo` para otros) o «Baldor Dwimorberg» (`TESTERS`). El que recibe lo vuelve a comprobar y exige que el nombre de pila del remitente coincida con el del mensaje (nadie más dispara avisos en pantallas ajenas). Las pruebas no pasan por el dedupe de 10 min.
+- Tests: sin permiso (oficial), Baldor manda nivel y profesión, recibir con y sin `-reino`, suplantación, GM por rango 0.
+
 ## [0.16.0] - 2026-12-04
 
 ### Para todos
