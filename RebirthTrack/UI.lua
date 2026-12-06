@@ -309,6 +309,29 @@ function U.tableHeader(parent, cols, width, y)
   return h
 end
 
+-- Casilla de verificación propia (la del juego trae plantillas): caja + tilde + etiqueta opcional.
+function U.check(parent, label, onChange, size)
+  size = size or 14
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(size, size)
+  local box = CreateFrame("Frame", nil, b); box:SetSize(size, size); box:SetPoint("LEFT", 0, 0)
+  U.fill(box, C.input, 1); b.edgeT = U.edge(box, C.btnLine, 1)
+  b.tick = box:CreateTexture(nil, "OVERLAY")
+  b.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check"); b.tick:SetSize(size + 4, size + 4); b.tick:SetPoint("CENTER", 0, 0); b.tick:Hide()
+  if label and label ~= "" then
+    b.fs = U.font(b, "GameFontHighlightSmall", C.text, "LEFT"); b.fs:SetPoint("LEFT", box, "RIGHT", 6, 0); b.fs:SetText(label)
+    b.text = label
+    b:SetWidth(size + 10 + math.ceil(textWidth(b.fs)))
+  end
+  function b.SetChecked(self, v) self.checked = v and true or false; if v then self.tick:Show() else self.tick:Hide() end end
+  function b.GetChecked(self) return self.checked or false end
+  b:SetScript("OnClick", function(self) self:SetChecked(not self.checked); if onChange then onChange(self.checked, self) end end)
+  b:SetScript("OnEnter", function(self) self.edgeT:SetColor(C.gold[1], C.gold[2], C.gold[3], 1) end)
+  b:SetScript("OnLeave", function(self) self.edgeT:SetColor(C.btnLine[1], C.btnLine[2], C.btnLine[3], 1) end)
+  b:SetChecked(false)
+  return b
+end
+
 -- Fila: fondo alternado y resaltado con el mouse. `i` decide el alternado.
 function U.row(parent, h, i)
   local r = CreateFrame("Button", nil, parent)

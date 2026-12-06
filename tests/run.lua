@@ -2555,6 +2555,20 @@ do
   assert(#Gd.inactives(Gd.members(), Gd.webMembers()) == 0, "nadie inactivo")
   Gd.open("members"); Gd.select("Healz-Nightslayer"); Gd.refresh()
   for _, t in ipairs({ "log", "inactive", "promo", "members" }) do Gd.open(t) end
+  -- Títulos de columna y la casilla «Incluir desconectados».
+  assert(Gd.win().offChk.text == "Incluir desconectados", "casilla de desconectados")
+  -- Juntar alts a mano (4º campo del gm): Otro pasa a ser alt de Roguebash; separar lo vuelve principal.
+  Gd.pick("Otro-Dreamscythe", true); Gd.pick("Roguebash-Nightslayer", true)
+  Gd.mergeInto("Roguebash-Nightslayer")
+  local byName = {}
+  for _, m in ipairs(Gd.members()) do byName[m.full] = m end
+  assert(Gd.mainOf(byName["Otro-Dreamscythe"], {}) == "Roguebash-Nightslayer", "Otro es alt de Roguebash")
+  assert(Gd.manualMain("Roguebash-Nightslayer") == "!", "el principal queda marcado")
+  Gd.pick("Healz-Nightslayer", true); Gd.splitPicked()
+  assert(Gd.mainOf(byName["Healz-Nightslayer"], {}) == nil, "separar gana a la nota «Alt de»")
+  -- Guardar la nota de la ficha no pierde el principal.
+  assert(Gd.manualMain("Otro-Dreamscythe") == "Roguebash-Nightslayer")
+  Gd.setOffline(true); Gd.open("members")
   print("guild OK")
 end
 

@@ -40,7 +40,7 @@ local TX = {
     sort = "Ordenar según el evento", saveLayout = "Guardar disposición", restore = "Restaurar: %s", noLayout = "Restaurar (no hay)",
     moveHint = "Clic en un nombre y después en otro (o en un lugar vacío) para moverlo · solo el líder y los ayudantes",
     notLeader = "Solo el líder o un ayudante mueve los grupos.", layoutSaved = "Disposición guardada para %s.",
-    present = "presente", absent = "no está", benchP = "banca · presente", attCount = "%d de %d presentes",
+    present = "presente", absent = "no está", benchP = "banca · presente", attCount = "%d de %d presentes", nEvents = "%d evento(s)", nPeople = "%d anotados",
     spot_k = "confirmado", spot_m = "titular", spot_b = "suplente", spot_a = "alternativa",
   },
   en = {
@@ -65,7 +65,7 @@ local TX = {
     sort = "Sort by the event", saveLayout = "Save layout", restore = "Restore: %s", noLayout = "Restore (none)",
     moveHint = "Click a name and then another (or an empty slot) to move it · leader and assistants only",
     notLeader = "Only the leader or an assistant moves groups.", layoutSaved = "Layout saved for %s.",
-    present = "present", absent = "missing", benchP = "bench · present", attCount = "%d of %d present",
+    present = "present", absent = "missing", benchP = "bench · present", attCount = "%d of %d present", nEvents = "%d event(s)", nPeople = "%d signed up",
     spot_k = "confirmed", spot_m = "main", spot_b = "bench", spot_a = "alternate",
   },
 }
@@ -899,31 +899,86 @@ local function renderGroups()
   for _, b in ipairs(win.ftKids) do if b.RegisterForClicks then b:RegisterForClicks("AnyUp") end end
 end
 
+-- Asistencia: los eventos agrupados por instancia; un clic en la instancia o en el evento abre
+-- su lista de gente. La presencia («presente / no está») solo tiene sentido en el evento de hoy.
+local attOpen, attTouched = {}, false
+local function attGroups()
+  local by, order = {}, {}
+  for _, e in ipairs(ns._events and ns._events.events() or {}) do
+    local inst = (e.instance ~= "" and e.instance) or e.name or "?"
+    if not by[inst] then by[inst] = {}; order[#order + 1] = inst end
+    table.insert(by[inst], e)
+  end
+  for _, inst in ipairs(order) do table.sort(by[inst], function(a, b) return a.starts < b.starts end) end
+  local function first(inst) return by[inst][1].starts end
+  table.sort(order, function(a, b) return first(a) < first(b) end)
+  return order, by
+end
+local function attCount(e, isToday, here, seen)
+  local n, total = 0, 0
+  for _, p in ipairs(eventPeople(e)) do
+    if p.spot ~= "a" then
+      total = total + 1
+      local ok = isToday and (here[lower(short(p.name))] or here[lower(first(p.name))] or seen[lower(first(p.name))])
+      if ok or p.spot == "b" then n = n + 1 end
+    end
+  end
+  return n, total
+end
 local function renderAtt()
   win.noteList:Hide(); win.noteBody:Hide(); win.table:Show()
-  local e = todayEvent()
+  local cur = todayEvent()
   local here = {}
   for _, m in ipairs(roster()) do here[lower(short(m.name))] = true; here[lower(first(m.name))] = true end
   local seen = db().seen and db().seen[today()] or {}
-  local list = eventPeople(e)
-  local n, total = 0, 0
-  local i = 1
-  for _, p in ipairs(list) do
-    if p.spot ~= "a" then
-      total = total + 1
-      local ok = here[lower(short(p.name))] or here[lower(first(p.name))] or seen[lower(first(p.name))]
-      if ok or p.spot == "b" then n = n + 1 end
-      i = i + 1
-      local row = rowAt(i, 22)
-      cell(row, "n", 10, 240, colored(p.name))
-      cell(row, "s", 260, 120, T("spot_" .. (p.spot or "m")))
-      cell(row, "p", 390, 200, (p.spot == "b") and hex(U.HEX.green, T("benchP")) or ok and hex(U.HEX.green, T("present")) or hex(U.HEX.red, T("absent")))
+  local order, by = attGroups()
+  if not attTouched and cur then -- de entrada, abierto el evento de hoy
+    attOpen["i:" .. ((cur.instance ~= "" and cur.instance) or cur.name or "?")] = true; attOpen["e:" .. tostring(cur.id)] = true
+  end
+  local i = 0
+  local function toggle(k) return function() attTouched = true; attOpen[k] = not attOpen[k]; refresh() end end
+  local function caret(open) return open and U.ICON.down or U.ICON.play end
+  if #order == 0 then
+    i = 1; cell(rowAt(1, 24), "a", 10, 630, hex(U.HEX.muted, T("none")))
+  end
+  for _, inst in ipairs(order) do
+    local ik = "i:" .. inst
+    i = i + 1
+    local h = rowAt(i, 24)
+    cell(h, "a", 10, 630, caret(attOpen[ik]) .. " " .. hex(U.HEX.gold, inst) .. hex(U.HEX.muted, "  ·  " .. T("nEvents"):format(#by[inst])))
+    h:SetScript("OnClick", toggle(ik))
+    if attOpen[ik] then
+      for _, e in ipairs(by[inst]) do
+        local ek = "e:" .. tostring(e.id)
+        local isToday = cur ~= nil and e.id == cur.id
+        local n, total = attCount(e, isToday, here, seen)
+        i = i + 1
+        local er = rowAt(i, 22)
+        local label = date("%d/%m %H:%M", e.starts) .. "  " .. (e.name or "")
+        local count = isToday and T("attCount"):format(n, total) or T("nPeople"):format(total)
+        cell(er, "a", 28, 400, caret(attOpen[ek]) .. " " .. label)
+        cell(er, "c", 430, 200, hex(isToday and U.HEX.green or U.HEX.muted, count), "RIGHT")
+        er:SetScript("OnClick", toggle(ek))
+        if attOpen[ek] then
+          for _, p in ipairs(eventPeople(e)) do
+            if p.spot ~= "a" then
+              local ok = isToday and (here[lower(short(p.name))] or here[lower(first(p.name))] or seen[lower(first(p.name))])
+              i = i + 1
+              local row = rowAt(i, 22)
+              cell(row, "n", 48, 220, colored(p.name))
+              cell(row, "s", 280, 110, T("spot_" .. (p.spot or "m")))
+              local st = (p.spot == "b") and hex(U.HEX.green, isToday and T("benchP") or T("spot_b"))
+                or not isToday and hex(U.HEX.muted, "—")
+                or ok and hex(U.HEX.green, T("present")) or hex(U.HEX.red, T("absent"))
+              cell(row, "p", 400, 200, st)
+            end
+          end
+        end
+      end
     end
   end
-  local r = rowAt(1, 24)
-  cell(r, "a", 10, 630, e and (((e.instance ~= "" and e.instance) or e.name) .. " · " .. T("attCount"):format(n, total)) or hex(U.HEX.muted, T("none")))
   hideRows(i + 1)
-  footerButtons({ { T("invConfirmed"), "pri", function() if e then ns._events.invite(ns._events.inviteList(e, true)) end end, e ~= nil } })
+  footerButtons({ { T("invConfirmed"), "pri", function() if cur then ns._events.invite(ns._events.inviteList(cur, true)) end end, cur ~= nil } })
 end
 
 function refresh()
