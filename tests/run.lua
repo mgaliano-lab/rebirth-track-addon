@@ -230,6 +230,51 @@ function GetCraftItemLink() return "|cffffffff|Henchant:13501|h[Encantar brazale
 fire("CRAFT_SHOW")
 assert(D[ME]["r1:Encantamiento"]:match(";Encantamiento;120;150;s13501$"), D[ME]["r1:Encantamiento"])
 assert(D[ME]["rd1:Encantamiento"]:match(";Encantamiento;120;150;s13501:0:1:1:o::Encantar brazales  aguante$"), D[ME]["rd1:Encantamiento"])
+-- Cooldowns sin abrir la ventana: recetas con GetSpellCooldown y el Salero de Peletería (un ítem).
+do
+  local saveCd = D[ME]["cd1:Alquimia"]
+  D[ME]["r1:Sastrería"] = "r1;" .. ME .. ";1792530000;Sastrería;300;300;s18560,s3915"
+  local spellCds = { [18560] = { GetTime(), 4 * 86400 } }
+  function GetSpellCooldown(id) local v = spellCds[id]; if v then return v[1], v[2], 1 end return 0, 0, 1 end
+  function GetSpellInfo(id) return ({ [2108] = "Peletería" })[id] end
+  local bags = { [15846] = 1 }
+  function GetItemCount(id) return bags[id] or 0 end
+  local saltCd = { GetTime(), 3 * 86400 }
+  function GetItemCooldown(id) if id == 15846 then return saltCd[1], saltCd[2], 1 end return 0, 0, 1 end
+  ns._collect.scanCooldowns()
+  assert(D[ME]["cd1:Sastrería"] and D[ME]["cd1:Sastrería"]:match(";Sastrería;s18560=%d+$"), tostring(D[ME]["cd1:Sastrería"]))
+  assert(D[ME]["cd1:Peletería"] and D[ME]["cd1:Peletería"]:match(";Peletería;i15846=%d+$"), tostring(D[ME]["cd1:Peletería"]))
+  local readyAt = tonumber(D[ME]["cd1:Peletería"]:match("i15846=(%d+)"))
+  assert(readyAt > time() + 2 * 86400, "el Salero vuelve en 3 días")
+  -- Abrir la ventana de Peletería (sin recetas con cooldown) no borra el del Salero.
+  local saveRecipes = recipes
+  recipes = { { "Armadura ligera", "optimal", "|cffffffff|Hitem:2304:0|h[Armadura ligera]|h|r", 0 } }
+  function GetTradeSkillLine() return "Peletería", 260, 300 end
+  fire("TRADE_SKILL_UPDATE")
+  assert(D[ME]["cd1:Peletería"]:find("i15846=" .. readyAt, 1, true), "la ventana no pisa el Salero: " .. D[ME]["cd1:Peletería"])
+  recipes = saveRecipes
+  function GetTradeSkillLine() return "Alquimia", 290, 300 end
+  -- Pasó el cooldown: queda «lista» (hora ya pasada), no desaparece.
+  spellCds[18560] = nil
+  saltCd = { 0, 0 }
+  ns._collect.scanCooldowns()
+  local t = tonumber(D[ME]["cd1:Sastrería"]:match("s18560=(%d+)"))
+  assert(t and t <= time(), "Paño lunar queda lista: " .. D[ME]["cd1:Sastrería"])
+  assert(tonumber(D[ME]["cd1:Peletería"]:match("i15846=(%d+)")) <= time(), "el Salero queda listo")
+  -- Sin el Salero en las bolsas no se toca.
+  bags[15846] = nil
+  ns._collect.scanCooldowns()
+  -- La ventana de Alquimia sin cooldown en la transmutación la deja «lista».
+  recipes[2][4] = 0
+  fire("TRADE_SKILL_UPDATE")
+  assert(tonumber(D[ME]["cd1:Alquimia"]:match("i12360=(%d+)")) <= time(), D[ME]["cd1:Alquimia"])
+  recipes[2][4] = 3600
+  fire("TRADE_SKILL_UPDATE")
+  assert(tonumber(D[ME]["cd1:Alquimia"]:match("i12360=(%d+)")) > time(), "vuelve a tener cooldown")
+  GetSpellCooldown, GetItemCount, GetItemCooldown, GetSpellInfo = nil, nil, nil, nil
+  D[ME]["r1:Sastrería"], D[ME]["cd1:Sastrería"], D[ME]["cd1:Peletería"], D[ME]["r1:Peletería"], D[ME]["rd1:Peletería"] = nil, nil, nil, nil, nil
+  print("cooldowns de profesión OK")
+end
 -- La definición real de las recetas (rd1): qué fabrica, cuántos, dificultad y componentes; se comparte.
 function GetTradeSkillNumReagents(i) return i == 2 and 2 or 0 end
 function GetTradeSkillReagentInfo(i, j) return "x", nil, j == 1 and 3 or 1 end
