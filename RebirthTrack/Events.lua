@@ -256,6 +256,9 @@ local function subtitle(e)
   return (n ~= "" and n:lower() ~= (e.instance or ""):lower()) and n or nil
 end
 
+-- Estado de la ventana (lo usa también leave() para olvidar lo elegido).
+local win, sel, wantAlt, pickSpec = nil, nil, false, nil
+
 local function signUp(ev, spec, alt)
   local e = store().defs[tostring(ev)] and parseEv(store().defs[tostring(ev)])
   if not e or e.state ~= "o" then say(T("closed")); return nil end
@@ -278,13 +281,14 @@ local function leave(ev)
   if tonumber(split(line)[8]) <= cur.at then line = line:gsub("^(es1;[^;]*;[^;]*;[^;]*;[^;]*;[^;]*;[^;]*;)%d+", "%1" .. (cur.at + 1)) end
   local r = acceptSu(line)
   if r then send("S;" .. line); say(T("left"):format(e and eventName(e) or tostring(ev))) end
+  -- Al volver a anotarse se pregunta todo de nuevo (siempre hay doble spec): nada de lo elegido antes.
+  if r and sel == ev then pickSpec = nil; wantAlt = false end
   changed()
   return r
 end
 
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────
 local WIN_W, WIN_H, ROW_H = 440, 470, 52
-local win, sel, wantAlt, pickSpec = nil, nil, false, nil
 local refresh
 
 local function fmtWhen(t) local d = date or os.date; return d("%d/%m %H:%M", t) end
@@ -467,4 +471,6 @@ end)
 
 -- Para las pruebas (tests/run.lua).
 ns._events = { cleanText = cleanText, subtitle = subtitle, parseEv = parseEv, parseSu = parseSu, acceptEv = acceptEv, acceptSu = acceptSu, events = events, signUp = signUp, leave = leave,
-  loadWeb = loadWeb, mySignup = mySignup, store = store, SPECS = SPECS, open = open, refresh = function() return refresh() end, win = function() return win end }
+  loadWeb = loadWeb, mySignup = mySignup, store = store, SPECS = SPECS, open = open, refresh = function() return refresh() end, win = function() return win end,
+  -- Lo elegido en la ventana (para los tests): con argumentos lo fija, siempre lo devuelve.
+  pick = function(ev, spec, alt) if ev ~= nil then sel, pickSpec, wantAlt = ev, spec, alt end return sel, pickSpec, wantAlt end }
