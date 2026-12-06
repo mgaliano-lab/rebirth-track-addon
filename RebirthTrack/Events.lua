@@ -31,7 +31,7 @@ local TEXTS = {
     discordTip = "Mejor anotate por Discord en |cffffffff#calendario-raids|r: te avisa cuando te confirman.",
     copy = "Copiar link", copyHint = "Ctrl+C para copiar · Esc para cerrar",
     signup = "Anotarme", change = "Cambiar", leave = "Bajarme", back = "‹ Volver", alt = "Alternativo", altTip = "Es un personaje alternativo: no ocupa lugar, el organizador puede usarlo en lugar de tu principal.",
-    how = "¿Cómo vas?", people = "Anotados", tanks = "Tanques", healers = "Sanadores", dps = "DPS",
+    how = "¿Cómo vas?", people = "Anotados", tanks = "Tanques", healers = "Sanadores", dps = "DPS", melee = "DPS melee", ranged = "DPS a distancia", mr = "melee %d · rango %d",
     spot = { m = "titular", b = "suplente", a = "alternativo", k = "confirmado" },
     you = "Vos: %s", youPending = "%s (todavía no llegó al sitio)", notSigned = "No estás anotado con este personaje.",
     closed = "Cerrado: ya no se anota.", saved = "te anotaste a %s como %s. Viaja por la guild hasta alguien con la app; el organizador confirma en el sitio.",
@@ -44,7 +44,7 @@ local TEXTS = {
     discordTip = "Better sign up on Discord in |cffffffff#calendario-raids|r: it lets you know when you're confirmed.",
     copy = "Copy link", copyHint = "Ctrl+C to copy · Esc to close",
     signup = "Sign up", change = "Change", leave = "Leave", back = "‹ Back", alt = "Alternate", altTip = "It is an alternate character: takes no spot, the organizer can use it instead of your main one.",
-    how = "How are you going?", people = "Signed up", tanks = "Tanks", healers = "Healers", dps = "DPS",
+    how = "How are you going?", people = "Signed up", tanks = "Tanks", healers = "Healers", dps = "DPS", melee = "Melee DPS", ranged = "Ranged DPS", mr = "melee %d · ranged %d",
     spot = { m = "main", b = "bench", a = "alternate", k = "confirmed" },
     you = "You: %s", youPending = "%s (not on the site yet)", notSigned = "You're not signed up with this character.",
     closed = "Closed: sign-ups are over.", saved = "you signed up for %s as %s. It travels through the guild to someone with the app; the organizer confirms on the site.",
@@ -71,6 +71,16 @@ local SPECS = {
   DRUID = { s("balance", "DPS", "DPS Equilibrio", "DPS Balance"), s("feral", "DPS", "DPS Combate feral", "DPS Feral"), s("feral-tank", "TANK", "Tanque Combate feral", "Tank Feral"), s("restoration", "HEALING", "Sanador Restauración", "Healer Restoration") },
 }
 local ROLE_OF_WIRE = { t = "TANK", h = "HEALING", d = "DPS" }
+-- Ramas de DPS cuerpo a cuerpo (las claves no se repiten entre clases): el resto de los DPS es a distancia.
+-- Igual que MELEE_SPECS de shared/eventSignup.ts.
+local MELEE = { arms = true, fury = true, retribution = true, assassination = true, combat = true, subtlety = true, enhancement = true, feral = true }
+local function groupOf(p) if p.role ~= "DPS" then return p.role end return MELEE[p.spec] and "MELEE" or "RANGED" end
+-- Ícono de la clase dentro del texto (el atlas de círculos del juego); nada si no se sabe la clase.
+local function classTex(c)
+  local tc = c and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[c]
+  if not tc then return "" end
+  return ("|TInterface\\TargetingFrame\\UI-Classes-Circles:14:14:0:0:256:256:%d:%d:%d:%d|t "):format(math.floor(tc[1] * 256 + 0.5), math.floor(tc[2] * 256 + 0.5), math.floor(tc[3] * 256 + 0.5), math.floor(tc[4] * 256 + 0.5))
+end
 local function specLabel(cls, key)
   for _, x in ipairs(SPECS[cls] or {}) do if x.key == key then return lang() == "en" and x.en or x.es, x.role end end
   return key, nil
@@ -348,7 +358,11 @@ local function create()
   win.back:SetPoint("LEFT", 10, 0)
 end
 
-local function counts(e) return ("%s %d/%d · %s %d/%d · %s %d/%d"):format(T("tanks"), e.counts[1], e.slots[1], T("healers"), e.counts[2], e.slots[2], T("dps"), e.counts[3], e.slots[3]) end
+local function counts(e)
+  local m, r = 0, 0
+  for _, p in ipairs(e.people) do if p.spot == "m" or p.spot == "k" then local g = groupOf(p); if g == "MELEE" then m = m + 1 elseif g == "RANGED" then r = r + 1 end end end
+  return ("%s %d/%d · %s %d/%d · %s %d/%d (%s)"):format(T("tanks"), e.counts[1], e.slots[1], T("healers"), e.counts[2], e.slots[2], T("dps"), e.counts[3], e.slots[3], T("mr"):format(m, r))
+end
 
 function refresh()
   if not win or not win:IsShown() then return end
@@ -403,16 +417,18 @@ function refresh()
   win.go:SetEnabled(e.state == "o" and pickSpec ~= nil)
   win.leave:SetLabel(T("leave")); win.leave:SetShown(mine and mine.state == "a" and true or false)
   local lines = {}
-  for _, role in ipairs({ { "TANK", "tanks" }, { "HEALING", "healers" }, { "DPS", "dps" } }) do
+  -- Como el anuncio de Discord: tanques, sanadores, DPS melee y DPS a distancia, cada uno con su número de
+  -- orden de llegada (la lista viene en el orden de la cola) y el ícono de la clase.
+  for _, grp in ipairs({ { "TANK", "tanks" }, { "HEALING", "healers" }, { "MELEE", "melee" }, { "RANGED", "ranged" } }) do
     local names = {}
-    for _, p in ipairs(e.people) do
-      if p.role == role[1] then
+    for n, p in ipairs(e.people) do
+      if groupOf(p) == grp[1] then
         local c = U.classOf(p.name)
         local cc = U.classColor(c)
-        names[#names + 1] = ("|cff%02x%02x%02x%s|r |cff%s(%s)|r"):format(cc[1] * 255, cc[2] * 255, cc[3] * 255, p.name, U.HEX.muted, T("spot")[p.spot] or p.spot)
+        names[#names + 1] = ("|cff%s%d.|r %s|cff%02x%02x%02x%s|r |cff%s(%s)|r"):format(U.HEX.muted, n, classTex(c), math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), p.name, U.HEX.muted, T("spot")[p.spot] or p.spot)
       end
     end
-    lines[#lines + 1] = "|cff" .. U.HEX.gold .. T(role[2]) .. "|r: " .. (#names > 0 and table.concat(names, ", ") or "—")
+    lines[#lines + 1] = "|cff" .. U.HEX.gold .. T(grp[2]) .. " (" .. #names .. ")|r: " .. (#names > 0 and table.concat(names, ", ") or "—")
   end
   win.list:SetText(T("people"):upper() .. "\n" .. table.concat(lines, "\n"))
 end
