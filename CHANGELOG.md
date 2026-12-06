@@ -13,6 +13,16 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.2] - 2026-12-06
+
+### Para todos
+
+- Arreglado: en **WoW Forever** (y Retail) el addon daba un error al entrar al juego («ha intentado llamar a la función protegida»). Los enfriamientos de la ventana Banda ahora se siguen por los hechizos que lanza la banda.
+
+### Técnico
+
+- `Raid.lua` registraba `COMBAT_LOG_EVENT_UNFILTERED` en todos los clientes; en Retail 12.0 y Forever (`RESTRICTED`, como en RebirthTrack.lua) eso da `ADDON_ACTION_FORBIDDEN`. Ahí usa `UNIT_SPELLCAST_SUCCEEDED` de `player`/`partyN`/`raidN` (en `pcall`, por los valores secretos de 12.0). Los mensajes al canal de banda (`B`/`C`/`R`/`P`) no se mandan durante un jefe en esos clientes y van con `pcall`. Prueba con `WOW_PROJECT_ID = 18`.
+
 ## [0.19.1] - 2026-12-06
 
 ### Para todos
