@@ -2627,3 +2627,43 @@ do
   issecretvalue = nil
   print("Esc y valores secretos OK")
 end
+
+-- Tiradas: en el orden en que se hicieron (no de mayor a menor), con hora, y la última resaltada.
+do
+  RebirthTrackDB.rollsLog = nil
+  local R = ns._rolls
+  R.onRoll("Ana rolls 91 (1-100)"); R.onRoll("Beto rolls 12 (1-100)"); R.onRoll("Ceci rolls 50 (1-100)")
+  R.open()
+  local t = R.log()[#R.log()]
+  assert(t.ch[1].at and t.ch[3].at, "cada tirada con su hora")
+  local s = R.summary(t)
+  local a, b, c = s:find("Ana", 1, true), s:find("Beto", 1, true), s:find("Ceci", 1, true)
+  assert(a and b and c and a < b and b < c, "orden cronológico: " .. s)
+  assert(s:find("ChatFrameExpandArrow", 1, true) > b, "la última (Ceci) va resaltada")
+  assert(s:find(date("%H:%M", t.ch[1].at), 1, true), "con la hora")
+  print("tiradas en orden OK")
+end
+
+-- Forever: aunque GetMaxPlayerLevel() diga 90 (motor de Retail), el máximo es 60 y avisa al llegar.
+do
+  local saveId, saveMax = WOW_PROJECT_ID, GetMaxPlayerLevel
+  WOW_PROJECT_ID = 18
+  GetMaxPlayerLevel = function() return 90 end
+  assert(loadfile("RebirthTrack/Milestones.lua"))("RebirthTrack", ns)
+  local M = ns._milestones
+  assert(M.profTop() == 300, "Forever: tope 300")
+  local st = M.state(); st.l = nil; st.seen = true
+  ns.lastMilestone = nil
+  M.checkLevel(60)
+  assert(ns.lastMilestone and ns.lastMilestone:find("60", 1, true), "avisa el 60 en Forever: " .. tostring(ns.lastMilestone))
+  -- Profesión: de 299 a 300 avisa.
+  st.p.leatherworking = 299
+  local saveRead = GetNumSkillLines
+  GetNumSkillLines, GetSkillLineInfo = function() return 1 end, function() return "Peletería", false, nil, 300 end
+  ns.lastMilestone = nil
+  M.checkProfessions()
+  assert(ns.lastMilestone and ns.lastMilestone:find("300", 1, true) and ns.lastMilestone:find("Peletería", 1, true), tostring(ns.lastMilestone))
+  GetNumSkillLines = saveRead
+  WOW_PROJECT_ID, GetMaxPlayerLevel = saveId, saveMax
+  print("logros en Forever OK")
+end
