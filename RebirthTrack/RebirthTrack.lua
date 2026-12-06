@@ -59,7 +59,7 @@ local TEXTS = {
     optAlphaTip = "Qué tan opaco es el fondo de las ventanas del addon (80–100 %, por defecto 96 %).",
     sPerson = "Personaje", sGuild = "Guild", chipDun = "Mazmorras", recStart = "Registrar", recStop = "Detener",
     stOn = "Registrando", stOff = "Registro apagado",
-    tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlProfs = "Profesiones", tlPositions = "Posiciones",
+    tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlRolls = "Tiradas", tlProfs = "Profesiones", tlPositions = "Posiciones",
     tlRecruit = "Invitador", tlRanks = "Rangos", tlLink = "Vincular",
     chipLinked = "Vinculado", tLinked = "Este personaje ya está vinculado a tu usuario en rebirthknights.fun.",
     bLoot = "Reparto de botín", tLoot = "El reparto por consejo: responder por los ítems del jefe y, si sos del consejo, votar (/rt reparto).",
@@ -70,6 +70,7 @@ local TEXTS = {
     optPins = "Mostrar a la guild en el mapa del juego", optPinsTip = "Un punto del color de su clase por cada miembro que comparte su posición, en el mapa del mundo (el de Blizzard o el addon de mapa que uses). No reemplaza tu mapa.",
     bBank = "Banco personal", tBank = "Lo que tenés en el banco, sin ir al banco (/rt banco). Se anota cada vez que lo abrís y queda solo en tu PC.",
     tProfs = "Profesiones de la guild: quién tiene cada una y a qué nivel, y todas las recetas con quién las sabe hacer, como en la web (/rt profesiones).",
+    tRolls = "Las tiradas de la noche (Necesidad/Codicia y /roll) y quién ganó cada ítem, con un botón para tirar (/rt tiradas).",
     tEvents = "Eventos con inscripción: anotate con este personaje. Lo recomendado es anotarse por Discord (#calendario-raids), que te avisa cuando te confirman (/rt eventos).",
     bRequests = "Pedidos de la guild", tRequests = "Materiales que pide la gente de la guild para sus recetas. El GM, los oficiales y los revisores los trasladan a toda la guild (/rt pedidos).",
     optRequests = "Pedidos de materiales a la guild", optRequestsTip = "«Solicitar a la Guild» en las recetas, los pedidos por el canal de la guild, «Requerido por» en el tooltip de los ítems y los avisos al vender o destruir. Apagado, el addon no muestra ni reenvía pedidos.",
@@ -161,7 +162,7 @@ local TEXTS = {
     optAlphaTip = "How opaque the addon windows' background is (80–100 %, 96 % by default).",
     sPerson = "Character", sGuild = "Guild", chipDun = "Dungeons", recStart = "Record", recStop = "Stop",
     stOn = "Recording", stOff = "Logging off",
-    tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlProfs = "Professions", tlPositions = "Positions",
+    tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlRolls = "Rolls", tlProfs = "Professions", tlPositions = "Positions",
     tlRecruit = "Recruit", tlRanks = "Ranks", tlLink = "Link",
     chipLinked = "Linked", tLinked = "This character is already linked to your user on rebirthknights.fun.",
     bLoot = "Loot council", tLoot = "Council loot: answer for the boss items and, if you're on the council, vote (/rt loot).",
@@ -172,6 +173,7 @@ local TEXTS = {
     optPins = "Show the guild on the game's map", optPinsTip = "A class-coloured dot for each member sharing their position, on the world map (Blizzard's or whatever map addon you use). It doesn't replace your map.",
     bBank = "Personal bank", tBank = "What's in your bank, without going there (/rt bank). Recorded every time you open it; stays on your PC only.",
     tProfs = "Guild professions: who has each one and at what level, and every recipe with who can craft it, like on the site (/rt professions).",
+    tRolls = "Tonight's rolls (Need/Greed and /roll) and who won each item, with a button to roll (/rt rolls).",
     tEvents = "Events with sign-up: sign up with this character. Signing up on Discord (#calendario-raids) is recommended: it lets you know when you're confirmed (/rt events).",
     bRequests = "Guild requests", tRequests = "Materials guild members need for their recipes. The GM, officers and reviewers promote them to the whole guild (/rt requests).",
     optRequests = "Guild material requests", optRequestsTip = "«Request from the Guild» on recipes, requests over the guild channel, «Needed by» on item tooltips and the warnings when selling or destroying. Off, the addon neither shows nor relays requests.",
@@ -894,6 +896,7 @@ local function createUI()
   tile("tlRecruit", "Interface\\Icons\\Ability_Warrior_BattleShout", "tRecruit", slash("invitar"), 1, -274)
   tile("tlRanks", "Interface\\Icons\\INV_BannerPVP_02", "tRanksBtn", slash("rangos"), 2, -274)
   tile("tlEvents", "Interface\\Icons\\INV_Misc_Note_01", "tEvents", slash("eventos"), 0, -342, function() return ns.eventsBadge and ns.eventsBadge() or 0 end)
+  tile("tlRolls", "Interface\\Icons\\INV_Misc_Dice_01", "tRolls", slash("tiradas"), 1, -342)
 
   -- Pie: versión, ayuda y opciones.
   local ft = U.footer(ui, 36)
@@ -1429,6 +1432,7 @@ local COMMANDS = {
   opciones = "options", options = "options", config = "options",
   banco = "bank", bank = "bank",
   eventos = "events", evento = "events", events = "events", event = "events", inscripciones = "events", signup = "events",
+  tiradas = "rolls", tirada = "rolls", rolls = "rolls", roll = "rolls", dados = "rolls",
   pedidos = "requests", pedido = "requests", requests = "requests", request = "requests", requeridos = "requests",
   profesiones = "professions", profesion = "professions", ["profesión"] = "professions", professions = "professions", profs = "professions", recetas = "professions", recipes = "professions",
   posiciones = "positions", positions = "positions", ubicaciones = "positions",
@@ -1483,6 +1487,8 @@ SlashCmdList.REBIRTHTRACK = function(msg)
     elseif ns.openRequests then ns.openRequests() end
   elseif cmd == "events" then
     if ns.openEvents then ns.openEvents() end
+  elseif cmd == "rolls" then
+    if ns.openRolls then ns.openRolls() end
   elseif cmd == "options" then
     if ns.openOptions then ns.openOptions() end
   elseif cmd == "minimap" then

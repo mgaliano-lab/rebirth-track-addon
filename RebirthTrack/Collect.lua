@@ -754,10 +754,15 @@ local function rollLine(r, result, winner, wc, wn)
     wc or "", wn or "", tok(boss), table.concat(list, ",")), r.at)
 end
 
+-- La ventana de tiradas (Rolls.lua) se entera de cada cambio: abierta, elección/número, cerrada.
+local function rollNotify(kind, r) if ns.rollsChanged then pcall(ns.rollsChanged, kind, r) end end
+
 local function closeRoll(r, result, winner)
   for i, x in ipairs(rolls) do if x == r then table.remove(rolls, i) break end end
   local c = winner and r.choices[winner]
   rollLine(r, result, winner, c and c.c, c and c.n)
+  r.result, r.winner = result, winner
+  rollNotify("close", r)
 end
 
 local function flushStaleRolls()
@@ -768,13 +773,14 @@ local function flushStaleRolls()
   end
 end
 
-local function openRoll(link)
+local function openRoll(link, rollID)
   local id = link:match("item:(%d+)")
   if not id or quality(link) < 2 then return nil end
   local name, _, difficulty, _, _, _, _, instanceId = GetInstanceInfo()
   local r = { link = link, item = tonumber(id), quality = quality(link), name = link:match("%[(.-)%]") or "", at = time(),
-    instance = name or "", difficulty = difficulty or 0, instanceId = instanceId or 0, choices = {}, order = {} }
+    instance = name or "", difficulty = difficulty or 0, instanceId = instanceId or 0, choices = {}, order = {}, rollID = rollID }
   rolls[#rolls + 1] = r
+  rollNotify("open", r)
   return r
 end
 
@@ -788,6 +794,7 @@ local function setChoice(r, who, c, n)
   if not x then x = {}; r.choices[who] = x; r.order[#r.order + 1] = who end
   if c then x.c = c end
   if n then x.n = n end
+  rollNotify("choice", r)
 end
 
 -- Unos pocos mensajes del chat de botín que no se entendieron (sin repetir), para ver en el archivo
@@ -849,7 +856,7 @@ end
 local function onStartRoll(rollID)
   if not inInstance() or not GetLootRollItemLink then return end
   local link = GetLootRollItemLink(rollID)
-  if type(link) == "string" then flushStaleRolls(); openRoll(link) end
+  if type(link) == "string" then flushStaleRolls(); openRoll(link, rollID) end
 end
 
 local function onEncounterEnd(encounterId, encounterName, _, _, success)

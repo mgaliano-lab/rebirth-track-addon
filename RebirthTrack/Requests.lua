@@ -150,6 +150,7 @@ local function iAmOfficer()
     or call(rawget(_G, "CanViewOfficerNote")) or call(g.CanViewOfficerNote)
     or call(rawget(_G, "CanEditOfficerNote")) or call(g.CanEditOfficerNote)) and true or false
 end
+ns.iAmOfficer = iAmOfficer -- (Events.lua: organizar los eventos desde el juego)
 -- Rangos que escuchan el chat de oficiales según la configuración de la guild (si el juego la da):
 -- así los demás reconocen los cambios de un oficial aunque su rango no esté en el consejo. Solo se
 -- usa si tiene sentido (el GM lo escucha y el rango más bajo no): hay clientes donde la función
