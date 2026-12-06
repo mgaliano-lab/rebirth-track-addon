@@ -904,7 +904,7 @@ local function safe(fn)
   elseif res == nil then say(T("actionFailed")) end
   pcall(refreshWin)
 end
-local ROWS, ROW_H, WIN_W, WIN_H = 9, 36, 780, 470
+local ROWS, ROW_H, WIN_W, WIN_H, MAX_ROWS = 9, 36, 780, 470, 24 -- ROWS: las que entran según el alto
 local COLS = { { "who", 130 }, { "recipe", 0 }, { "items", 136 }, { "state", 86 }, { "exp", 62 }, { "act", 270, "", "RIGHT" } }
 
 local function expiryText(r)
@@ -948,7 +948,7 @@ local function createWindow()
   local pos = win.head.pos
 
   win.rows = {}
-  for i = 1, ROWS do
+  for i = 1, MAX_ROWS do
     local row = U.row(win, ROW_H, i)
     row:SetPoint("TOPLEFT", 1, y - 22 - (i - 1) * ROW_H); row:SetPoint("RIGHT", win, "RIGHT", -1, 0)
     row.dot = U.dot(row, 10, C.text); row.dot:SetPoint("LEFT", 8 + pos.who.x, 0)
@@ -991,6 +991,9 @@ local function createWindow()
   win.name = U.input(ft, 200, 22, T("namePh"))
   win.name:SetPoint("RIGHT", win.add, "LEFT", -6, 0)
   win.name:SetScript("OnEnterPressed", function() win.add:Click() end)
+  local function fit(f) ROWS = math.max(3, math.min(MAX_ROWS, math.floor(((f:GetHeight() or WIN_H) - 33 - 30 - 22 - 37) / ROW_H))) end
+  U.resizable(win, "requests", WIN_W, 300, function(f) fit(f); pcall(refreshWin) end)
+  fit(win)
   return win
 end
 
@@ -1029,7 +1032,7 @@ function refreshWin()
   local top = win.top - 30 - (table_ and 22 or (msg and 30 or 0))
   for i, row in ipairs(win.rows) do
     row:ClearAllPoints(); row:SetPoint("TOPLEFT", 1, top - (i - 1) * ROW_H); row:SetPoint("RIGHT", win, "RIGHT", -1, 0)
-    local d = rowsData[(win.page - 1) * ROWS + i]
+    local d = i <= ROWS and rowsData[(win.page - 1) * ROWS + i] or nil
     row.onA, row.onB, row.onC, row.onD, row.onEnter = nil, nil, nil, nil, nil
     row.a:Hide(); row.b:Hide(); row.c:Hide(); row.d:Hide()
     for _, ic in ipairs(row.icons) do ic:Hide() end

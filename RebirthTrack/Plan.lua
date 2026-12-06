@@ -1367,6 +1367,7 @@ ns.planRefresh = refresh
 local function create()
   local U, C = ns.ui, ns.ui.C
   pw = U.window("RebirthTrackPlanFrame", W, H, T("title"))
+  ns.ui.scalable(pw, "plan") -- se agranda/achica desde la esquina de abajo a la derecha
   pw.prev = U.iconButton(pw.header, 22, "‹", function() local n = #allPlans(); if n > 0 then sel = ((sel or 1) - 2) % n + 1 end; refresh() end)
   pw.prev:SetPoint("LEFT", 6, 0)
   pw.next = U.iconButton(pw.header, 22, "›", function() local n = #allPlans(); if n > 0 then sel = (sel or 1) % n + 1 end; refresh() end)

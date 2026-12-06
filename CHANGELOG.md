@@ -13,6 +13,17 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.7] - 2026-12-06
+
+### Para todos
+
+- **Todas las ventanas del addon se pueden agrandar o achicar** desde la esquina de abajo a la derecha, y recuerdan el tamaño. En **Pedidos** (como en Tiradas, Reparto y Guild) entran más filas; en el resto (principal, Eventos, Banda, Profesiones, Banco, Posiciones, Reclutamiento, Plan, Rangos, Mis reservas e Historial de botín) se agranda la ventana entera. Doble clic en la esquina vuelve al tamaño original.
+
+### Técnico
+
+- `UI.lua`: `U.scalable(win, clave)` escala la ventana con el agarre (0,6×–1,8×, guardado en `RebirthTrackDB.winScale`); al soltar la vuelve a anclar al centro para que las que guardan su posición la sigan guardando bien. El agarre de `U.resizable`/`U.scalable` ahora es de 12 px para no pisar los botones del pie.
+- `Requests.lua`: `ROWS` según el alto (hasta 24) con `U.resizable`.
+
 ## [0.19.6] - 2026-12-06
 
 ### Para todos

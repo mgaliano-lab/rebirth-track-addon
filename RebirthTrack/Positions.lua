@@ -309,6 +309,7 @@ end
 local function create()
   local U = ns.ui
   win = U.window("RebirthTrackPositionsFrame", W, H, T("title"), { point = { "CENTER", 0, 0 } })
+  ns.ui.scalable(win, "positions") -- se agranda/achica desde la esquina de abajo a la derecha
   -- Interruptor de los puntos del mapa, en la franja del título (chip verde prendido, gris apagado).
   win.pins = U.button(win.header, T("pins"), pinsOn() and "on" or "off", function() settings().mapPins = not pinsOn(); ns.refreshPositions() end)
   win.pins.tip = T("tipPins")

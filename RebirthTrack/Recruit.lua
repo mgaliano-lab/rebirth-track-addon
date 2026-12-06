@@ -234,6 +234,7 @@ end
 local function create()
   local U = ns.ui
   win = U.window("RebirthTrackRecruitFrame", W, H, T("title"), { point = { "CENTER", 0, 0 } })
+  ns.ui.scalable(win, "recruit") -- se agranda/achica desde la esquina de abajo a la derecha
   local y = win.top
   win.intro = U.font(win, "GameFontHighlightSmall", U.C.muted, "LEFT")
   win.intro:SetPoint("TOPLEFT", 12, y - 10); win.intro:SetPoint("RIGHT", -12, 0)

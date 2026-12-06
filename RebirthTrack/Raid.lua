@@ -630,6 +630,7 @@ local function kid(p, k) p.kids = p.kids or {}; p.kids[#p.kids + 1] = k; k:Show(
 local function build()
   win = U.window("RebirthTrackRaid", W, H, T("title"), { point = db().winPos or { "CENTER", 0, 40 },
     onMoved = function(self) local a, _, _, x, y = self:GetPoint(1); db().winPos = { a, x, y } end })
+  ns.ui.scalable(win, "raid") -- se agranda/achica desde la esquina de abajo a la derecha
   win.tabs = U.tabs(win, win.top, { { "note", T("tNote") }, { "check", T("tCheck") }, { "cds", T("tCds") }, { "groups", T("tGroups") }, { "att", T("tAtt") } },
     function(k) tab = k; editing = false; refresh() end)
   win.pane = CreateFrame("Frame", nil, win)

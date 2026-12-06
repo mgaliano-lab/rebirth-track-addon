@@ -264,6 +264,51 @@ U.TEX = {
   roll = "Interface\\Buttons\\UI-GroupLoot-Dice-Up",           -- Tirar (/roll): dados
 }
 
+-- Ventana que se agranda o achica entera (escala) desde la esquina de abajo a la derecha: para las de
+-- diseño fijo. La esquina de arriba a la izquierda queda quieta y la escala queda guardada.
+function U.scalable(f, key)
+  local d = ns.db and ns.db() or {}
+  d.winScale = d.winScale or {}
+  if d.winScale[key] and f.SetScale then f:SetScale(d.winScale[key]) end
+  local g = CreateFrame("Button", nil, f)
+  g:SetSize(12, 12); g:SetPoint("BOTTOMRIGHT", -1, 1) -- chica: casi no pisa los botones del pie
+  g:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
+  g:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  g:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  g:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  local start
+  g:SetScript("OnMouseDown", function()
+    local left, top = f:GetLeft(), f:GetTop()
+    local sc = (f.GetScale and f:GetScale()) or 1
+    if not left or not top or not GetCursorPosition then return end
+    -- Anclar arriba a la izquierda para que crezca hacia abajo y a la derecha.
+    f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    local cx = GetCursorPosition()
+    start = { cx = cx, scale = sc, w = f:GetWidth() or 1, ui = (UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1, left = left * sc, top = top * sc }
+    g:SetScript("OnUpdate", function()
+      local x = GetCursorPosition()
+      local px = start.w * start.scale + (x - start.cx) / start.ui
+      local ns_ = math.max(0.6, math.min(1.8, px / start.w))
+      f:SetScale(ns_)
+      f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", start.left / ns_, start.top / ns_)
+    end)
+  end)
+  g:SetScript("OnMouseUp", function()
+    g:SetScript("OnUpdate", nil)
+    if start then d.winScale[key] = math.floor(((f.GetScale and f:GetScale()) or 1) * 100 + 0.5) / 100 end
+    start = nil
+    -- De vuelta anclada al centro (como la guardan las ventanas que recuerdan su posición).
+    local cx, cy = f:GetCenter()
+    local ux, uy = UIParent:GetCenter()
+    local sc = (f.GetScale and f:GetScale()) or 1
+    if cx and ux then f:ClearAllPoints(); f:SetPoint("CENTER", UIParent, "CENTER", cx - ux / sc, cy - uy / sc) end
+  end)
+  -- Doble clic: tamaño original.
+  g:SetScript("OnDoubleClick", function() f:SetScale(1); d.winScale[key] = nil end)
+  f.grip = g
+  return g
+end
+
 -- Ventana que se agranda desde la esquina de abajo a la derecha; el tamaño queda guardado.
 -- onResize(f) se llama al cambiar el tamaño (para reacomodar filas).
 function U.resizable(f, key, minW, minH, onResize)
@@ -274,7 +319,7 @@ function U.resizable(f, key, minW, minH, onResize)
   if f.SetResizable then f:SetResizable(true) end
   if f.SetResizeBounds then f:SetResizeBounds(minW, minH, 1600, 1200) elseif f.SetMinResize then f:SetMinResize(minW, minH) end
   local g = CreateFrame("Button", nil, f)
-  g:SetSize(16, 16); g:SetPoint("BOTTOMRIGHT", -2, 2)
+  g:SetSize(12, 12); g:SetPoint("BOTTOMRIGHT", -1, 1) -- chica: casi no pisa los botones del pie
   g:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
   g:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
   g:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")

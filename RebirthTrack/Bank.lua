@@ -450,6 +450,7 @@ local function createPage()
       ns.db().ui = u
     end,
   })
+  ns.ui.scalable(page, "bank") -- se agranda/achica desde la esquina de abajo a la derecha
   local pos = (ns.db().ui or {}).bank
   page:ClearAllPoints()
   page:SetPoint(pos and pos.point or "CENTER", UIParent, pos and pos.rel or "CENTER", pos and pos.x or 0, pos and pos.y or 0)
