@@ -2627,3 +2627,19 @@ do
   issecretvalue = nil
   print("Esc y valores secretos OK")
 end
+
+-- Tiradas: en el orden en que se hicieron (no de mayor a menor), con hora, y la última resaltada.
+do
+  RebirthTrackDB.rollsLog = nil
+  local R = ns._rolls
+  R.onRoll("Ana rolls 91 (1-100)"); R.onRoll("Beto rolls 12 (1-100)"); R.onRoll("Ceci rolls 50 (1-100)")
+  R.open()
+  local t = R.log()[#R.log()]
+  assert(t.ch[1].at and t.ch[3].at, "cada tirada con su hora")
+  local s = R.summary(t)
+  local a, b, c = s:find("Ana", 1, true), s:find("Beto", 1, true), s:find("Ceci", 1, true)
+  assert(a and b and c and a < b and b < c, "orden cronológico: " .. s)
+  assert(s:find("ChatFrameExpandArrow", 1, true) > b, "la última (Ceci) va resaltada")
+  assert(s:find(date("%H:%M", t.ch[1].at), 1, true), "con la hora")
+  print("tiradas en orden OK")
+end

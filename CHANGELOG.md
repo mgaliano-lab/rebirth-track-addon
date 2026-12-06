@@ -13,6 +13,16 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.5] - 2026-12-06
+
+### Para todos
+
+- **Tiradas**: ahora se ven en el orden en que se hicieron (antes, de mayor a menor), cada una con su hora, y la **última resaltada** (flecha y número en dorado). Cada ítem muestra cuándo se tiró, y al pasar el mouse se ven todas con fecha y hora completas.
+
+### Técnico
+
+- `Rolls.lua`: cada tirada guarda `at` (las de `/roll` al llegar; las de Necesidad/Codicia la primera vez que se ven en `sync`). `summary(e, full)` ya no ordena por número: recorre `e.ch` en orden, antepone `when(at)` («HH:MM», con «dd/mm» si no es de hoy; `full` = «dd/mm/aaaa HH:MM:SS» para el tooltip) y resalta la última. El ganador (arriba a la derecha) se sigue calculando igual.
+
 ## [0.19.4] - 2026-12-06
 
 ### Para todos

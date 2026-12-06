@@ -69,10 +69,12 @@ end
 -- ── Necesidad/Codicia (desde Collect.lua) ──────────────────────────────────────────────
 local live = setmetatable({}, { __mode = "k" }) -- tirada de Collect → su fila
 local function sync(e, r)
+  local seen = {}
+  for _, c in ipairs(e.ch or {}) do seen[c.w] = c.at end -- cuándo eligió cada uno (la primera vez que se vio)
   e.ch = {}
   for _, who in ipairs(r.order or {}) do
     local c = r.choices[who]
-    e.ch[#e.ch + 1] = { w = who, c = c.c, n = c.n }
+    e.ch[#e.ch + 1] = { w = who, c = c.c, n = c.n, at = seen[who] or time() }
   end
 end
 ns.rollsChanged = function(kind, r)
@@ -120,7 +122,7 @@ local function onRoll(msg)
   local e = current(now) or add({ k = "roll", at = now, ch = {} })
   local rep = false
   for _, c in ipairs(e.ch) do if c.w == who and c.lo == 1 and c.hi == 100 and not c.rep then rep = true end end
-  e.ch[#e.ch + 1] = { w = who, n = n, lo = lo, hi = hi, rep = (rep and lo == 1 and hi == 100) or nil }
+  e.ch[#e.ch + 1] = { w = who, n = n, lo = lo, hi = hi, rep = (rep and lo == 1 and hi == 100) or nil, at = now }
   e.last = now
   if refresh then pcall(refresh) end
   return e
@@ -173,18 +175,29 @@ local function colorName(who)
   local cc = U.classColor(U.classOf(who))
   return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), who)
 end
-local function summary(e)
+-- Fecha y hora: «18:42» si es de hoy, «05/12 18:42» si no; full = con segundos y año (tooltip).
+local function when(at, full)
+  if not at then return "" end
+  if full then return date("%d/%m/%Y %H:%M:%S", at) end
+  return (date("%d/%m", at) ~= date("%d/%m") and (date("%d/%m", at) .. " ") or "") .. date("%H:%M", at)
+end
+-- Las tiradas en el orden en que se hicieron (la última, resaltada), cada una con su hora.
+local function summary(e, full)
   local U = ns.ui
-  local list = {}
-  for i, c in ipairs(e.ch) do list[i] = c end
-  table.sort(list, function(a, b) return (a.n or -1) > (b.n or -1) end)
   local out = {}
-  for _, c in ipairs(list) do
+  local last = #e.ch
+  for i, c in ipairs(e.ch) do
     local tail = ""
     if e.k == "loot" and c.c then tail = " |cff" .. U.HEX.muted .. (T("choice")[c.c] or c.c) .. "|r" end
     if c.rep then tail = tail .. " |cff" .. U.HEX.muted .. "(" .. T("rep") .. ")|r"
     elseif c.lo and (c.lo ~= 1 or c.hi ~= 100) then tail = tail .. " |cff" .. U.HEX.muted .. "(" .. c.lo .. "-" .. c.hi .. ")|r" end
-    out[#out + 1] = colorName(c.w) .. (c.n and (" " .. c.n) or "") .. tail
+    local t = c.at and ("|cff" .. U.HEX.muted .. when(c.at, full) .. "|r ") or ""
+    local num = c.n and (" " .. c.n) or ""
+    if i == last and last > 1 then -- la última: flecha y número en dorado
+      out[#out + 1] = U.ICON.arrow .. t .. colorName(c.w) .. " |cff" .. U.HEX.gold .. (c.n or "") .. "|r" .. tail
+    else
+      out[#out + 1] = t .. colorName(c.w) .. num .. tail
+    end
   end
   return table.concat(out, " · ")
 end
@@ -217,7 +230,9 @@ local function create()
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       if e.link and GameTooltip.SetHyperlink then GameTooltip:SetHyperlink(e.link) else GameTooltip:AddLine(T("loose"), 1, 1, 1) end
       if e.by then GameTooltip:AddLine(T("by"):format(e.by), 0.6, 0.6, 0.6) end
-      for _, line in ipairs({ summary(e) }) do if line ~= "" then GameTooltip:AddLine(line:gsub(" · ", "\n"), 1, 1, 1, true) end end
+      GameTooltip:AddLine(when(e.at, true), 0.6, 0.6, 0.6)
+      local all = summary(e, true) -- en orden, con fecha y hora completas
+      if all ~= "" then GameTooltip:AddLine((all:gsub(" · ", "\n")), 1, 1, 1, true) end
       GameTooltip:Show()
     end
     win.rows[i] = r
@@ -264,7 +279,7 @@ function refresh()
       if e.item then r.ic:SetItem(e.item) else r.ic:SetItem(nil, nil, "Interface\\Buttons\\UI-GroupLoot-Dice-Up") end
       local rtag, rlist = nil, nil
       if ns.loot and e.item then rtag, rlist = ns.loot.reservedTag(e.item) end
-      r.t1:SetText((e.link or T("loose")) .. (rtag and (" |cff" .. U.HEX.amber .. rtag .. "|r") or ""))
+      r.t1:SetText((e.link or T("loose")) .. " |cff" .. U.HEX.muted .. when(e.at) .. "|r" .. (rtag and (" |cff" .. U.HEX.amber .. rtag .. "|r") or ""))
       local open = isOpen(e, now)
       local who, n = winners(e)
       local res
@@ -309,5 +324,5 @@ f:SetScript("OnEvent", function(_, event, msg, sender)
 end)
 
 -- Para las pruebas (tests/run.lua).
-ns._rolls = { onRoll = onRoll, onAnnounce = onAnnounce, parseRoll = parseRoll, winners = winners, isOpen = isOpen, log = log, open = open,
+ns._rolls = { summary = summary, onRoll = onRoll, onAnnounce = onAnnounce, parseRoll = parseRoll, winners = winners, isOpen = isOpen, log = log, open = open,
   refresh = function() return refresh() end, win = function() return win end }
