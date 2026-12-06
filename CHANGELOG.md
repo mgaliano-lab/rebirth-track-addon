@@ -13,6 +13,16 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.4] - 2026-12-06
+
+### Para todos
+
+- Arreglado de verdad: en **WoW Forever** (y Retail), apretar **Esc** daba el error «ha intentado llamar a la función protegida SpellStopCasting».
+
+### Técnico
+
+- La causa real: `Guild.lua` hacía `StaticPopupDialogs = StaticPopupDialogs or {}`; reasignar esa global (aunque sea con el mismo valor) la contamina, y `ToggleGameMenu` la lee al cerrar carteles → `SpellStopCasting` bloqueado. Fuera esa línea. `Loot.lua` reemplazaba `ChatEdit_InsertLink` para el Mayús+clic de reservas: ahora es `hooksecurefunc("HandleModifiedItemClick")`. Ningún archivo escribe globales del juego (revisado con `luac -l`: solo `RebirthTrack*`, `SLASH_*` y entradas de `StaticPopupDialogs`).
+
 ## [0.19.3] - 2026-12-06
 
 ### Para todos

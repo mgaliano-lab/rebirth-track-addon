@@ -254,14 +254,15 @@ local function openReserves(eventId)
 end
 ns.openReserves = openReserves
 
--- Mayús+clic en un ítem con la ventana abierta: se reserva.
+-- Mayús+clic en un ítem con la ventana abierta: se reserva. Con hooksecurefunc y no reemplazando la
+-- función: reemplazar una global del juego la «contamina» y en Forever/Retail rompe lo que la usa.
 local function hookShiftClick()
-  local orig = rawget(_G, "ChatEdit_InsertLink")
-  if type(orig) ~= "function" then return end
-  ChatEdit_InsertLink = function(link, ...)
-    if rwin and rwin:IsShown() and itemId(link) then reserve(link); refreshRes(); return true end
-    return orig(link, ...)
+  if not hooksecurefunc then return end
+  local function onLink(link)
+    if rwin and rwin:IsShown() and IsShiftKeyDown and IsShiftKeyDown() and itemId(link) then pcall(reserve, link); pcall(refreshRes) end
   end
+  if type(rawget(_G, "HandleModifiedItemClick")) == "function" then hooksecurefunc("HandleModifiedItemClick", onLink)
+  elseif type(rawget(_G, "ChatEdit_InsertLink")) == "function" then hooksecurefunc("ChatEdit_InsertLink", onLink) end
 end
 
 -- ── Ventana: Historial ───────────────────────────────────────────────────────────────────────
