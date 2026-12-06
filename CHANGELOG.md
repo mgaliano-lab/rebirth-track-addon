@@ -13,6 +13,26 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.6] - 2026-12-06
+
+### Para todos
+
+- **Tiradas con master looter**: el master looter habilita cada tirada desde el reparto, para un ítem que salió y no se entregó, y elige quiénes tiran (los que lo pidieron, solo BiS, los empatados o toda la banda). Cuenta solo la **primera** tirada de cada uno: las repetidas, las de quien no estaba habilitado o las que llegan después del cierre se ven tachadas y no cuentan. Para volver a tirar (por ejemplo, un empate), el master looter habilita otra. El reparto muestra una columna **Dados** con lo que sacó cada uno.
+- **Tiradas**: Necesidad, Codicia, Paso y Tirar ahora son **íconos** (Necesidad con espadas, ya no dados) y todos los botones tienen **tooltip** que explica qué hacen.
+- En **WoW Forever** el reparto ya no ofrece desencantar (no existe): lo que nadie quiere va al banco.
+- Las ventanas de **Tiradas**, **Reparto** y **Guild** se agrandan desde la esquina de abajo a la derecha, y recuerdan el tamaño.
+- **Guild · Miembros**: títulos en las columnas (el **%** es la asistencia a bandas de las últimas 8 semanas), casilla **Incluir desconectados** (sin tildar se ven solo los conectados), la lista se desplaza con la rueda, y los oficiales pueden **tildar personajes y juntarlos como alts** eligiendo cuál es el principal, o separarlos. Se ve igual en todos los addons al instante.
+- **Guild · Inactivos**: ahora son los que no se conectan hace **14 días** (antes 30), si la web no dice otra cosa.
+- **Banda · Asistencia**: los eventos agrupados por instancia; con un clic se abre la lista de gente.
+
+### Técnico
+
+- `Council.lua`: líneas nuevas `ln1` (tirada habilitada: reparto;n;tirada;quiénes;segundos), `le1` (cerrada) y `lt1` (cada /roll visto en el chat con su marca: «» cuenta, `rep`, `out`, `late`, `rng`); por el canal `D;…` y `E;…` (solo se aceptan del ML). Una tirada abierta a la vez; se cierra sola a los 60 s o cuando tiraron todos los habilitados. `ns.councilRoll` (llamada desde `Rolls.onRoll`), `ns.councilRoundState`, botones «Habilitar tirada / Cerrar tirada» con menú de quiénes tiran y columna Dados. El sitio ignora las líneas nuevas (`COUNCIL_KINDS`). `FOREVER` oculta Desencantar y el destino por defecto pasa a `bank`.
+- `Rolls.lua`: filas `k = "ml"` por reparto/ítem/tirada (`ns.rollsRound` la crea y abre la ventana a quien puede tirar); cada tirada lleva `nc` con el motivo si no cuenta y `winners` la ignora. Con botín maestro, una tirada suelta (sin ítem anunciado ni tirada habilitada) no cuenta. `choiceText` arregla la búsqueda de `T("choice")` (que devolvía un string).
+- `UI.lua`: `U.check` (casilla), `U.imgButton` (ícono con tooltip), `U.TEX` (necesidad = `Ability_DualWield`, codicia, paso, dados) y `U.resizable(win, clave, minW, minH, onResize)` con agarre `UI-ChatIM-SizeGrabber` y tamaño en `RebirthTrackDB.winSizes`.
+- `Guild.lua`: 4º campo del `gm` = principal puesto a mano («!» = no es alt), que gana a la web y a la nota pública; `setMain`/`mergeInto`/`splitPicked`; la ficha conserva el campo al guardar la nota. Fila de títulos, `showOffline`, desplazamiento con la rueda (`VISIBLE` según el alto). `inactiveDays()` por defecto 14.
+- `Raid.lua`: Asistencia en tres niveles (instancia → evento → gente) con `attOpen`; la presencia solo en el evento de hoy.
+
 ## [0.19.5] - 2026-12-06
 
 ### Para todos

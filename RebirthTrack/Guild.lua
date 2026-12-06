@@ -20,7 +20,7 @@ local S = ns.shared
 local TX = {
   es = {
     title = "Guild", tMembers = "Miembros", tLog = "Registro", tInactive = "Inactivos", tPromo = "Ascensos",
-    search = "Buscar nombre, alt o nota…", allRanks = "Todos los rangos", rankOnly = "Rango: %s", joinAlts = "Juntar alts",
+    search = "Buscar nombre, alt o nota…", allRanks = "Todos los rangos", rankOnly = "Rango: %s", joinAlts = "Agrupar alts", offline = "Incluir desconectados", mergeAlts = "Juntar como alts (%d)", splitAlts = "Separar", clearSel = "Limpiar selección", pickMain = "¿Cuál es el principal?", merged = "%d alts juntados con %s", split = "%d personajes separados", isMain = "principal", att8 = "Asistencia a bandas, últimas 8 semanas",
     total = "%d · %d conectados", name = "Nombre", lvl = "Niv.", rank = "Rango", alts = "Alts", joined = "Entró", last = "Última vez", att = "Asist.",
     online = "conectado", ago = "hace %s", nAlts = "%d alts", hint = "Clic: ficha · clic derecho: susurrar, invitar, ascender, notas",
     whisper = "Susurrar", invite = "Invitar", promote = "Ascender", demote = "Descender", notes = "Notas", kick = "Expulsar", close = "Cerrar",
@@ -39,7 +39,7 @@ local TX = {
   },
   en = {
     title = "Guild", tMembers = "Members", tLog = "Log", tInactive = "Inactive", tPromo = "Promotions",
-    search = "Search name, alt or note…", allRanks = "All ranks", rankOnly = "Rank: %s", joinAlts = "Group alts",
+    search = "Search name, alt or note…", allRanks = "All ranks", rankOnly = "Rank: %s", joinAlts = "Group alts", offline = "Include offline", mergeAlts = "Join as alts (%d)", splitAlts = "Split", clearSel = "Clear selection", pickMain = "Which one is the main?", merged = "%d alts joined to %s", split = "%d characters split", isMain = "main", att8 = "Raid attendance, last 8 weeks",
     total = "%d · %d online", name = "Name", lvl = "Lvl", rank = "Rank", alts = "Alts", joined = "Joined", last = "Last seen", att = "Att.",
     online = "online", ago = "%s ago", nAlts = "%d alts", hint = "Click: card · right click: whisper, invite, promote, notes",
     whisper = "Whisper", invite = "Invite", promote = "Promote", demote = "Demote", notes = "Notes", kick = "Kick", close = "Close",
@@ -118,7 +118,16 @@ local function webMembers()
   return out
 end
 -- El principal de un personaje: el sitio (misma cuenta) o la nota «Alt de X».
+-- Principal puesto a mano por un oficial (4º campo del gm, sincronizado por la red): «!» = no es alt.
+local function manualMain(full)
+  local g = S.get("gm", full)
+  local v = g and S.fields(g.data)[4]
+  if v and v ~= "" then return v end
+end
 local function mainOf(m, web)
+  local man = manualMain(m.full)
+  if man == "!" then return nil end
+  if man and lower(man) ~= lower(m.full) then return man end
   local w = web[lower(m.full)]
   if w and w.main and lower(w.main) ~= lower(m.full) then return w.main end
   local n = (m.note or ""):match("^[Aa]lt de (.+)$") or (m.note or ""):match("^[Aa]lt of (.+)$")
@@ -256,7 +265,7 @@ local function rules()
 end
 local function inactiveDays()
   local r = S.get("pr", "inactive")
-  return (r and tonumber(r.data)) or 30
+  return (r and tonumber(r.data)) or 14
 end
 local function suggestions(list, web)
   local out = {}
@@ -329,13 +338,16 @@ local win, tab = nil, "members"
 local filter, rankFilter, groupAlts, logFilter = "", nil, true, { j = true, r = true, l = true, k = true, p = true, d = true, n = true, v = true }
 local selected
 local refresh
+local showOffline, picked, scroll = false, {}, 0
+local VISIBLE = 14
 
 local function rowAt(i, h)
   local r = win.rows[i]
   if not r then r = U.row(win.list, h or ROW, i); r.cells = {}; if r.RegisterForClicks then r:RegisterForClicks("AnyUp") end; win.rows[i] = r end
-  r:ClearAllPoints(); r:SetPoint("TOPLEFT", 0, -((i - 1) * (h or ROW))); r:SetPoint("RIGHT", win.list, "RIGHT", 0, 0); r:SetHeight(h or ROW)
+  r:ClearAllPoints(); r:SetPoint("TOPLEFT", 0, -((win.rowTop or 0) + (i - 1) * (h or ROW))); r:SetPoint("RIGHT", win.list, "RIGHT", 0, 0); r:SetHeight(h or ROW)
   for _, c in pairs(r.cells) do c:Hide() end
   for _, b in ipairs(r.btns or {}) do b:Hide() end
+  if r.chk then r.chk:Hide() end
   r:SetScript("OnClick", nil); r.onEnter = nil
   r:Show()
   return r
@@ -363,17 +375,12 @@ local function lastText(m) return m.online and hex(U.HEX.green, T("online")) or 
 
 -- Menú de clic derecho (el mismo de Eventos: un marco propio, sin las funciones del juego).
 local menu
-local function openMenu(m, anchor)
+local function showMenu(title, items, anchor)
   if not menu then
     menu = U.window("RebirthTrackGuildMenu", 150, 10, "", { noEsc = false })
     menu:SetFrameStrata("DIALOG"); menu.btns = {}
   end
-  local items = {
-    { T("whisper"), function() whisper(m.full) end }, { T("invite"), function() inviteGroup(m.full) end },
-    { T("promote"), function() promote(m.full) end }, { T("demote"), function() demote(m.full) end },
-    { T("notes"), function() selected = m.full; refresh() end }, { T("kick"), function() kick(m.full) end },
-  }
-  menu.title:SetText(m.full)
+  menu.title:SetText(title)
   for _, b in ipairs(menu.btns) do b:Hide() end
   for i, it in ipairs(items) do
     local b = menu.btns[i] or U.button(menu, "", nil, nil, { w = 134 }); menu.btns[i] = b
@@ -384,6 +391,43 @@ local function openMenu(m, anchor)
   menu:ClearAllPoints()
   if anchor then menu:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 4, 0) else menu:SetPoint("CENTER") end
   menu:Show()
+end
+local function openMenu(m, anchor)
+  showMenu(m.full, {
+    { T("whisper"), function() whisper(m.full) end }, { T("invite"), function() inviteGroup(m.full) end },
+    { T("promote"), function() promote(m.full) end }, { T("demote"), function() demote(m.full) end },
+    { T("notes"), function() selected = m.full; refresh() end }, { T("kick"), function() kick(m.full) end },
+  }, anchor)
+end
+
+-- Juntar / separar alts a mano: se guarda en el 4º campo del gm (solo oficiales), viaja por la red de
+-- addons al instante y llega a la web con el resto de los datos compartidos.
+local function setMain(full, main)
+  local g = S.get("gm", full)
+  local f = g and S.fields(g.data) or {}
+  return S.put("gm", full, table.concat({ f[1] or "", f[2] or "", f[3] or "", main or "" }, "\t"))
+end
+local function pickedList()
+  local out = {}
+  for full in pairs(picked) do out[#out + 1] = full end
+  table.sort(out)
+  return out
+end
+local function mergeInto(main)
+  local n = 0
+  for _, full in ipairs(pickedList()) do
+    if full == main then setMain(full, "!") elseif setMain(full, main) then n = n + 1 end
+  end
+  picked = {}
+  say(T("merged"):format(n, main))
+  refresh()
+end
+local function splitPicked()
+  local n = 0
+  for _, full in ipairs(pickedList()) do if setMain(full, "!") then n = n + 1 end end
+  picked = {}
+  say(T("split"):format(n))
+  refresh()
 end
 
 local function renderCard(m, web)
@@ -431,7 +475,7 @@ local function renderCard(m, web)
   c.saveNote:SetShown(ns.iAmOfficer and ns.iAmOfficer() or false)
   c.saveNote:SetScript("OnClick", function()
     local j, b = joinedOf(m.full)
-    S.put("gm", m.full, table.concat({ j or "", b or "", (c.note:GetText() or ""):gsub("[\t\n]", " ") }, "\t"))
+    S.put("gm", m.full, table.concat({ j or "", b or "", ((c.note:GetText() or ""):gsub("[\t\n]", " ")), manualMain(m.full) or "" }, "\t"))
     c.note:ClearFocus(); refresh()
   end)
   c.btnW:SetScript("OnClick", function() whisper(m.full) end)
@@ -440,7 +484,9 @@ local function renderCard(m, web)
 end
 
 local function renderMembers()
-  win.head:Show(); win.search:Show(); win.rankBtn:Show(); win.altsBtn:Show()
+  win.head:Show(); win.search:Show(); win.rankBtn:Show(); win.altsBtn:Show(); win.offChk:Show(); win.colHead:Show()
+  win.rowTop = 20
+  win.offChk:SetChecked(showOffline)
   local web = webMembers()
   local all = members()
   local online = 0
@@ -457,21 +503,32 @@ local function renderMembers()
     local isAlt = mainOf(m, web) ~= nil
     local match = q == "" or lower(m.full):find(q, 1, true) or lower(m.note):find(q, 1, true)
     if not match and q ~= "" then for _, a in ipairs(altsOf[lower(m.full)] or {}) do if lower(a.full):find(q, 1, true) then match = true end end end
-    if match and (not rankFilter or m.rank == rankFilter) and not (groupAlts and isAlt) then list[#list + 1] = m end
+    local visible = showOffline or m.online or picked[m.full]
+    if not visible and groupAlts then for _, a in ipairs(altsOf[lower(m.full)] or {}) do if a.online then visible = true end end end
+    if match and visible and (not rankFilter or m.rank == rankFilter) and not (groupAlts and isAlt) then list[#list + 1] = m end
   end
   table.sort(list, function(a, b) if a.online ~= b.online then return a.online end if a.rank ~= b.rank then return a.rank < b.rank end return a.full < b.full end)
+  scroll = math.max(0, math.min(scroll, #list - VISIBLE))
+  win.maxScroll = math.max(0, #list - VISIBLE)
+  local officer = ns.iAmOfficer and ns.iAmOfficer() or false
   local i = 0
-  for _, m in ipairs(list) do
+  for idx = scroll + 1, math.min(#list, scroll + VISIBLE) do
+    local m = list[idx]
     i = i + 1
-    if i > 15 then break end
     local r = rowAt(i)
+    if officer then
+      r.chk = r.chk or U.check(r, nil, nil, 12)
+      r.chk:ClearAllPoints(); r.chk:SetPoint("LEFT", 8, 0); r.chk:Show()
+      r.chk:SetChecked(picked[m.full])
+      r.chk:SetScript("OnClick", function() picked[m.full] = (not picked[m.full]) or nil; refresh() end)
+    end
     local w = web[lower(m.full)] or {}
     local alts = altsOf[lower(m.full)] or {}
     local joined = joinedOf(m.full)
-    cell(r, "n", 8, 170, colored(m.full, m.class))
+    cell(r, "n", 28, 150, colored(m.full, m.class))
     cell(r, "l", 180, 30, tostring(m.level))
     cell(r, "r", 212, 80, m.rankName)
-    cell(r, "a", 294, 110, #alts == 1 and colored(alts[1].full, alts[1].class) or (#alts > 1 and T("nAlts"):format(#alts) or (mainOf(m, web) and T("altOf"):format(mainOf(m, web)) or T("none"))))
+    cell(r, "a", 294, 110, #alts == 1 and colored(alts[1].full, alts[1].class) or (#alts > 1 and T("nAlts"):format(#alts) or (mainOf(m, web) and T("altOf"):format(mainOf(m, web)) or (manualMain(m.full) == "!" and hex(U.HEX.muted, T("isMain")) or T("none")))))
     cell(r, "j", 406, 50, fmtDate(joined))
     cell(r, "o", 458, 80, lastText(m))
     cell(r, "t", 540, 50, w.raids and w.raids > 0 and (math.floor((w.attended or 0) * 100 / w.raids) .. "%") or T("none"))
@@ -481,7 +538,11 @@ local function renderMembers()
     if selected == m.full then r.bgT:SetVertexColor(C.hover[1], C.hover[2], C.hover[3], 1) end
   end
   hideRows(i + 1)
-  win.footHint:SetText(T("hint"))
+  local nPick = 0
+  for _ in pairs(picked) do nPick = nPick + 1 end
+  win.footHint:SetText(nPick > 0 and "" or T("hint"))
+  win.mergeBtn:SetLabel(T("mergeAlts"):format(nPick)); win.mergeBtn:SetShown(nPick >= 2)
+  win.splitBtn:SetShown(nPick >= 1); win.clearBtn:SetShown(nPick >= 1)
   if selected then
     for _, m in ipairs(all) do if m.full == selected then renderCard(m, web) end end
   end
@@ -559,7 +620,9 @@ function refresh()
   local nIn, nPro = #inactives(list, web), 0
   for _, s in ipairs(suggestions(list, web)) do if s.ok then nPro = nPro + 1 end end
   win.tabs:Update(tab, { inactive = nIn > 0 and nIn or nil, promo = nPro > 0 and nPro or nil, hot = "promo" })
-  win.card:Hide(); win.search:Hide(); win.rankBtn:Hide(); win.altsBtn:Hide()
+  win.card:Hide(); win.search:Hide(); win.rankBtn:Hide(); win.altsBtn:Hide(); win.offChk:Hide(); win.colHead:Hide()
+  win.mergeBtn:Hide(); win.splitBtn:Hide(); win.clearBtn:Hide()
+  win.rowTop = 0
   for _, b in pairs(win.filters) do b:Hide() end
   win.count:SetText("")
   if tab == "members" then renderMembers() elseif tab == "log" then renderLog() elseif tab == "inactive" then renderInactive() else renderPromo() end
@@ -573,7 +636,7 @@ local function build()
     function(k) tab = k; refresh() end)
   local y = win.top - 31
   win.head = CreateFrame("Frame", nil, win); win.head:SetPoint("TOPLEFT", 1, y); win.head:SetPoint("TOPRIGHT", -1, y); win.head:SetHeight(34)
-  win.search = U.input(win.head, 220, 22, T("search")); win.search:SetPoint("LEFT", 10, 0)
+  win.search = U.input(win.head, 180, 22, T("search")); win.search:SetPoint("LEFT", 10, 0)
   win.search:SetScript("OnTextChanged", function(self) filter = self:GetText() or ""; if self.updatePlaceholder then self:updatePlaceholder() end; refresh() end)
   win.rankBtn = U.button(win.head, "", nil, function()
     local names = rankNames()
@@ -585,6 +648,8 @@ local function build()
   win.rankBtn:SetPoint("LEFT", win.search, "RIGHT", 6, 0)
   win.altsBtn = U.button(win.head, T("joinAlts"), "on", function() groupAlts = not groupAlts; refresh() end)
   win.altsBtn:SetPoint("LEFT", win.rankBtn, "RIGHT", 6, 0)
+  win.offChk = U.check(win.head, T("offline"), function(on) showOffline = on; scroll = 0; refresh() end)
+  win.offChk:SetPoint("LEFT", win.altsBtn, "RIGHT", 10, 0)
   win.count = U.font(win.head, "GameFontHighlightSmall", C.muted, "RIGHT"); win.count:SetPoint("RIGHT", -10, 0)
   -- Filtros del registro (en el mismo lugar que la búsqueda).
   win.filters = {}
@@ -596,6 +661,23 @@ local function build()
   end
   win.list = CreateFrame("Frame", nil, win); win.list:SetPoint("TOPLEFT", 1, y - 34); win.list:SetPoint("BOTTOMRIGHT", -1, 37)
   win.rows = {}
+  -- Títulos de las columnas de Miembros (mismas x que las celdas).
+  win.colHead = CreateFrame("Frame", nil, win.list)
+  win.colHead:SetPoint("TOPLEFT", 0, 0); win.colHead:SetPoint("TOPRIGHT", 0, 0); win.colHead:SetHeight(20)
+  U.fill(win.colHead, C.sub, 1)
+  for _, c in ipairs({ { 28, 150, "name" }, { 180, 30, "lvl" }, { 212, 80, "rank" }, { 294, 110, "alts" }, { 406, 50, "joined" }, { 458, 80, "last" }, { 540, 50, "att" } }) do
+    local fs = U.font(win.colHead, "GameFontNormalSmall", C.muted, "LEFT")
+    fs:SetPoint("LEFT", c[1], 0); fs:SetWidth(c[2]); fs:SetText(T(c[3]))
+  end
+  local attTip = CreateFrame("Frame", nil, win.colHead); attTip:SetPoint("LEFT", 540, 0); attTip:SetSize(50, 20)
+  attTip:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(T("att8"), 1, 1, 1, true); GameTooltip:Show() end)
+  attTip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  if attTip.EnableMouse then attTip:EnableMouse(true) end
+  win.list:EnableMouseWheel(true)
+  win.list:SetScript("OnMouseWheel", function(_, d)
+    if tab ~= "members" then return end
+    scroll = math.max(0, math.min(win.maxScroll or 0, scroll - (d or 0) * 3)); refresh()
+  end)
   -- Ficha a la derecha (tapa parte de la lista).
   win.card = CreateFrame("Frame", nil, win)
   win.card:SetPoint("TOPRIGHT", -1, y - 34); win.card:SetPoint("BOTTOMRIGHT", -1, 37); win.card:SetWidth(250)
@@ -611,6 +693,19 @@ local function build()
   win.card:Hide()
   local ft = U.footer(win, 36)
   win.footHint = U.font(ft, "GameFontHighlightSmall", C.muted, "LEFT"); win.footHint:SetPoint("LEFT", 10, 0)
+  win.mergeBtn = U.button(ft, T("mergeAlts"):format(0), "pri", function(self)
+    local items = {}
+    for _, full in ipairs(pickedList()) do items[#items + 1] = { (full:gsub("%-.*$", "")), function() mergeInto(full) end } end
+    showMenu(T("pickMain"), items, nil)
+  end)
+  win.mergeBtn:SetPoint("LEFT", 10, 0)
+  win.splitBtn = U.button(ft, T("splitAlts"), nil, splitPicked); win.splitBtn:SetPoint("LEFT", win.mergeBtn, "RIGHT", 6, 0)
+  win.clearBtn = U.button(ft, T("clearSel"), nil, function() picked = {}; refresh() end); win.clearBtn:SetPoint("LEFT", win.splitBtn, "RIGHT", 6, 0)
+  win.mergeBtn:Hide(); win.splitBtn:Hide(); win.clearBtn:Hide()
+  -- Se agranda desde abajo a la derecha: entran más filas.
+  local function fit(f) VISIBLE = math.max(5, math.floor(((f:GetHeight() or H) - 33 - 31 - 34 - 20 - 37) / ROW)) end
+  U.resizable(win, "guild", W, 360, function(f) fit(f); if refresh then pcall(refresh) end end)
+  fit(win)
 end
 
 local function open(which)
@@ -635,4 +730,6 @@ S.on("pr", function() refresh() end)
 
 ns._guild = { members = members, webMembers = webMembers, mainOf = mainOf, diff = diff, snapshot = snapshot, logOf = logOf, logPut = logPut, joinedOf = joinedOf,
   pattern = pattern, match = match, onSystem = onSystem, rules = rules, suggestions = suggestions, inactives = inactives, inactiveDays = inactiveDays,
-  open = open, refresh = function() return refresh() end, win = function() return win end, select = function(n) selected = n end }
+  open = open, refresh = function() return refresh() end, win = function() return win end, select = function(n) selected = n end,
+  manualMain = manualMain, setMain = setMain, pick = function(full, on) picked[full] = on or nil end, mergeInto = mergeInto, splitPicked = splitPicked,
+  setOffline = function(v) showOffline = v end }
