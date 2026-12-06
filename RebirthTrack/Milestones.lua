@@ -49,12 +49,18 @@ local function profName(p) return (ns.lang and ns.lang() == "en") and p.en or p.
 
 -- Nivel máximo del juego y tope de las profesiones a ese nivel. Retail (habilidades por expansión,
 -- sin un tope común) no avisa profesiones.
-local PROF_TOP = { [60] = 300, [70] = 375, [80] = 450, [85] = 525, [90] = 600 }
+local PROF_TOP = { [60] = 300, [70] = 375, [80] = 450, [85] = 525 }
+-- WoW Forever (y Classic Era) llegan a 60, pero Forever corre sobre el motor de Retail y
+-- GetMaxPlayerLevel() podría devolver el máximo de Retail (90): ahí nunca avisaría. Fijo por juego.
+local CAP = { [18] = 60, [2] = 60 }
+local RETAIL = WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1)
 local function maxLevel()
+  local fixed = CAP[WOW_PROJECT_ID or 0]
+  if fixed then return fixed end
   local m = (GetMaxPlayerLevel and GetMaxPlayerLevel()) or MAX_PLAYER_LEVEL
   return tonumber(m) or 60
 end
-local function profTop() return PROF_TOP[maxLevel()] end
+local function profTop() if RETAIL then return nil end return PROF_TOP[maxLevel()] end
 
 local function clean(s) return (tostring(s or ""):gsub("[|;\n\"]", " "):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function short(n) return (tostring(n or ""):gsub("%-[^%s]*$", ""):gsub("^%s+", ""):gsub("%s+$", "")) end

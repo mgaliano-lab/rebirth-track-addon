@@ -2643,3 +2643,27 @@ do
   assert(s:find(date("%H:%M", t.ch[1].at), 1, true), "con la hora")
   print("tiradas en orden OK")
 end
+
+-- Forever: aunque GetMaxPlayerLevel() diga 90 (motor de Retail), el máximo es 60 y avisa al llegar.
+do
+  local saveId, saveMax = WOW_PROJECT_ID, GetMaxPlayerLevel
+  WOW_PROJECT_ID = 18
+  GetMaxPlayerLevel = function() return 90 end
+  assert(loadfile("RebirthTrack/Milestones.lua"))("RebirthTrack", ns)
+  local M = ns._milestones
+  assert(M.profTop() == 300, "Forever: tope 300")
+  local st = M.state(); st.l = nil; st.seen = true
+  ns.lastMilestone = nil
+  M.checkLevel(60)
+  assert(ns.lastMilestone and ns.lastMilestone:find("60", 1, true), "avisa el 60 en Forever: " .. tostring(ns.lastMilestone))
+  -- Profesión: de 299 a 300 avisa.
+  st.p.leatherworking = 299
+  local saveRead = GetNumSkillLines
+  GetNumSkillLines, GetSkillLineInfo = function() return 1 end, function() return "Peletería", false, nil, 300 end
+  ns.lastMilestone = nil
+  M.checkProfessions()
+  assert(ns.lastMilestone and ns.lastMilestone:find("300", 1, true) and ns.lastMilestone:find("Peletería", 1, true), tostring(ns.lastMilestone))
+  GetNumSkillLines = saveRead
+  WOW_PROJECT_ID, GetMaxPlayerLevel = saveId, saveMax
+  print("logros en Forever OK")
+end

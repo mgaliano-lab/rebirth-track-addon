@@ -19,9 +19,12 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
 - **Tiradas**: ahora se ven en el orden en que se hicieron (antes, de mayor a menor), cada una con su hora, y la **última resaltada** (flecha y número en dorado). Cada ítem muestra cuándo se tiró, y al pasar el mouse se ven todas con fecha y hora completas.
 
+- Los avisos de **nivel 60** y de **profesión a 300** quedan asegurados en WoW Forever.
+
 ### Técnico
 
 - `Rolls.lua`: cada tirada guarda `at` (las de `/roll` al llegar; las de Necesidad/Codicia la primera vez que se ven en `sync`). `summary(e, full)` ya no ordena por número: recorre `e.ch` en orden, antepone `when(at)` («HH:MM», con «dd/mm» si no es de hoy; `full` = «dd/mm/aaaa HH:MM:SS» para el tooltip) y resalta la última. El ganador (arriba a la derecha) se sigue calculando igual.
+- `Milestones.lua`: el nivel máximo es fijo por juego (Forever y Era: 60) en vez de `GetMaxPlayerLevel()`, que en Forever (motor de Retail) podía dar 90 y entonces nunca avisaba el 60 ni la profesión a 300. Retail no avisa profesiones (se sacó el tope 600 para 90). Prueba con `WOW_PROJECT_ID = 18`.
 
 ## [0.19.4] - 2026-12-06
 
