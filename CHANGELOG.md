@@ -13,6 +13,23 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.18.0] - 2026-12-06
+
+### Para todos
+
+- **Eventos (/rt eventos): la lista en columnas**: Tanques, Sanadores, DPS melee y DPS a distancia, cada una con su cupo y una barra que se llena. Cada nombre se puede tocar: tooltip con rama, lugar y asistencia, y un menú para **susurrar** o **invitar**.
+- **El GM y los oficiales organizan desde el juego**: en el menú de cada nombre aparecen **Confirmar**, **A la banca**, **Restablecer**, **Subir**, **Bajar**, **Rechazar** y **Quitar**. El cambio se ve en el momento y llega al sitio y al anuncio de Discord (por la guild, hasta alguien con la app). También se puede seguir haciendo todo desde la web.
+- **Invitar confirmados / Invitar titulares** (GM y oficiales): invita a la banda a los de la lista que no están en tu grupo y arma la banda sola si hace falta.
+- **Nueva ventana: Tiradas (/rt tiradas)**: cada ítem que se tira esta noche (Necesidad/Codicia o /roll) con quién ganó y todas las tiradas. Tiene un botón **Tirar** (1-100) abajo y en cada ítem que se está tirando; en los de Necesidad/Codicia, los botones del juego mientras la tirada esté abierta. Se abre sola al empezar una tirada (se puede apagar).
+
+### Técnico
+
+- `ev1` lee el id de cada inscripción (campo 13, sitio 0.9.76). Las decisiones van como `ed1;evento;inscripción;acción;hora;GUID;nombre` (acciones `c b d r u w x`) por el canal (`O;`), se guardan en `eventsData.decisions` y se reenvían en la respuesta a `G`. El sitio valida que el GUID sea de alguien que organiza; el addon solo muestra el menú si `ns.iAmOfficer()` (exportada desde Requests.lua).
+- `withDecisions(e)`: la lista del sitio con las decisiones más nuevas que `e.changed` encima (marcadas `pending`, con `*`); cuando el sitio las refleja dejan de aplicarse. `pruneDecisions()` saca las de eventos que ya no están o de hace más de 3 días.
+- Invitaciones: cola con `C_PartyInfo.InviteUnit`/`InviteUnit`; sin grupo invita 4, en grupo lleno pasa a banda (`ConvertToRaid`) y sigue en `GROUP_ROSTER_UPDATE`. La cola vence a los 3 minutos.
+- `Rolls.lua` (nuevo): Collect.lua avisa con `ns.rollsChanged("open"|"choice"|"close", r)` (y guarda el `rollID` de `START_LOOT_ROLL` para `RollOnLoot`). Los `/roll` se leen de `CHAT_MSG_SYSTEM` con `RANDOM_ROLL_RESULT` y van al último ítem anunciado (aviso de banda, líder o un mensaje que pide tirar) dentro de 90 s; cuenta la primera 1-100 de cada uno. Historial en `RebirthTrackDB.rollsLog` (80 entradas, se ve lo de las últimas 12 h).
+- Mosaico «Tiradas» en la ventana principal y `/rt tiradas` (`rolls`, `roll`, `dados`).
+
 ## [0.17.0] - 2026-12-06
 
 ### Para todos

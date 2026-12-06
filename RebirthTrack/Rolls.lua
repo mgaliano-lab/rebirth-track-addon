@@ -1,0 +1,304 @@
+-- Rebirth Track · Tiradas (/rt tiradas)
+-- Una ventana aparte con las tiradas de la noche y quién ganó cada ítem:
+--   · Necesidad/Codicia/Desencantar/Paso del juego: las sigue Collect.lua (que además las sube al sitio
+--     como rl1); acá llegan por ns.rollsChanged («open», «choice», «close»).
+--   · /roll: el ítem es el último link que se anunció en la banda (aviso de banda, líder, o un mensaje que
+--     pide tirar) y cuenta la primera tirada 1-100 de cada uno; las repetidas y otros rangos se muestran
+--     pero no compiten. Sin ítem anunciado quedan como «tiradas sueltas».
+-- Botón «Tirar» (RandomRoll 1-100) abajo y en cada ítem que se está tirando; en los de Necesidad/Codicia,
+-- los botones del juego (RollOnLoot) mientras la tirada siga abierta.
+--
+-- RebirthTrackDB.rollsLog = { { k = "loot"|"roll", link, item, at, rollID, by, ch = { { w, c, n, rep, lo, hi } }, done, win, res }, … }
+local ADDON, ns = ...
+ns = ns or {}
+
+local KEEP, NIGHT, ROLL_WINDOW, LOOT_OPEN = 80, 12 * 3600, 90, 5 * 60
+
+local TEXTS = {
+  es = {
+    title = "Tiradas", none = "Todavía no hubo tiradas esta noche. Cuando se tire un ítem (Necesidad/Codicia o /roll) aparece acá con quién ganó.",
+    roll = "Tirar", rollTip = "Tira los dados (/roll 1-100)", auto = "Abrir sola", autoTip = "Abre esta ventana cuando empieza una tirada (estando en grupo).",
+    clear = "Limpiar", loose = "Tiradas sueltas", open = "en curso", passed = "todos pasaron", unknown = "sin resultado",
+    won = "→ %s", tie = "empate: %s", rep = "otra vez", night = "Esta noche: %d ítems",
+    need = "Nec.", greed = "Cod.", pass = "Paso", by = "anunciado por %s",
+    choice = { n = "Necesidad", g = "Codicia", d = "Desencantar", t = "Transfig.", p = "Paso", a = "Paso" },
+    tile = "Tiradas",
+  },
+  en = {
+    title = "Rolls", none = "No rolls yet tonight. When an item is rolled (Need/Greed or /roll) it shows up here with the winner.",
+    roll = "Roll", rollTip = "Roll the dice (/roll 1-100)", auto = "Auto-open", autoTip = "Opens this window when a roll starts (while in a group).",
+    clear = "Clear", loose = "Loose rolls", open = "rolling", passed = "everyone passed", unknown = "no result",
+    won = "→ %s", tie = "tie: %s", rep = "again", night = "Tonight: %d items",
+    need = "Need", greed = "Greed", pass = "Pass", by = "announced by %s",
+    choice = { n = "Need", g = "Greed", d = "Disenchant", t = "Transmog", p = "Pass", a = "Pass" },
+    tile = "Rolls",
+  },
+}
+local function lang() return ns.lang and ns.lang() or "es" end
+local function T(key) return (TEXTS[lang()] or TEXTS.es)[key] or TEXTS.es[key] end
+
+local function db() return ns.db and ns.db() or RebirthTrackDB end
+local function log()
+  local d = db()
+  d.rollsLog = d.rollsLog or {}
+  return d.rollsLog
+end
+local function settings() local d = db(); d.settings = d.settings or {}; return d.settings end
+local function short(n) return (tostring(n or ""):gsub("%-.*$", "")) end
+
+local refresh, autoOpen
+local function prune()
+  local l, now = log(), time()
+  for i = #l, 1, -1 do if (l[i].at or 0) < now - 2 * NIGHT then table.remove(l, i) end end
+  while #l > KEEP do table.remove(l, 1) end
+end
+local function add(e)
+  local l = log()
+  -- Un ítem anunciado al que nadie le tiró y que ya lo reemplazó otro: no queda en la lista.
+  local last = l[#l]
+  if last and last.k == "roll" and #last.ch == 0 and e.k == "roll" then table.remove(l) end
+  l[#l + 1] = e
+  prune()
+  if autoOpen then autoOpen() end
+  return e
+end
+
+-- ── Necesidad/Codicia (desde Collect.lua) ──────────────────────────────────────────────
+local live = setmetatable({}, { __mode = "k" }) -- tirada de Collect → su fila
+local function sync(e, r)
+  e.ch = {}
+  for _, who in ipairs(r.order or {}) do
+    local c = r.choices[who]
+    e.ch[#e.ch + 1] = { w = who, c = c.c, n = c.n }
+  end
+end
+ns.rollsChanged = function(kind, r)
+  local e = live[r]
+  if not e then
+    e = add({ k = "loot", link = r.link, item = r.item, at = r.at or time(), rollID = r.rollID, ch = {} })
+    live[r] = e
+  end
+  sync(e, r)
+  if kind == "close" then e.done, e.res, e.win = true, r.result, r.winner end
+  if refresh then pcall(refresh) end
+end
+
+-- ── /roll ──────────────────────────────────────────────────────────────────────────────
+local rollPat
+local function getRollPat()
+  if rollPat then return rollPat end
+  local fmt = rawget(_G, "RANDOM_ROLL_RESULT") or "%s rolls %d (%d-%d)"
+  local p = fmt:gsub("%%%d?%$?([sd])", function(k) return k == "s" and "\1" or "\2" end)
+  p = p:gsub("[%(%)%.%+%-%*%?%[%]%^%$%%]", "%%%0"):gsub("\1", "(.+)"):gsub("\2", "(%%d+)")
+  rollPat = "^" .. p .. "$"
+  return rollPat
+end
+local function parseRoll(msg)
+  local who, n, lo, hi = tostring(msg or ""):match(getRollPat())
+  if not who then return nil end
+  return short(who), tonumber(n), tonumber(lo), tonumber(hi)
+end
+
+-- El ítem al que va una tirada: el último anunciado hace menos de ROLL_WINDOW (o uno suelto nuevo).
+local function current(now)
+  local l = log()
+  for i = #l, 1, -1 do
+    local e = l[i]
+    if e.k == "roll" and now - e.at <= ROLL_WINDOW then return e end
+    if now - (l[i].at or 0) > ROLL_WINDOW then break end
+  end
+  return nil
+end
+
+local function onRoll(msg)
+  local who, n, lo, hi = parseRoll(msg)
+  if not who then return nil end
+  local now = time()
+  local e = current(now) or add({ k = "roll", at = now, ch = {} })
+  local rep = false
+  for _, c in ipairs(e.ch) do if c.w == who and c.lo == 1 and c.hi == 100 and not c.rep then rep = true end end
+  e.ch[#e.ch + 1] = { w = who, n = n, lo = lo, hi = hi, rep = (rep and lo == 1 and hi == 100) or nil }
+  e.last = now
+  if refresh then pcall(refresh) end
+  return e
+end
+
+-- Un ítem anunciado en la banda: aviso de banda, líder, o un mensaje que pide tirar.
+local ASK = { "roll", "tir", "rol", "rand", "need", "greed", "nece", "codi" }
+local function onAnnounce(msg, sender, lead)
+  local link = tostring(msg or ""):match("|c%x+|Hitem:[^|]+|h%[.-%]|h|r") or tostring(msg or ""):match("|Hitem:[^|]+|h%[.-%]|h")
+  if not link then return nil end
+  if not lead then
+    local low, ok = tostring(msg):gsub("|H.-|h.-|h", ""):lower(), false
+    for _, w in ipairs(ASK) do if low:find(w, 1, true) then ok = true; break end end
+    if not ok then return nil end
+  end
+  local now, l = time(), log()
+  local last = l[#l]
+  if last and last.k == "roll" and last.link == link and now - last.at < 15 then return last end -- el mismo aviso repetido
+  local e = add({ k = "roll", link = link, item = tonumber(link:match("item:(%d+)")), at = now, by = short(sender), ch = {} })
+  if refresh then pcall(refresh) end
+  return e
+end
+
+-- Quién ganó: en las de /roll, la tirada 1-100 más alta (sin repetidas); en las del juego, lo que dijo el juego.
+local function winners(e)
+  if e.k == "loot" then return e.win and { e.win } or {}, e.win and (function() for _, c in ipairs(e.ch) do if c.w == e.win then return c.n end end end)() end
+  local best, who = -1, {}
+  for _, c in ipairs(e.ch) do
+    if c.lo == 1 and c.hi == 100 and not c.rep then
+      if c.n > best then best, who = c.n, { c.w } elseif c.n == best then who[#who + 1] = c.w end
+    end
+  end
+  return who, best >= 0 and best or nil
+end
+local function isOpen(e, now)
+  now = now or time()
+  if e.k == "loot" then return not e.done and now - e.at < LOOT_OPEN end
+  return now - (e.last or e.at) <= ROLL_WINDOW and now - e.at <= 3 * ROLL_WINDOW
+end
+
+local function doRoll() local f = rawget(_G, "RandomRoll") or (C_RandomRoll and C_RandomRoll.RandomRoll); if f then f(1, 100) end end
+local function lootRoll(e, kind) if e.rollID and RollOnLoot then RollOnLoot(e.rollID, kind) end end
+
+-- ── Ventana ────────────────────────────────────────────────────────────────────────────
+local WIN_W, WIN_H, ROW_H, ROWS = 500, 33 + 8 * 46 + 52, 46, 8
+local win, offset = nil, 0
+
+local function colorName(who)
+  local U = ns.ui
+  local cc = U.classColor(U.classOf(who))
+  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), who)
+end
+local function summary(e)
+  local U = ns.ui
+  local list = {}
+  for i, c in ipairs(e.ch) do list[i] = c end
+  table.sort(list, function(a, b) return (a.n or -1) > (b.n or -1) end)
+  local out = {}
+  for _, c in ipairs(list) do
+    local tail = ""
+    if e.k == "loot" and c.c then tail = " |cff" .. U.HEX.muted .. (T("choice")[c.c] or c.c) .. "|r" end
+    if c.rep then tail = tail .. " |cff" .. U.HEX.muted .. "(" .. T("rep") .. ")|r"
+    elseif c.lo and (c.lo ~= 1 or c.hi ~= 100) then tail = tail .. " |cff" .. U.HEX.muted .. "(" .. c.lo .. "-" .. c.hi .. ")|r" end
+    out[#out + 1] = colorName(c.w) .. (c.n and (" " .. c.n) or "") .. tail
+  end
+  return table.concat(out, " · ")
+end
+
+local function create()
+  local U = ns.ui
+  win = U.window("RebirthTrackRollsFrame", WIN_W, WIN_H, "", { point = { "CENTER", 320, 40 } })
+  win.rows = {}
+  for i = 1, ROWS do
+    local r = U.row(win, ROW_H, i)
+    r:SetPoint("TOPLEFT", 1, win.top - (i - 1) * ROW_H); r:SetPoint("TOPRIGHT", -1, win.top - (i - 1) * ROW_H)
+    r.ic = U.icon(r, 32); r.ic:SetPoint("LEFT", 10, 0)
+    r.t1 = U.font(r, "GameFontNormal", U.C.text, "LEFT"); r.t1:SetPoint("TOPLEFT", 50, -7); r.t1:SetSize(WIN_W - 250, 16)
+    r.win = U.font(r, "GameFontNormal", U.C.green, "RIGHT"); r.win:SetPoint("TOPRIGHT", -12, -7); r.win:SetSize(180, 16)
+    r.t2 = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.t2:SetPoint("TOPLEFT", 50, -27); r.t2:SetSize(WIN_W - 70, 14)
+    for _, fs in ipairs({ r.t1, r.win, r.t2 }) do
+      if fs.SetWordWrap then fs:SetWordWrap(false) end
+      if fs.SetMaxLines then fs:SetMaxLines(1) end
+    end
+    -- Mientras se tira: «Tirar» (/roll) o los botones del juego (Necesidad/Codicia/Paso).
+    r.roll = U.button(r, "", "pri", function() doRoll() end, { h = 18 })
+    r.roll:SetPoint("TOPRIGHT", -12, -5)
+    r.need = U.button(r, "", "pri", function(self) lootRoll(self:GetParent().e, 1) end, { h = 18 })
+    r.greed = U.button(r, "", nil, function(self) lootRoll(self:GetParent().e, 2) end, { h = 18 })
+    r.pass = U.button(r, "", "off", function(self) lootRoll(self:GetParent().e, 0) end, { h = 18 })
+    r.pass:SetPoint("TOPRIGHT", -12, -5); r.greed:SetPoint("RIGHT", r.pass, "LEFT", -4, 0); r.need:SetPoint("RIGHT", r.greed, "LEFT", -4, 0)
+    r.onEnter = function(self)
+      local e = self.e
+      if not e then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      if e.link and GameTooltip.SetHyperlink then GameTooltip:SetHyperlink(e.link) else GameTooltip:AddLine(T("loose"), 1, 1, 1) end
+      if e.by then GameTooltip:AddLine(T("by"):format(e.by), 0.6, 0.6, 0.6) end
+      for _, line in ipairs({ summary(e) }) do if line ~= "" then GameTooltip:AddLine(line:gsub(" · ", "\n"), 1, 1, 1, true) end end
+      GameTooltip:Show()
+    end
+    win.rows[i] = r
+  end
+  win.empty = U.font(win, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.empty:SetPoint("TOPLEFT", 12, win.top - 14); win.empty:SetWidth(WIN_W - 24)
+  if win.empty.SetWordWrap then win.empty:SetWordWrap(true) end
+  if win.EnableMouseWheel then win:EnableMouseWheel(true) end
+  win:SetScript("OnMouseWheel", function(_, d) offset = math.max(0, offset - d); refresh() end)
+  local ft = U.footer(win, 40)
+  win.rollBtn = U.button(ft, "", "pri", function() doRoll() end, { min = 110 })
+  win.rollBtn:SetPoint("LEFT", 10, 0)
+  win.autoBtn = U.button(ft, "", "off", function() settings().rollsAuto = settings().rollsAuto == false; refresh() end)
+  win.autoBtn:SetPoint("LEFT", win.rollBtn, "RIGHT", 6, 0)
+  win.night = U.font(ft, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.night:SetPoint("LEFT", win.autoBtn, "RIGHT", 10, 0)
+  win.clearBtn = U.button(ft, "", "dng", function() db().rollsLog = {}; offset = 0; refresh() end)
+  win.clearBtn:SetPoint("RIGHT", -10, 0)
+end
+
+function refresh()
+  if not win or not win:IsShown() then return end
+  local U = ns.ui
+  win.title:SetText(T("title"))
+  win.rollBtn:SetLabel(U.ICON.play .. T("roll") .. " 1-100"); win.rollBtn.tip = T("rollTip")
+  local auto = settings().rollsAuto ~= false
+  win.autoBtn:SetLabel((auto and U.ICON.check or "") .. T("auto")); win.autoBtn:SetKind(auto and "on" or "off"); win.autoBtn.tip = T("autoTip")
+  win.clearBtn:SetLabel(T("clear"))
+  -- La noche: lo de las últimas horas, lo más nuevo arriba.
+  local now, list = time(), {}
+  local l = log()
+  for i = #l, 1, -1 do if now - (l[i].at or 0) <= NIGHT then list[#list + 1] = l[i] end end
+  local items = 0
+  for _, e in ipairs(list) do if e.link then items = items + 1 end end
+  win.night:SetText(T("night"):format(items))
+  offset = math.max(0, math.min(offset, #list - ROWS))
+  win.empty:SetShown(#list == 0); win.empty:SetText(T("none"))
+  for i, r in ipairs(win.rows) do
+    local e = list[i + offset]
+    r.e = e
+    r:SetShown(e and true or false)
+    if e then
+      if e.item then r.ic:SetItem(e.item) else r.ic:SetItem(nil, nil, "Interface\\Buttons\\UI-GroupLoot-Dice-Up") end
+      r.t1:SetText(e.link or T("loose"))
+      local open = isOpen(e, now)
+      local who, n = winners(e)
+      local res
+      if open then res = "|cff" .. U.HEX.amber .. T("open") .. "|r"
+        if #who > 0 then res = res .. " · " .. colorName(who[1]) .. (n and (" " .. n) or "") end
+      elseif e.k == "loot" and e.res == "p" then res = "|cff" .. U.HEX.muted .. T("passed") .. "|r"
+      elseif #who > 1 then res = "|cff" .. U.HEX.amber .. T("tie"):format(table.concat(who, ", ")) .. (n and (" " .. n) or "") .. "|r"
+      elseif #who == 1 then res = T("won"):format(colorName(who[1])) .. (n and (" |cff" .. U.HEX.gold .. n .. "|r") or "")
+      else res = "|cff" .. U.HEX.muted .. T("unknown") .. "|r" end
+      r.win:SetText(res)
+      r.t2:SetText(summary(e))
+      local rollBtns = open and e.k == "roll"
+      local lootBtns = open and e.k == "loot" and e.rollID ~= nil
+      r.roll:SetShown(rollBtns); r.roll:SetLabel(T("roll")); r.roll.tip = T("rollTip")
+      r.need:SetShown(lootBtns); r.greed:SetShown(lootBtns); r.pass:SetShown(lootBtns)
+      r.need:SetLabel(T("need")); r.greed:SetLabel(T("greed")); r.pass:SetLabel(T("pass"))
+      -- Con botones a la derecha, el resultado se corre a la línea de abajo (no se pisan).
+      r.win:SetShown(not (rollBtns or lootBtns))
+      if rollBtns or lootBtns then r.t2:SetText(res .. (summary(e) ~= "" and (" · " .. summary(e)) or "")) end
+    end
+  end
+end
+
+local function open()
+  if not win then create() end
+  win:Show()
+  refresh()
+end
+ns.openRolls = open
+function autoOpen()
+  if win and win:IsShown() then return end
+  if settings().rollsAuto == false or not (IsInGroup and IsInGroup()) then return end
+  pcall(open)
+end
+
+local f = CreateFrame("Frame")
+for _, ev in ipairs({ "CHAT_MSG_SYSTEM", "CHAT_MSG_RAID_WARNING", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_PARTY" }) do f:RegisterEvent(ev) end
+f:SetScript("OnEvent", function(_, event, msg, sender)
+  if event == "CHAT_MSG_SYSTEM" then pcall(onRoll, msg)
+  else pcall(onAnnounce, msg, sender, event ~= "CHAT_MSG_RAID" and event ~= "CHAT_MSG_PARTY") end
+end)
+
+-- Para las pruebas (tests/run.lua).
+ns._rolls = { onRoll = onRoll, onAnnounce = onAnnounce, parseRoll = parseRoll, winners = winners, isOpen = isOpen, log = log, open = open,
+  refresh = function() return refresh() end, win = function() return win end }

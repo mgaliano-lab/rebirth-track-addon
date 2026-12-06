@@ -9,7 +9,10 @@
 -- La tabla de ramas y los dos formatos son los de shared/eventSignup.ts del sitio: cambiar los dos juntos.
 --   ev1;id;cambiado;empieza;estado;nombre;instancia;cupos t/h/d;anotados t/h/d;quién:rol:rama:lugar,…
 --       estado: o abierta · c cerrada · x borrada. rol t/h/d. lugar: m titular · b suplente · a alternativa · k confirmado
---   es1;evento;GUID;nombre;reino;CLASE;rama;hora;estado;alt     estado: a anotado · x se bajó. alt: 1 = alternativo
+--       después: intención por persona (y voy · l tarde · t tentativo · b banca), los que no van y el id de cada inscripción
+--   es1;evento;GUID;nombre;reino;CLASE;rama;hora;estado;alt;intención     estado: a anotado · x se bajó · n no va. alt: 1 = alternativo
+--   ed1;evento;inscripción;acción;hora;GUID;nombre     decisión del GM/oficial desde el juego: c confirmar · b banca ·
+--       d rechazar · r restablecer · u subir · w bajar · x quitar. El sitio la aplica si el personaje es de alguien que organiza.
 --
 -- RebirthTrackEvents (Plans.lua, lo escribe la app): { at, discord = link al canal, lines = { [versión] = { "ev1;…" } } }
 -- RebirthTrackDB.eventsData = { defs = { [id] = "ev1;…" }, gone = { [id] = cambiado }, signups = { ["evento:GUID"] = "es1;…" } }
@@ -18,6 +21,7 @@
 -- Por el canal:
 --   "A;ev1;…"  un evento (lo manda quien lo tiene más nuevo: la app escribió Plans.lua, o lo recibió)
 --   "S;es1;…"  una inscripción (propia o reenviada)
+--   "O;ed1;…"  una decisión del organizador (propia o reenviada)
 --   "G;desde"  al entrar: «mandenme los eventos que cambiaron desde esta hora y las inscripciones abiertas»
 local ADDON, ns = ...
 ns = ns or {}
@@ -42,6 +46,16 @@ local TEXTS = {
     late = "tarde", youAbsent = "Marcaste que no vas. Si cambiás de idea, anotate.", other = "Ya estás anotado con %s (%s).",
     intentTip = "Voy · Tarde (llegás después) · Tentativo (no ocupás lugar hasta volver a «Voy») · Banca (vas de suplente)",
     absentDone = "marcaste que no vas a %s.",
+    legend = "%s confirmado · (B) banca · (A) alternativo · (?) tentativo · %s tarde · clic en un nombre: opciones",
+    more = "+%d más", whisper = "Susurrar", invite = "Invitar", cancel = "Cancelar",
+    act = { c = "Confirmar", b = "A la banca", r = "Restablecer", u = "Subir", w = "Bajar", d = "Rechazar", x = "Quitar" },
+    inviteK = "Invitar confirmados", inviteM = "Invitar titulares", inviteTip = "Invita a la banda a los de la lista que no están en tu grupo (arma la banda sola si hace falta).",
+    inviting = "invitando a %d (%d esperan a que se arme la banda).", nobodyInvite = "no hay a quién invitar: ya están todos en el grupo.",
+    notOfficer = "solo el GM y los oficiales pueden organizar el evento.", noId = "el sitio todavía no mandó esa inscripción: probá en un rato.",
+    decided = "%s: %s. Viaja por la guild hasta alguien con la app y se aplica en el sitio y en Discord.",
+    pendingTip = "Cambio hecho en el juego que todavía no llegó al sitio.",
+    tipSpot = "Lugar: %s", tipIntent = "Asistencia: %s", tipClick = "Clic: susurrar, invitar%s",
+    tipOrg = " y organizar",
   },
   en = {
     title = "Guild events", none = "No open events. The organizer creates them on the site or on Discord.",
@@ -59,6 +73,16 @@ local TEXTS = {
     late = "late", youAbsent = "You said you can't go. Sign up if you change your mind.", other = "You're already signed up with %s (%s).",
     intentTip = "Going · Late (you arrive later) · Tentative (no spot until you switch back to Going) · Bench (you go as a backup)",
     absentDone = "you said you can't go to %s.",
+    legend = "%s confirmed · (B) bench · (A) alternate · (?) tentative · %s late · click a name: options",
+    more = "+%d more", whisper = "Whisper", invite = "Invite", cancel = "Cancel",
+    act = { c = "Confirm", b = "To bench", r = "Reset", u = "Move up", w = "Move down", d = "Decline", x = "Remove" },
+    inviteK = "Invite confirmed", inviteM = "Invite main roster", inviteTip = "Invites the people on the list who aren't in your group (turns it into a raid if needed).",
+    inviting = "inviting %d (%d wait for the raid to form).", nobodyInvite = "nobody to invite: they're all in the group.",
+    notOfficer = "only the GM and officers can organize the event.", noId = "the site hasn't sent that sign-up yet: try again in a bit.",
+    decided = "%s: %s. It travels through the guild to someone with the app and applies on the site and Discord.",
+    pendingTip = "Change made in-game that hasn't reached the site yet.",
+    tipSpot = "Spot: %s", tipIntent = "Attendance: %s", tipClick = "Click: whisper, invite%s",
+    tipOrg = " and organize",
   },
 }
 local function lang() return ns.lang and ns.lang() or "es" end
@@ -107,6 +131,7 @@ local function store()
   local d = db.eventsData
   d.defs = d.defs or {}; d.gone = d.gone or {}; d.signups = d.signups or {}
   d.mine = d.mine or {} -- [GUID] = nombre: los personajes de esta cuenta (para saber si ya estás anotado con otro)
+  d.decisions = d.decisions or {} -- ["evento:inscripción:acción:hora:GUID"] = "ed1;…" (decisiones del organizador)
   return d
 end
 
@@ -120,11 +145,15 @@ local function parseEv(line)
   local people = {}
   -- Campo 11 (sitio 0.9.75+): la intención de cada persona, una letra en el mismo orden; 12: los que no van.
   local intents = f[11] or ""
+  -- Campo 13 (sitio 0.9.76+): el id de cada inscripción, para que el organizador decida desde acá.
+  local ids = {}
+  for x in (f[13] or ""):gmatch("[^,]+") do ids[#ids + 1] = tonumber(x) or 0 end
   for p in (f[10] or ""):gmatch("[^,]+") do
     local name, role, spec, spot = p:match("^([^:]+):(%a):([%a%-]+):(%a)$")
     if name then
       local i = intents:sub(#people + 1, #people + 1)
-      people[#people + 1] = { name = name:gsub("_", " "), role = ROLE_OF_WIRE[role] or "DPS", spec = spec, spot = spot, intent = (i ~= "" and i) or "y" }
+      local sid = ids[#people + 1]
+      people[#people + 1] = { name = (name:gsub("_", " ")), role = ROLE_OF_WIRE[role] or "DPS", spec = spec, spot = spot, intent = (i ~= "" and i) or "y", sid = (sid and sid > 0) and sid or nil }
     end
   end
   local absent = {}
@@ -172,6 +201,64 @@ local function acceptSu(line, sender)
   return r
 end
 
+-- Decisiones del organizador (ed1).
+local ACTS = { c = true, b = true, d = true, r = true, u = true, w = true, x = true }
+local function parseEd(line)
+  local rest = tostring(line or ""):gsub("^@[^;]+;", "")
+  local f = split(rest)
+  if f[1] ~= "ed1" or #f < 7 then return nil end
+  local ev, sid, at = tonumber(f[2]), tonumber(f[3]), tonumber(f[5])
+  if not ev or not sid or sid <= 0 or not at or not ACTS[f[4]] or not f[6]:match("^Player%-") then return nil end
+  return { line = rest, ev = ev, sid = sid, act = f[4], at = at, guid = f[6], name = f[7] }
+end
+local function edKey(r) return r.ev .. ":" .. r.sid .. ":" .. r.act .. ":" .. r.at .. ":" .. r.guid end
+local function acceptEd(line)
+  local r = parseEd(line)
+  if not r then return nil end
+  local d = store()
+  if d.decisions[edKey(r)] then return nil end
+  d.decisions[edKey(r)] = r.line
+  return r
+end
+-- Las decisiones de un evento que el sitio todavía no reflejó (más nuevas que su versión), por hora.
+local function pendingDecisions(e)
+  local out = {}
+  for _, line in pairs(store().decisions) do
+    local r = parseEd(line)
+    if r and r.ev == e.id and r.at >= e.changed then out[#out + 1] = r end
+  end
+  table.sort(out, function(a, b) if a.at ~= b.at then return a.at < b.at end return a.line < b.line end)
+  return out
+end
+local function pruneDecisions()
+  local d, old = store(), time() - 3 * 86400
+  for k, line in pairs(d.decisions) do
+    local r = parseEd(line)
+    if not r or r.at < old or not d.defs[tostring(r.ev)] then d.decisions[k] = nil end
+  end
+end
+-- La lista con lo decidido en el juego encima (mientras el sitio no lo refleje): así el organizador ve
+-- el cambio en el momento. Las marcadas quedan con pending = true.
+local function withDecisions(e)
+  local people = {}
+  for i, p in ipairs(e.people) do local c = {}; for k, v in pairs(p) do c[k] = v end; people[i] = c end
+  for _, r in ipairs(pendingDecisions(e)) do
+    for i, p in ipairs(people) do
+      if p.sid == r.sid then
+        if r.act == "c" then p.spot = "k"
+        elseif r.act == "b" then p.spot = "b"
+        elseif r.act == "r" then p.spot = (p.spot == "a") and "a" or "m"
+        elseif r.act == "d" or r.act == "x" then table.remove(people, i)
+        elseif r.act == "u" and i > 1 then people[i], people[i - 1] = people[i - 1], p
+        elseif r.act == "w" and i < #people then people[i], people[i + 1] = people[i + 1], p end
+        p.pending = true
+        break
+      end
+    end
+  end
+  return people
+end
+
 -- Los eventos que se ven: los que no terminaron hace más de unas horas, por fecha.
 local function events(now)
   now = now or time()
@@ -217,12 +304,20 @@ local function reply(since)
         if m >= MAX_REPLY_SIGNUPS then break end
       end
     end
+    -- Las decisiones del organizador que el sitio todavía no reflejó.
+    local k = 0
+    for _, e in ipairs(events()) do
+      for _, r in ipairs(pendingDecisions(e)) do
+        if k < MAX_REPLY_SIGNUPS and not (heard[edKey(r)] and heard[edKey(r)] >= asked) then send("O;" .. r.line); k = k + 1 end
+      end
+    end
   end)
 end
 
 ns.onComm = ns.onComm or {}
 ns.onComm.A = function(rest) local e = acceptEv(rest); if e then heard["A" .. e.id] = nowT(); changed() end end
 ns.onComm.S = function(rest, sender) local r = acceptSu(rest, sender); if r then heard[r.ev .. ":" .. r.guid] = nowT(); changed() end end
+ns.onComm.O = function(rest) local r = acceptEd(rest); if r then heard[edKey(r)] = nowT(); changed() end end
 ns.onComm.G = function(rest) local since = tonumber(rest); if since then reply(since) end end
 
 -- Lo que escribió la app (Plans.lua): manda sobre lo que hay. Lo nuevo se reenvía a la guild; lo que
@@ -244,6 +339,7 @@ local function loadWeb()
     local e = parseEv(line)
     if not listed[id] and e and e.changed <= (tonumber(src.at) or 0) then d.defs[id] = nil; d.gone[id] = e.changed end
   end
+  pruneDecisions()
   return n
 end
 
@@ -332,11 +428,87 @@ local function absent(ev)
   return r
 end
 
+local function firstName(n) return ((n or ""):lower():match("^(%S+)")) or "" end
+
+-- El organizador (GM/oficiales) decide sobre una inscripción: viaja como ed1 por la guild y la sube la
+-- app; el sitio valida que el personaje sea de alguien que organiza. Acá se ve en el momento.
+local function decide(ev, sid, act)
+  if not (ns.iAmOfficer and ns.iAmOfficer()) then say(T("notOfficer")); return nil end
+  if not sid then say(T("noId")); return nil end
+  if not ACTS[act] then return nil end
+  local e = store().defs[tostring(ev)] and parseEv(store().defs[tostring(ev)])
+  if not e then return nil end
+  local line = table.concat({ "ed1", ev, sid, act, math.max(time(), e.changed), UnitGUID("player") or "", tok(UnitName("player")) }, ";")
+  local r = acceptEd(line)
+  if r then
+    send("O;" .. line)
+    local who
+    for _, p in ipairs(e.people) do if p.sid == sid then who = p.name end end
+    say(T("decided"):format(who or ("#" .. sid), T("act")[act]))
+  end
+  changed()
+  return r
+end
+
+-- Invitar a la banda: los que no están en el grupo. Sin grupo, los primeros 4 (arma el grupo); cuando
+-- no entran en el grupo, lo pasa a banda y sigue con el resto al actualizarse el grupo.
+local inviteQueue, inviteAt = {}, 0
+local function charName(full) return (tostring(full or ""):match("^(%S+)")) or "" end
+local function inGroup(n)
+  return (UnitInRaid and UnitInRaid(n)) or (UnitInParty and UnitInParty(n)) or firstName(n) == firstName(UnitName("player"))
+end
+local function inviteOne(n)
+  local f = (C_PartyInfo and C_PartyInfo.InviteUnit) or rawget(_G, "InviteUnit")
+  if f then pcall(f, n) end
+end
+local function pumpInvites()
+  if #inviteQueue == 0 then return 0 end
+  if time() - inviteAt > 180 then inviteQueue = {}; return 0 end
+  local raid = IsInRaid and IsInRaid()
+  local grouped = IsInGroup and IsInGroup()
+  local room
+  if raid then room = 40 - (GetNumGroupMembers and GetNumGroupMembers() or 0)
+  elseif grouped then
+    room = 5 - (GetNumGroupMembers and GetNumGroupMembers() or 1)
+    if #inviteQueue > room and UnitIsGroupLeader and UnitIsGroupLeader("player") then
+      local cv = (C_PartyInfo and C_PartyInfo.ConvertToRaid) or rawget(_G, "ConvertToRaid")
+      if cv then pcall(cv) end
+    end
+  else room = 4 end
+  local n = 0
+  while n < room and #inviteQueue > 0 do
+    local who = table.remove(inviteQueue, 1)
+    if not inGroup(who) then inviteOne(who); n = n + 1 end
+  end
+  return n
+end
+local function invite(names)
+  inviteQueue, inviteAt = {}, time()
+  for _, full in ipairs(names) do
+    local n = charName(full)
+    if n ~= "" and not inGroup(n) then inviteQueue[#inviteQueue + 1] = n end
+  end
+  if #inviteQueue == 0 then say(T("nobodyInvite")); return 0 end
+  local n = pumpInvites()
+  say(T("inviting"):format(n, #inviteQueue))
+  return n
+end
+local function inviteList(e, onlyConfirmed)
+  local out = {}
+  for _, p in ipairs(withDecisions(e)) do
+    if p.spot == "k" or (not onlyConfirmed and p.spot == "m" and p.intent ~= "t") then out[#out + 1] = p.name end
+  end
+  return out
+end
+local function whisper(full)
+  local n = charName(full)
+  if ChatFrame_SendTell then ChatFrame_SendTell(n) elseif ChatFrame_OpenChat then ChatFrame_OpenChat("/w " .. n .. " ") end
+end
+
 -- Dónde estoy en un evento, mirando todo lo que se sabe: la línea de este personaje (aunque todavía no
 -- haya llegado al sitio), la lista del sitio (anotado por Discord o la web) y los otros personajes de
 -- la cuenta. kind: here (este personaje, con p = la persona en la lista del sitio, si está), pending,
 -- other (otro personaje de la cuenta: name, p), absent, nil.
-local function firstName(n) return ((n or ""):lower():match("^(%S+)")) or "" end
 local function myStatus(e)
   local mine = mySignup(e.id)
   local me = firstName(UnitName("player"))
@@ -362,9 +534,15 @@ local function myStatus(e)
 end
 
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────
-local WIN_W, WIN_H, ROW_H = 440, 470, 52
+local WIN_W, WIN_H, ROW_H = 600, 600, 52
+-- Lista por columnas (tanques, sanadores, melee, rango): filas por columna y alto de cada nombre.
+local COL_ROWS, NAME_H = 14, 15
+local COL_W = math.floor((WIN_W - 24 - 3 * 8) / 4)
+local GROUPS = { { "TANK", "tanks", 1 }, { "HEALING", "healers", 2 }, { "MELEE", "melee", 3 }, { "RANGED", "ranged", 3 } }
+local WATCH = "|TInterface\\Icons\\INV_Misc_PocketWatch_01:12:12|t"
 local refresh
 
+local function spotLabel(p) return (p.intent == "t" and p.spot ~= "k") and T("intent").t or (T("spot")[p.spot] or p.spot) end
 local function fmtWhen(t) local d = date or os.date; return d("%d/%m %H:%M", t) end
 
 local function copyBox(text)
@@ -441,7 +619,34 @@ local function create()
   win.go:SetPoint("LEFT", win.altBtn, "RIGHT", 6, 0)
   win.leave = U.button(win.det, "", "dng", function() if sel then leave(sel) end end)
   win.leave:SetPoint("LEFT", win.go, "RIGHT", 6, 0)
-  win.list = U.font(win.det, "GameFontHighlightSmall", U.C.text, "LEFT"); win.list:SetPoint("TOPLEFT", 12, -180); win.list:SetWidth(WIN_W - 24)
+  -- Anotados en cuatro columnas, como el anuncio de Discord. Cada nombre es un botón: tooltip y clic con
+  -- las opciones (susurrar, invitar y, para GM/oficiales, confirmar, banca, ordenar, rechazar, quitar).
+  win.cols = {}
+  for c, grp in ipairs(GROUPS) do
+    local x = 12 + (c - 1) * (COL_W + 8)
+    local col = { grp = grp }
+    col.head = U.font(win.det, "GameFontNormalSmall", U.C.gold, "LEFT"); col.head:SetPoint("TOPLEFT", x, -182); col.head:SetSize(COL_W, 14)
+    col.bar = U.bar(win.det, COL_W, 3); col.bar:SetPoint("TOPLEFT", x, -198)
+    col.rows = {}
+    for i = 1, COL_ROWS do
+      local b = CreateFrame("Button", nil, win.det)
+      b:SetSize(COL_W, NAME_H); b:SetPoint("TOPLEFT", x, -204 - (i - 1) * NAME_H)
+      b.hl = U.fill(b, U.C.hover or { 0.15, 0.17, 0.22 }, 0, "BACKGROUND")
+      b.fs = U.font(b, "GameFontHighlightSmall", U.C.text, "LEFT"); b.fs:SetPoint("LEFT", 2, 0); b.fs:SetWidth(COL_W - 4)
+      if b.fs.SetWordWrap then b.fs:SetWordWrap(false) end
+      if b.RegisterForClicks then b:RegisterForClicks("AnyUp") end
+      b:SetScript("OnClick", function(self) if self.p then ns._eventsMenu(self, self.p) end end)
+      b:SetScript("OnEnter", function(self)
+        if self.hl.SetVertexColor then self.hl:SetVertexColor(0.15, 0.17, 0.22, 1) end
+        if self.tipFn then self.tipFn(self) end
+      end)
+      b:SetScript("OnLeave", function(self) if self.hl.SetVertexColor then self.hl:SetVertexColor(0, 0, 0, 0) end; GameTooltip:Hide() end)
+      col.rows[i] = b
+    end
+    win.cols[c] = col
+  end
+  win.legend = U.font(win.det, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.legend:SetPoint("TOPLEFT", 12, -208 - COL_ROWS * NAME_H); win.legend:SetWidth(WIN_W - 24)
+  win.list = U.font(win.det, "GameFontHighlightSmall", U.C.text, "LEFT"); win.list:SetPoint("TOPLEFT", 12, -226 - COL_ROWS * NAME_H); win.list:SetWidth(WIN_W - 24)
   if win.list.SetWordWrap then win.list:SetWordWrap(true) end
   if win.list.SetJustifyV then win.list:SetJustifyV("TOP") end
   -- El pie (con «Volver») solo existe en el detalle; en la lista no hay nada que poner ahí.
@@ -449,7 +654,66 @@ local function create()
   win.foot = ft
   win.back = U.button(ft, "", nil, function() sel = nil; refresh() end)
   win.back:SetPoint("LEFT", 10, 0)
+  -- GM/oficiales: invitar a la banda a los confirmados o a todos los titulares.
+  local function inviteBtn(onlyK)
+    return function()
+      local e = sel and store().defs[tostring(sel)] and parseEv(store().defs[tostring(sel)])
+      if e then invite(inviteList(e, onlyK)) end
+    end
+  end
+  win.invM = U.button(ft, "", nil, inviteBtn(false)); win.invM:SetPoint("RIGHT", -10, 0)
+  win.invK = U.button(ft, "", "pri", inviteBtn(true)); win.invK:SetPoint("RIGHT", win.invM, "LEFT", -6, 0)
 end
+
+-- Menú de un nombre (frame propio: los menús del juego cambian entre versiones).
+local menu
+local function menuItems(p)
+  local items = {
+    { T("whisper"), nil, function() whisper(p.name) end },
+    { T("invite"), nil, function() invite({ p.name }) end },
+  }
+  if ns.iAmOfficer and ns.iAmOfficer() and p.sid then
+    for _, a in ipairs({ "c", "b", "r", "u", "w", "d", "x" }) do
+      local kind = (a == "c" and "pri") or ((a == "d" or a == "x") and "dng") or nil
+      items[#items + 1] = { T("act")[a], kind, function() decide(sel, p.sid, a) end }
+    end
+  end
+  items[#items + 1] = { T("cancel"), "off", function() end }
+  return items
+end
+local function openMenu(anchor, p)
+  local U = ns.ui
+  if not menu then
+    menu = CreateFrame("Frame", "RebirthTrackEventsMenu", UIParent)
+    menu:SetFrameStrata("DIALOG"); menu:SetWidth(150)
+    if menu.SetClampedToScreen then menu:SetClampedToScreen(true) end
+    if menu.EnableMouse then menu:EnableMouse(true) end
+    U.fill(menu, { 0.06, 0.07, 0.09 }, 0.98); U.edge(menu, U.C.border or { 0.3, 0.3, 0.3 }, 1)
+    menu.title = U.font(menu, "GameFontNormalSmall", U.C.gold, "LEFT"); menu.title:SetPoint("TOPLEFT", 8, -7); menu.title:SetWidth(134)
+    if menu.title.SetWordWrap then menu.title:SetWordWrap(false) end
+    menu.btns = {}
+    if UISpecialFrames then table.insert(UISpecialFrames, "RebirthTrackEventsMenu") end
+  end
+  local items = menuItems(p)
+  for i, it in ipairs(items) do
+    local b = menu.btns[i]
+    if not b then
+      b = U.button(menu, "", nil, function(self) menu:Hide(); if self.fn then self.fn() end end, { w = 134, h = 20 })
+      b:SetPoint("TOPLEFT", 8, -24 - (i - 1) * 22)
+      menu.btns[i] = b
+    end
+    b.fn = it[3]; b:SetKind(it[2]); b:SetLabel(it[1]); b:Show()
+  end
+  for i = #items + 1, #menu.btns do menu.btns[i]:Hide() end
+  menu.title:SetText(p.name)
+  menu:SetHeight(30 + #items * 22)
+  menu:ClearAllPoints()
+  menu:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 4, 0)
+  menu.p = p
+  menu:Show()
+  if menu.Raise then menu:Raise() end
+end
+ns._eventsMenu = openMenu
 
 local function counts(e)
   local m, r = 0, 0
@@ -468,6 +732,10 @@ function refresh()
   local e = sel and store().defs[tostring(sel)] and parseEv(store().defs[tostring(sel)])
   if sel and not e then sel = nil end
   win.det:SetShown(e and true or false); win.back:SetShown(e and true or false); win.foot:SetShown(e and true or false)
+  local org = (e and ns.iAmOfficer and ns.iAmOfficer()) and true or false
+  win.invK:SetShown(org); win.invM:SetShown(org)
+  win.invK:SetLabel(T("inviteK")); win.invM:SetLabel(T("inviteM")); win.invK.tip = T("inviteTip"); win.invM.tip = T("inviteTip")
+  if menu and not e then menu:Hide() end
   win.empty:SetShown(not e and #list == 0); win.empty:SetText(T("none"))
   for i, r in ipairs(win.rows) do
     local ev = not e and list[i]
@@ -493,7 +761,7 @@ function refresh()
     pickSpec = cur.spec; wantAlt = (mine and mine.state == "a" and mine.alt) or (st.p and st.p.spot == "a") or false; wantIntent = cur.intent or "y"
   end
   win.dTitle:SetText(eventName(e) .. " · " .. fmtWhen(e.starts))
-  local function spotOf(p) return (p.intent == "t" and p.spot ~= "k") and T("intent").t or (T("spot")[p.spot] or p.spot) end
+  local spotOf = spotLabel
   if not st then win.dMe:SetText(T("notSigned"))
   elseif st.kind == "here" then win.dMe:SetText(T("you"):format(specLabel(cls, st.p.spec) .. " · " .. spotOf(st.p) .. (st.p.intent == "l" and (" · " .. T("late")) or "")))
   elseif st.kind == "pending" then win.dMe:SetText(T("youPending"):format(T("you"):format(specLabel(cls, st.mine.spec))))
@@ -520,29 +788,71 @@ function refresh()
     b:SetKind(wantIntent == b.key and "on" or nil); b:SetEnabled(e.state == "o")
   end
   win.absentBtn:SetLabel(T("absent")); win.absentBtn:SetEnabled(e.state == "o" and not (st and st.kind == "absent"))
-  local lines = {}
-  local function who(n, p, noSpot)
+  -- Columnas: cada una con su cupo (barra verde llena, ámbar si falta) y los nombres en el orden de la
+  -- cola, con el número de llegada. Las marcas: ✓ confirmado, (B) banca, (A) alternativo, (?) tentativo,
+  -- reloj = llega tarde; en cursiva/ámbar lo decidido en el juego que todavía no llegó al sitio.
+  local people = withDecisions(e)
+  local org = ns.iAmOfficer and ns.iAmOfficer()
+  local mainCount = { TANK = 0, HEALING = 0, DPS = 0 }
+  for _, p in ipairs(people) do if (p.spot == "m" or p.spot == "k") and p.intent ~= "t" then mainCount[p.role] = (mainCount[p.role] or 0) + 1 end end
+  local function mark(p)
+    local m = ""
+    if p.spot == "k" then m = U.ICON.check
+    elseif p.spot == "b" then m = "|cff" .. U.HEX.muted .. "(B)|r "
+    elseif p.spot == "a" then m = "|cff" .. U.HEX.muted .. "(A)|r "
+    elseif p.intent == "t" then m = "|cff" .. U.HEX.muted .. "(?)|r " end
+    if p.intent == "l" then m = m .. WATCH .. " " end
+    return m
+  end
+  local function tipFn(self)
+    local p = self.p
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(p.name, 1, 1, 1)
     local c = U.classOf(p.name)
-    local cc = U.classColor(c)
-    local tail = noSpot and "" or (" |cff" .. U.HEX.muted .. "(" .. (T("spot")[p.spot] or p.spot) .. ")|r")
-    if p.intent == "l" then tail = tail .. " |cffffd100" .. T("late") .. "|r" end
-    return ("|cff%s%d.|r %s|cff%02x%02x%02x%s|r%s"):format(U.HEX.muted, n, classTex(c), math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), p.name, tail)
+    GameTooltip:AddLine((specLabel(c, p.spec)), 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(T("tipSpot"):format(spotLabel(p)), 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(T("tipIntent"):format(T("intent")[p.intent] or p.intent), 0.8, 0.8, 0.8)
+    if p.pending then GameTooltip:AddLine(T("pendingTip"), 0.94, 0.71, 0.31, true) end
+    GameTooltip:AddLine(T("tipClick"):format((org and p.sid) and T("tipOrg") or ""), 0.55, 0.57, 0.62)
+    GameTooltip:Show()
   end
-  -- Como el anuncio de Discord: tanques, sanadores, DPS melee y DPS a distancia, cada uno con su número de
-  -- orden de llegada (la lista viene en el orden de la cola) y el ícono de la clase.
-  for _, grp in ipairs({ { "TANK", "tanks" }, { "HEALING", "healers" }, { "MELEE", "melee" }, { "RANGED", "ranged" } }) do
-    local names = {}
-    for n, p in ipairs(e.people) do
-      if groupOf(p) == grp[1] and not (p.intent == "t" and p.spot ~= "k") then names[#names + 1] = who(n, p) end
+  for _, col in ipairs(win.cols) do
+    local key, label, slot = col.grp[1], col.grp[2], col.grp[3]
+    local list = {}
+    for n, p in ipairs(people) do if groupOf(p) == key then list[#list + 1] = { n = n, p = p } end end
+    local have, cap = mainCount[key == "MELEE" and "DPS" or key == "RANGED" and "DPS" or key], e.slots[slot]
+    if key == "MELEE" or key == "RANGED" then
+      local inCol = 0
+      for _, x in ipairs(list) do if (x.p.spot == "m" or x.p.spot == "k") and x.p.intent ~= "t" then inCol = inCol + 1 end end
+      col.head:SetText(T(label) .. " |cff" .. U.HEX.text .. inCol .. "|r")
+    else
+      col.head:SetText(T(label) .. " |cff" .. U.HEX.text .. have .. (cap > 0 and ("/" .. cap) or "") .. "|r")
     end
-    lines[#lines + 1] = "|cff" .. U.HEX.gold .. T(grp[2]) .. " (" .. #names .. ")|r: " .. (#names > 0 and table.concat(names, ", ") or "—")
+    -- La barra de DPS es la misma en melee y rango (el cupo es de DPS).
+    if cap > 0 then col.bar:Show(); col.bar:SetValue(have / cap, have >= cap and U.C.green or U.C.amber) else col.bar:Hide() end
+    for i, b in ipairs(col.rows) do
+      local x = list[i]
+      if i == COL_ROWS and #list > COL_ROWS then
+        b.p, b.tipFn = nil, nil
+        b.fs:SetText("|cff" .. U.HEX.muted .. T("more"):format(#list - COL_ROWS + 1) .. "|r"); b:Show()
+      elseif x then
+        local p = x.p
+        local cc = U.classColor(U.classOf(p.name))
+        local name = ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), charName(p.name))
+        if p.pending then name = name .. "|cff" .. U.HEX.amber .. "*|r" end
+        b.fs:SetText(("|cff%s%d|r %s%s"):format(U.HEX.muted, x.n, mark(p), name))
+        b.p, b.tipFn = p, tipFn
+        b:Show()
+      else
+        b.p, b.tipFn = nil, nil
+        b:Hide()
+      end
+    end
   end
-  -- Tentativos (no ocupan lugar) y los que no van.
-  local tent = {}
-  for n, p in ipairs(e.people) do if p.intent == "t" and p.spot ~= "k" then tent[#tent + 1] = who(n, p, true) end end
-  if #tent > 0 then lines[#lines + 1] = "|cff" .. U.HEX.gold .. T("tentative") .. " (" .. #tent .. ")|r: " .. table.concat(tent, ", ") end
+  win.legend:SetText(T("legend"):format(U.ICON.check, WATCH))
+  local lines = {}
   if #(e.absent or {}) > 0 then lines[#lines + 1] = "|cff" .. U.HEX.muted .. T("absentTitle") .. " (" .. #e.absent .. "): " .. table.concat(e.absent, ", ") .. "|r" end
-  win.list:SetText(T("people"):upper() .. "\n" .. table.concat(lines, "\n"))
+  win.list:SetText(table.concat(lines, "\n"))
 end
 
 function changed()
@@ -567,8 +877,10 @@ end
 -- Al entrar: lo del sitio (Plans.lua) y pedirle a la guild lo que cambió.
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
+f:RegisterEvent("GROUP_ROSTER_UPDATE")
 local greeted = false
 f:SetScript("OnEvent", function(_, event)
+  if event == "GROUP_ROSTER_UPDATE" then pcall(pumpInvites); return end
   if event ~= "PLAYER_LOGIN" or greeted then return end
   greeted = true
   pcall(remember)
@@ -581,6 +893,7 @@ end)
 -- Para las pruebas (tests/run.lua).
 ns._events = { cleanText = cleanText, subtitle = subtitle, parseEv = parseEv, parseSu = parseSu, acceptEv = acceptEv, acceptSu = acceptSu, events = events, signUp = signUp, leave = leave,
   absent = absent, myStatus = myStatus, remember = remember,
+  decide = decide, parseEd = parseEd, acceptEd = acceptEd, withDecisions = withDecisions, invite = invite, inviteList = inviteList, pumpInvites = pumpInvites, menuItems = function(p) return menuItems(p) end,
   loadWeb = loadWeb, mySignup = mySignup, store = store, SPECS = SPECS, open = open, refresh = function() return refresh() end, win = function() return win end,
   -- Lo elegido en la ventana (para los tests): con argumentos lo fija, siempre lo devuelve.
   pick = function(ev, spec, alt) if ev ~= nil then sel, pickSpec, wantAlt = ev, spec, alt end return sel, pickSpec, wantAlt end }

@@ -21,6 +21,7 @@ assert(loadfile("RebirthTrack/Plan.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Council.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Requests.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Events.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Rolls.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Professions.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Vendors.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Milestones.lua"))("RebirthTrack", ns)
@@ -2127,15 +2128,106 @@ do
   RebirthTrackEvents = { at = now + 5, lines = { anniversary = { "ev1;78;" .. (now + 5) .. ";" .. (now + 7200) .. ";o;Onyxia;Guarida de Onyxia;3/7/30;1/1/3;"
     .. "Tanky:t:protection:k,Healz:h:holy:m,Don:d:combat:m,Mago:d:frost:m,Bicho:d:feral:b" } } }
   E.loadWeb(); E.refresh()
-  local txt = w.list:GetText()
-  assert(txt:find("DPS melee (2)", 1, true) and txt:find("DPS a distancia (1)", 1, true), txt)
-  assert(txt:find("3.|r", 1, true) and txt:find("Don", 1, true), "orden de llegada: Don es el 3º")
-  assert(not txt:find("DPS:", 1, true), "ya no hay una sola fila de DPS")
+  local cols = w.cols
+  local function cell(c, i) local b = cols[c].rows[i]; return b.shown and b.fs:GetText() or nil end
+  assert(cols[3].head:GetText():find("DPS melee", 1, true) and cell(3, 1) and cell(3, 2) and not cell(3, 3), "melee: Don y Bicho")
+  assert(cell(4, 1):find("Mago", 1, true) and not cell(4, 2), "rango: Mago")
+  assert(cell(3, 1):find("3|r", 1, true) and cell(3, 1):find("Don", 1, true), "orden de llegada: Don es el 3º")
+  assert(cell(3, 2):find("(B)", 1, true), "Bicho en la banca")
+  assert(cols[1].head:GetText():find("1/3", 1, true) and cell(1, 1):find("Tanky", 1, true), "cupo de tanques y el confirmado")
   rt("idioma en"); E.refresh(); rt("idioma es")
+
+  -- Organizar desde el juego (ed1): solo GM/oficiales, viaja por la guild y se ve en el momento.
+  local function sentO() local out = {} for _, m in ipairs(sentAddon) do if m[1] == "RTK1" and m[2]:match("^O;") then out[#out + 1] = m[2] end end return out end
+  RebirthTrackEvents = { at = now + 6, lines = { anniversary = { "ev1;78;" .. (now + 6) .. ";" .. (now + 7200) .. ";o;Onyxia;Guarida de Onyxia;3/7/30;1/1/3;"
+    .. "Tanky:t:protection:k,Healz:h:holy:m,Don:d:combat:m,Mago:d:frost:m,Bicho:d:feral:b;yyyly;;11,12,13,14,15" } } }
+  E.loadWeb()
+  local ev = E.parseEv(E.store().defs["78"])
+  assert(ev.people[3].sid == 13 and ev.people[4].intent == "l", "ids de las inscripciones (campo 13)")
+  assert(E.parseEv("ev1;9;1;2;o;a;b;1/1/1;0/0/0;X:d:combat:m").people[1].sid == nil, "sin campo 13 (sitio viejo): sin id")
+  local was = #sentO()
+  assert(not E.decide(78, 13, "b") and #sentO() == was, "sin ser oficial no se decide")
+  assert(#E.menuItems(ev.people[3]) == 3, "menú de un miembro: susurrar, invitar, cancelar")
+  CanViewOfficerNote = function() return true end
+  assert(#E.menuItems(ev.people[3]) == 10, "menú de oficial: + confirmar, banca, restablecer, subir, bajar, rechazar, quitar")
+  local d = E.decide(78, 13, "b")
+  assert(d and sentO()[#sentO()]:match("^O;ed1;78;13;b;%d+;Player%-6065%-044C2423;Roguebash$"), tostring(sentO()[#sentO()]))
+  local view = E.withDecisions(ev)
+  assert(view[3].name == "Don" and view[3].spot == "b" and view[3].pending, "Don pasa a la banca en el momento")
+  assert(E.decide(78, 15, "x") and #E.withDecisions(ev) == 4, "quitar lo saca de la lista")
+  assert(E.decide(78, 14, "u") and E.withDecisions(ev)[3].name == "Mago", "subir lo cambia de lugar")
+  assert(not E.acceptEd(sentO()[#sentO()]:sub(3)), "la misma decisión no entra dos veces")
+  fire("CHAT_MSG_ADDON", "RTK1", "O;ed1;78;12;c;" .. (now + 7) .. ";Player-6065-0411;Healz", "GUILD", "Healz-Nightslayer")
+  assert(E.withDecisions(E.parseEv(E.store().defs["78"]))[2].spot == "k", "la de otro oficial también se ve")
+  assert(not E.parseEd("ed1;78;0;c;1;Player-1-2;X") and not E.parseEd("ed1;78;3;z;1;Player-1-2;X"), "inválidas")
+  E.refresh()
+  assert(w.invK:IsShown() and w.invK.text == "Invitar confirmados", "oficial: botones de invitar")
+  -- El sitio ya lo aplicó (versión más nueva): la lista del sitio manda otra vez.
+  RebirthTrackEvents = { at = now + 20, lines = { anniversary = { "ev1;78;" .. (now + 20) .. ";" .. (now + 7200) .. ";o;Onyxia;Guarida de Onyxia;3/7/30;1/1/3;"
+    .. "Tanky:t:protection:k,Healz:h:holy:k,Don:d:combat:b;yyy;;11,12,13" } } }
+  E.loadWeb()
+  local fresh = E.withDecisions(E.parseEv(E.store().defs["78"]))
+  assert(#fresh == 3 and not fresh[1].pending and not fresh[3].pending, "sin decisiones pendientes")
+  -- Invitar: los confirmados que no están en el grupo (sin grupo, hasta 4 por ahora).
+  local invited = {}
+  InviteUnit = function(n) invited[#invited + 1] = n end
+  local list = E.inviteList(E.parseEv(E.store().defs["78"]), true)
+  assert(#list == 2 and list[1] == "Tanky", "confirmados: Tanky y Healz")
+  local oldRaid, oldGroup, oldNum = IsInRaid, IsInGroup, GetNumGroupMembers
+  IsInRaid, IsInGroup = function() return false end, function() return false end
+  assert(E.invite({ "Tanky", "Healz", "Don", "Mago", "Bicho", "Roguebash" }) == 4 and invited[1] == "Tanky" and #invited == 4, "sin grupo: 4 primeros, sin uno mismo")
+  -- Ya en banda: el resto entra apenas se actualiza el grupo.
+  IsInRaid, IsInGroup, GetNumGroupMembers = function() return true end, function() return true end, function() return 5 end
+  E.pumpInvites() -- (lo que hace GROUP_ROSTER_UPDATE)
+  assert(#invited == 5 and invited[5] == "Bicho", "el que esperaba se invita con la banda armada")
+  IsInRaid, IsInGroup, GetNumGroupMembers = oldRaid, oldGroup, oldNum
+  InviteUnit, CanViewOfficerNote = nil, nil
   RebirthTrackEvents = nil
-  print("eventos: sitio, anotarse, bajarse, reenvío y ventana OK")
+  print("eventos: sitio, anotarse, bajarse, reenvío, ventana y organizar desde el juego OK")
 end
 
+
+-- Tiradas (Rolls.lua): /roll con el ítem anunciado, Necesidad/Codicia desde Collect y el botón de tirar.
+do
+  local R = ns._rolls
+  RebirthTrackDB.rollsLog = nil
+  local link = "|cffa335ee|Hitem:19019::::::::60:::::|h[Trueno Furia]|h|r"
+  fire("CHAT_MSG_RAID", "miren lo que tengo " .. link, "Alguien")
+  assert(#R.log() == 0, "un link cualquiera en la banda no es una tirada")
+  fire("CHAT_MSG_RAID_WARNING", link .. " tiren", "Lider-Nightslayer")
+  fire("CHAT_MSG_RAID_WARNING", link .. " tiren", "Lider-Nightslayer")
+  assert(#R.log() == 1 and R.log()[1].link == link and R.log()[1].by == "Lider", "el aviso repetido es el mismo ítem")
+  for _, m in ipairs({ "Ana rolls 45 (1-100)", "Beto rolls 98 (1-100)", "Beto rolls 100 (1-100)", "Cris rolls 99 (1-50)" }) do fire("CHAT_MSG_SYSTEM", m) end
+  local e = R.log()[1]
+  assert(#e.ch == 4 and e.ch[3].rep and not e.ch[4].rep, "la repetida queda marcada")
+  local who, n = R.winners(e)
+  assert(#who == 1 and who[1] == "Beto" and n == 98, "gana la primera 1-100 más alta")
+  fire("CHAT_MSG_SYSTEM", "Dani rolls 98 (1-100)")
+  who = R.winners(e)
+  assert(#who == 2, "empate")
+  -- Necesidad/Codicia: llega por ns.rollsChanged.
+  local r = { link = link, item = 19019, at = time(), rollID = 7, choices = {}, order = {} }
+  ns.rollsChanged("open", r)
+  r.choices.Ana = { c = "n", n = 77 }; r.order[1] = "Ana"; ns.rollsChanged("choice", r)
+  r.result, r.winner = "w", "Ana"; ns.rollsChanged("close", r)
+  local l = R.log()[#R.log()]
+  assert(l.k == "loot" and l.done and l.win == "Ana" and select(2, R.winners(l)) == 77 and not R.isOpen(l), "ganó Ana con 77")
+  -- La ventana y el botón de tirar.
+  local rolled
+  RandomRoll = function(a, b) rolled = a .. "-" .. b end
+  rt("tiradas")
+  local w = R.win()
+  assert(w:IsShown() and w.rows[1].shown and w.rows[1].t2:GetText():find("Ana", 1, true), "lo más nuevo arriba")
+  assert(w.rows[2].roll.shown, "el ítem que se está tirando tiene «Tirar»")
+  w.rows[2].roll.scripts.OnClick(w.rows[2].roll)
+  assert(rolled == "1-100", "tira 1-100")
+  rolled = nil
+  click("Tirar 1-100")
+  assert(rolled == "1-100", "el botón de abajo también")
+  rt("idioma en"); R.refresh(); rt("idioma es")
+  RandomRoll = nil
+  print("tiradas: /roll, Necesidad/Codicia, ganador, empate y botón de tirar OK")
+end
 
 -- Logros: nivel máximo y profesión al tope se anuncian a la guild y se muestran como aviso de BG.
 do
