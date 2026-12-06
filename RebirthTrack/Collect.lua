@@ -302,6 +302,7 @@ local function recipeId(link)
   local it = link:match("item:(%d+)")
   return it and ("i" .. it) or nil
 end
+local saveCooldowns
 local function readyAt(cd) return math.floor((time() + cd) / 300 + 0.5) * 300 end
 local function itemOf(link) return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil end
 -- La definición de una receta como la ve el juego (rd1): id:ítem:mín:máx:dificultad:componentes:nombre.
@@ -328,6 +329,37 @@ local function saveDefs(prof, rank, max, defs)
   put(g, "rd1", J(prof, rank, max or 0, table.concat(defs, ",")), true)
 end
 
+-- Cooldowns de profesión (cd1): «id=hora en que vuelve a estar lista». Lo que alguna vez tuvo cooldown
+-- queda anotado: si ya pasó, el sitio lo muestra «lista» (hasta la 0.18 se borraba al abrir la ventana).
+-- `cds` es lo que se acaba de leer; `covers(id)` dice de qué ids esa lectura es la fuente (los que no
+-- cubre, como el Salero de Peletería, que es un ítem y no una receta, quedan como estaban).
+saveCooldowns = function(prof, cds, covers)
+  local g = me()
+  if not g or not prof or prof == "" then return end
+  prof = tok(prof)
+  local c = store().data[g]
+  local old = c and c["cd1:" .. prof]
+  local now = time()
+  local at = {}
+  if old then
+    local list = (select(4, split4(old)) or ""):match("^[^;]*;(.*)$") or ""
+    for id, t in list:gmatch("([^,=]+)=(%d+)") do
+      t = tonumber(t)
+      if covers(id) then t = math.min(t, math.floor(now / 300) * 300) end -- la lectura no lo trae: está lista
+      at[id] = t
+    end
+  end
+  for _, e in ipairs(cds) do
+    local id, t = e:match("^([^=]+)=(%d+)$")
+    if id then at[id] = tonumber(t) end
+  end
+  local out = {}
+  for id, t in pairs(at) do out[#out + 1] = id .. "=" .. t end
+  if #out == 0 then return end
+  table.sort(out)
+  put(g, "cd1", J(prof, table.concat(out, ",")), true)
+end
+
 -- Las recetas se suman a las que ya estaban: una lista con categorías cerradas o con filtros no
 -- borra nada. Si el nivel bajó (la olvidó y la volvió a aprender), arranca de cero.
 local function saveProfession(prof, rank, max, ids, cds)
@@ -347,10 +379,9 @@ local function saveProfession(prof, rank, max, ids, cds)
   if #list == 0 then return end
   table.sort(list)
   put(g, "r1", J(prof, rank, max or 0, table.concat(list, ",")), true)
-  if #cds > 0 or (c and c["cd1:" .. prof]) then
-    table.sort(cds)
-    put(g, "cd1", J(prof, table.concat(cds, ",")), true)
-  end
+  local seen = {}
+  for _, id in ipairs(ids) do seen[id] = true end
+  saveCooldowns(prof, cds, function(id) return seen[id] or false end)
 end
 
 local function snapTradeSkill()
@@ -438,6 +469,74 @@ local function readCraft()
   end
   saveProfession(prof, rank, max, ids, {})
   saveDefs(prof, rank, max, defs)
+end
+
+-- Cooldowns sin abrir la ventana de la profesión: al entrar y cuando cambia un cooldown, se mira cada
+-- receta que ya se sabe (r1) con GetSpellCooldown (Paño lunar, transmutaciones…), y los ítems de
+-- profesión que tienen su propio cooldown (el Salero de Peletería no es una receta: la ventana nunca lo
+-- mostraba). Lo que vuelve a estar listo queda «lista».
+local scanCooldowns
+local function scanCooldownsIdle() if not (InCombatLockdown and InCombatLockdown()) then scanCooldowns() end end
+local ITEM_CD = {
+  [15846] = 2108, -- Salero (Sal de roca profunda refinada) → Peletería
+}
+local function spellCd(id)
+  local start, dur
+  if C_Spell and C_Spell.GetSpellCooldown then
+    local info = C_Spell.GetSpellCooldown(id)
+    if info then start, dur = info.startTime, info.duration end
+  elseif GetSpellCooldown then
+    start, dur = GetSpellCooldown(id)
+  end
+  return start, dur
+end
+local function itemCd(id)
+  local start, dur
+  if C_Container and C_Container.GetItemCooldown then start, dur = C_Container.GetItemCooldown(id)
+  elseif GetItemCooldown then start, dur = GetItemCooldown(id) end
+  return start, dur
+end
+local function left(start, dur)
+  start, dur = tonumber(start) or 0, tonumber(dur) or 0
+  if start <= 0 or dur <= 60 then return 0 end -- 0 o el cooldown global: no cuenta
+  return math.max(0, start + dur - GetTime())
+end
+local function profName(spellId)
+  local name = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellId)) or (GetSpellInfo and GetSpellInfo(spellId))
+  return name and tok(name) or nil
+end
+scanCooldowns = function()
+  local g = me()
+  local c = g and store().data[g]
+  if not c then return end
+  for key, line in pairs(c) do
+    local prof = key:match("^r1:(.+)$")
+    if prof then
+      local ids = (select(4, split4(line)) or ""):match("^[^;]*;%d*;%d*;(.*)$") or ""
+      local cds, checked = {}, {}
+      for id in ids:gmatch("s(%d+)") do
+        local ok, start, dur = pcall(spellCd, tonumber(id))
+        if ok then
+          checked["s" .. id] = true
+          local l = left(start, dur)
+          if l > 0 then cds[#cds + 1] = "s" .. id .. "=" .. readyAt(l) end
+        end
+      end
+      if #cds > 0 or c["cd1:" .. prof] then saveCooldowns(prof, cds, function(id) return checked[id] or false end) end
+    end
+  end
+  for item, spell in pairs(ITEM_CD) do
+    local count = (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(item)) or (GetItemCount and GetItemCount(item)) or 0
+    local prof = profName(spell)
+    if prof and count > 0 then
+      local ok, start, dur = pcall(itemCd, item)
+      if ok then
+        local l = left(start, dur)
+        local id = "i" .. item
+        saveCooldowns(prof, { id .. "=" .. (l > 0 and readyAt(l) or math.floor(time() / 300) * 300) }, function(x) return x == id end)
+      end
+    end
+  end
 end
 
 -- ── Equipo y talentos ──────────────────────────────────────────────────────────────────
@@ -1161,7 +1260,7 @@ local ON = {
   end,
   PLAYER_LEVEL_UP = function() soon("player", collectPlayer) end,
   ZONE_CHANGED_NEW_AREA = function() soon("pos", collectPosition, 3) end,
-  PLAYER_ENTERING_WORLD = function() soon("pos", collectPosition, 20) end,
+  PLAYER_ENTERING_WORLD = function() soon("pos", collectPosition, 20); soon("pcd", scanCooldownsIdle, 25) end,
   PLAYER_GUILD_UPDATE = function() soon("player", collectPlayer) end,
   SKILL_LINES_CHANGED = function() soon("skills", collectSkills) end,
   TRADE_SKILL_SHOW = function()
@@ -1172,6 +1271,9 @@ local ON = {
   TRADE_SKILL_LIST_UPDATE = function() soon("trade", readTradeSkill) end,
   CRAFT_SHOW = function() soon("craft", readCraft, 1) end,
   CRAFT_UPDATE = function() soon("craft", readCraft) end,
+  -- Pasa seguido (en combate, a cada rato): como mucho una lectura cada 20 s, y no en combate.
+  SPELL_UPDATE_COOLDOWN = function() soon("pcd", scanCooldownsIdle, 20) end,
+  BAG_UPDATE_COOLDOWN = function() soon("pcd", scanCooldownsIdle, 20) end,
   PLAYER_EQUIPMENT_CHANGED = function() soon("gear", collectGear) end,
   CHARACTER_POINTS_CHANGED = function() soon("talents", collectTalents) end,
   PLAYER_TALENT_UPDATE = function() soon("talents", collectTalents) end,
@@ -1225,7 +1327,7 @@ end
 -- Para las pruebas.
 ns._collect = { put = put, collectPosition = collectPosition, resetPosition = function() last.at = -math.huge end, putPeer = putPeer, share = share, pattern = pattern,
   collectTalentTree = collectTalentTree, collectOwnedAuctions = collectOwnedAuctions, collectInvoices = collectInvoices, readTradeSkill = readTradeSkill,
-  readCraft = readCraft, collectGuildBank = collectGuildBank, collectGuildEvents = collectGuildEvents, collectGuildMoneyLog = collectGuildMoneyLog, onLoot = onLoot,
+  readCraft = readCraft, scanCooldowns = scanCooldowns, collectGuildBank = collectGuildBank, collectGuildEvents = collectGuildEvents, collectGuildMoneyLog = collectGuildMoneyLog, onLoot = onLoot,
   onRollMsg = onRollMsg, putRelay = putRelay, relayIndex = relayIndex, pruneRelay = pruneRelay, onStartRoll = onStartRoll, onEncounterEnd = onEncounterEnd, flushStaleRolls = flushStaleRolls, fmtPattern = fmtPattern, openRolls = function() return rolls end,
   resetPatterns = function() rollPatterns = nil; lootPatterns = nil end,
   onEncounterStart = onEncounterStart, inspectNext = inspectNext, onInspectReady = onInspectReady }

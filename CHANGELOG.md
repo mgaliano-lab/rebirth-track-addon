@@ -13,6 +13,33 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.0] - 2026-12-06
+
+### Para todos
+
+- **Nueva ventana: Banda (/rt banda)**, con cinco pestañas:
+  - **Nota**: una nota por jefe (se escribe en la web o acá; el líder y los oficiales la editan). Tu parte va resaltada y, al empezar el jefe, aparece arriba de la pantalla un cartel con solo tus líneas. **Mostrar a la banda** se la abre a todos.
+  - **Revisión**: comida, frasco, elixires, buffs, encantamientos, durabilidad y listos de cada uno. **Revisar ahora**, **Revisión de listos** y **Avisar a los que les falta** (le susurra a cada uno lo que le falta). Los que no tienen el addon se ven igual por sus buffs.
+  - **Enfriamientos**: elegís qué hechizos importantes seguir (resurrección en combate, Estimular, Bendición de protección, Muro de escudo, Piedra de alma…) y unas **barras flotantes** muestran quién lo tiene listo y cuánto le falta al resto.
+  - **Grupos**: los 8 grupos (clic en un nombre y después en otro para moverlo), **Invitar confirmados**, **Invitar titulares**, **Por rango**, **Ordenar según el evento** (tanques y sanadores repartidos, la banca al grupo 8) y **Guardar/Restaurar disposición** por jefe.
+  - **Asistencia**: quién del evento está en la banda (la banca cuenta como presente).
+- **Barra de marcas (/rt marcas)**: las 8 marcas, Limpiar, **Pull 10** (cuenta en pantalla y en aviso de banda) y Listos.
+- **Reservas de botín (/rt reservas)**: reservás hasta 2 ítems por evento (Mayús+clic en el ítem, o en la web). En **Tiradas** cada ítem dice «reservado ×2» y quiénes, y el **tooltip de cualquier ítem** muestra quién lo reservó, quién ya lo tiene, quién lo pidió y no le tocó, y quién ya ganó algo esta semana (+1).
+- **Historial del consejo (/rt historial)**: lo que recibió y pidió cada uno en las últimas 8 semanas (del sitio) más lo de esta noche. En el reparto, cada candidato muestra +1 si ya ganó algo esta semana y un clic abre su historial.
+- **Nueva ventana: Guild (/rt guild)**: miembros con sus **alts juntos**, cuándo entró cada uno, última conexión y asistencia, y una **ficha** con quién lo invitó, historial de rangos, notas, profesiones y Discord. **Registro** de entradas, salidas, expulsiones, regresos, ascensos, notas y niveles. **Inactivos** (los alts de alguien activo no cuentan) y **Ascensos sugeridos** según las reglas que define el GM en la web (el botón asciende de a un paso).
+- **Todo se ve igual para todos y en vivo**: cada cambio viaja al instante por la guild entre los que tienen el addon, y la app lo sube a la web al cerrar sesión o el juego. Lo que se edita en la web llega al juego por la app. Los nombres se muestran siempre completos.
+
+- **Cooldowns de profesión bien anotados**: el **Salero** de Peletería (Sal de roca profunda refinada) ahora se registra, aunque no sea una receta. Los cooldowns de recetas (Paño lunar, transmutaciones…) se leen al entrar al juego sin abrir la ventana de la profesión, y cuando vuelven a estar listos se muestran «listos» en vez de desaparecer.
+
+### Técnico
+
+- `Shared.lua` (nuevo): un formato único para los datos compartidos, `sx1;kind;key;at;guid;nombre;data` (key/data con `%` para `; | " \ \n \r \t`), en `RebirthTrackDB.shared`. Gana la más nueva por kind+key; `data` vacío es borrado. Clases: `bn` nota, `rs` reserva, `gl` registro, `gm` ficha, `gd` disposición, `cs` hechizos seguidos, `pr` reglas, `rv` revisión. Permisos: `bn gm gd cs pr` solo oficiales (`ns.isOfficerName`, exportada de Requests.lua), `rv` solo el propio. Canal: `Z;línea`, en trozos `U;tag;i;n;parte` (> 240 bytes), saludo `N;hora` con respuesta de hasta 80. Lo de la web llega en `RebirthTrackShared` (Plans.lua). Detalle en `docs/shared-sync.md`.
+- `Raid.lua` (nuevo): canal de la banda (`RAID`/`PARTY`) para lo del momento: `B;key` (mostrar nota, de líder/ayudante/oficial), `C;` (pedir revisión), `R;comida,frasco,elix,buffs,sinEncantar,durabilidad,listo`, `P;segundos`. Enfriamientos por `COMBAT_LOG_EVENT_UNFILTERED` (`SPELL_CAST_SUCCESS`, por id o por nombre: Classic no da ids). Grupos con `SetRaidSubgroup`/`SwapRaidSubgroup` de a un paso.
+- `Guild.lua` (nuevo): registro por diferencias entre fotos de la lista (rango, nivel en múltiplos de 10 y al máximo, notas) y por los avisos del juego (`ERR_GUILD_PROMOTE_SSS`, `ERR_GUILD_DEMOTE_SSS`, `ERR_GUILD_REMOVE_SS`, `ERR_GUILD_INVITE_S`, con formatos posicionales). Key `tipo|nombre|AAAAMMDD` para que varios observadores no dupliquen. Lo del sitio por miembro en `RebirthTrackGuildWeb` (`gw1`).
+- `Loot.lua` (nuevo): reservas `rs` (`evento|GUID` → `id,id`), tooltip por `TooltipDataProcessor` o `OnTooltipSetItem`, Mayús+clic con `ChatEdit_InsertLink`; historial de `RebirthTrackLootHistory` (`lh1`) más los ganadores de Tiradas.
+- Ventana principal más alta con cuatro mosaicos nuevos (Banda, Guild, Historial, Reservas) y los comandos `banda`, `nota`, `revision`, `grupos`, `enfriamientos`, `asistencia`, `marcas`, `pull`, `guild`, `registro`, `inactivos`, `ascensos`, `historial`, `reservas`.
+- Cooldowns de profesión (`cd1`): `saveCooldowns` fusiona con lo anotado en vez de reemplazar (la lectura solo es fuente de los ids que trae; lo que no trae y pasó, queda con la hora vencida = «lista»). `scanCooldowns` lee cada receta `s<id>` de `r1` con `GetSpellCooldown`/`C_Spell.GetSpellCooldown` (descarta ≤60 s, el GCD) y los ítems de `ITEM_CD` (Salero 15846 → Peletería por `GetSpellInfo(2108)`) con `GetItemCooldown`, si están en las bolsas. Corre al entrar y con `SPELL_UPDATE_COOLDOWN`/`BAG_UPDATE_COOLDOWN` (cada 20 s como mucho, fuera de combate). Antes Encantamiento y cerrar la ventana borraban lo anotado.
+
 ## [0.18.0] - 2026-12-06
 
 ### Para todos

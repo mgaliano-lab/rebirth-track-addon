@@ -22,6 +22,10 @@ assert(loadfile("RebirthTrack/Council.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Requests.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Events.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Rolls.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Shared.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Raid.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Guild.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Loot.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Professions.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Vendors.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Milestones.lua"))("RebirthTrack", ns)
@@ -126,6 +130,7 @@ fire("CHAT_MSG_ADDON", "RTK1", "H;0", "GUILD", "Nuevo-Nightslayer")
 assert(sentWith("^K;1792530100;S;us;Nightslayer;Healz"), "le responde con lo que tiene")
 sentAddon = {}
 fire("CHAT_MSG_ADDON", "RTK1", "H;9999999999", "GUILD", "Nuevo-Nightslayer")
+for i = #sentAddon, 1, -1 do if sentAddon[i][2]:match("^N;") then table.remove(sentAddon, i) end end -- (el saludo de Shared.lua, encolado al entrar)
 assert(#sentAddon == 0, "si ya está al día no responde")
 print("canal de addons OK", #g.known)
 
@@ -225,6 +230,51 @@ function GetCraftItemLink() return "|cffffffff|Henchant:13501|h[Encantar brazale
 fire("CRAFT_SHOW")
 assert(D[ME]["r1:Encantamiento"]:match(";Encantamiento;120;150;s13501$"), D[ME]["r1:Encantamiento"])
 assert(D[ME]["rd1:Encantamiento"]:match(";Encantamiento;120;150;s13501:0:1:1:o::Encantar brazales  aguante$"), D[ME]["rd1:Encantamiento"])
+-- Cooldowns sin abrir la ventana: recetas con GetSpellCooldown y el Salero de Peletería (un ítem).
+do
+  local saveCd = D[ME]["cd1:Alquimia"]
+  D[ME]["r1:Sastrería"] = "r1;" .. ME .. ";1792530000;Sastrería;300;300;s18560,s3915"
+  local spellCds = { [18560] = { GetTime(), 4 * 86400 } }
+  function GetSpellCooldown(id) local v = spellCds[id]; if v then return v[1], v[2], 1 end return 0, 0, 1 end
+  function GetSpellInfo(id) return ({ [2108] = "Peletería" })[id] end
+  local bags = { [15846] = 1 }
+  function GetItemCount(id) return bags[id] or 0 end
+  local saltCd = { GetTime(), 3 * 86400 }
+  function GetItemCooldown(id) if id == 15846 then return saltCd[1], saltCd[2], 1 end return 0, 0, 1 end
+  ns._collect.scanCooldowns()
+  assert(D[ME]["cd1:Sastrería"] and D[ME]["cd1:Sastrería"]:match(";Sastrería;s18560=%d+$"), tostring(D[ME]["cd1:Sastrería"]))
+  assert(D[ME]["cd1:Peletería"] and D[ME]["cd1:Peletería"]:match(";Peletería;i15846=%d+$"), tostring(D[ME]["cd1:Peletería"]))
+  local readyAt = tonumber(D[ME]["cd1:Peletería"]:match("i15846=(%d+)"))
+  assert(readyAt > time() + 2 * 86400, "el Salero vuelve en 3 días")
+  -- Abrir la ventana de Peletería (sin recetas con cooldown) no borra el del Salero.
+  local saveRecipes = recipes
+  recipes = { { "Armadura ligera", "optimal", "|cffffffff|Hitem:2304:0|h[Armadura ligera]|h|r", 0 } }
+  function GetTradeSkillLine() return "Peletería", 260, 300 end
+  fire("TRADE_SKILL_UPDATE")
+  assert(D[ME]["cd1:Peletería"]:find("i15846=" .. readyAt, 1, true), "la ventana no pisa el Salero: " .. D[ME]["cd1:Peletería"])
+  recipes = saveRecipes
+  function GetTradeSkillLine() return "Alquimia", 290, 300 end
+  -- Pasó el cooldown: queda «lista» (hora ya pasada), no desaparece.
+  spellCds[18560] = nil
+  saltCd = { 0, 0 }
+  ns._collect.scanCooldowns()
+  local t = tonumber(D[ME]["cd1:Sastrería"]:match("s18560=(%d+)"))
+  assert(t and t <= time(), "Paño lunar queda lista: " .. D[ME]["cd1:Sastrería"])
+  assert(tonumber(D[ME]["cd1:Peletería"]:match("i15846=(%d+)")) <= time(), "el Salero queda listo")
+  -- Sin el Salero en las bolsas no se toca.
+  bags[15846] = nil
+  ns._collect.scanCooldowns()
+  -- La ventana de Alquimia sin cooldown en la transmutación la deja «lista».
+  recipes[2][4] = 0
+  fire("TRADE_SKILL_UPDATE")
+  assert(tonumber(D[ME]["cd1:Alquimia"]:match("i12360=(%d+)")) <= time(), D[ME]["cd1:Alquimia"])
+  recipes[2][4] = 3600
+  fire("TRADE_SKILL_UPDATE")
+  assert(tonumber(D[ME]["cd1:Alquimia"]:match("i12360=(%d+)")) > time(), "vuelve a tener cooldown")
+  GetSpellCooldown, GetItemCount, GetItemCooldown, GetSpellInfo = nil, nil, nil, nil
+  D[ME]["r1:Sastrería"], D[ME]["cd1:Sastrería"], D[ME]["cd1:Peletería"], D[ME]["r1:Peletería"], D[ME]["rd1:Peletería"] = nil, nil, nil, nil, nil
+  print("cooldowns de profesión OK")
+end
 -- La definición real de las recetas (rd1): qué fabrica, cuántos, dificultad y componentes; se comparte.
 function GetTradeSkillNumReagents(i) return i == 2 and 2 or 0 end
 function GetTradeSkillReagentInfo(i, j) return "x", nil, j == 1 and 3 or 1 end
@@ -2336,4 +2386,202 @@ assert(#sentM() == 0 and st.p.blacksmithing == 299, "299: todavía no")
   roster[2][3] = 3
   RaidBossEmoteFrame, RaidNotice_AddMessage, PlaySound, ChatTypeInfo = nil, nil, nil, nil
   print("logros: nivel máximo, profesión al tope y prueba de alerta OK")
+end
+
+-- ── Datos compartidos (Shared.lua) ─────────────────────────────────────────────────────────────
+do
+  local S = ns.shared
+  CanViewOfficerNote = function() return true end -- Roguebash es oficial
+  -- Codificación: ida y vuelta con los caracteres reservados.
+  local raw = "a;b|c\"d\\e\nf\tg%h"
+  assert(S.dec(S.enc(raw)) == raw, "enc/dec ida y vuelta")
+  assert(not S.enc(raw):find("[;|\"\n\t]"), "sin reservados: " .. S.enc(raw))
+  -- put guarda, manda por la guild (X;) y se lee con get/list.
+  sentAddon = {}
+  local r = S.put("bn", "Guarida de Onyxia|Onyxia", "FASE 1\nTanque: Roguebash\nDPS a los costados")
+  assert(r and r.at == 1792530000, "guarda la nota")
+  local sent
+  for _, m in ipairs(sentAddon) do if m[2]:match("^Z;bn;") then sent = m[2] end end
+  assert(sent, "la manda por el canal")
+  assert(S.get("bn", "Guarida de Onyxia|Onyxia").data:find("Tanque: Roguebash", 1, true))
+  -- Otra más nueva de un oficial por el canal la reemplaza; una más vieja no; la de alguien sin rango no.
+  local function line(kind, key, at, name, data) return table.concat({ kind, S.enc(key), at, "Player-6065-044C2423", S.enc(name), S.enc(data) }, ";") end
+  fire("CHAT_MSG_ADDON", "RTK1", "Z;" .. line("bn", "Guarida de Onyxia|Onyxia", 1792530100, "Roguebash", "nueva"), "GUILD", "Roguebash-Nightslayer")
+  -- (el propio mensaje se ignora: lo mandamos como si fuera otro oficial con el mismo nombre de pila no sirve)
+  ns.onComm.Z(line("bn", "Guarida de Onyxia|Onyxia", 1792530100, "Roguebash", "nueva"), "Roguebash-Nightslayer")
+  assert(S.get("bn", "Guarida de Onyxia|Onyxia").data == "nueva", "gana la más nueva")
+  ns.onComm.Z(line("bn", "Guarida de Onyxia|Onyxia", 1792530050, "Roguebash", "vieja"), "Roguebash-Nightslayer")
+  assert(S.get("bn", "Guarida de Onyxia|Onyxia").data == "nueva", "la vieja no pisa")
+  ns.onComm.Z(line("bn", "Guarida de Onyxia|Onyxia", 1792530200, "Otro", "intruso"), "Otro-Dreamscythe")
+  assert(S.get("bn", "Guarida de Onyxia|Onyxia").data == "nueva", "un recluta no escribe notas")
+  -- Una reserva (rs) la puede mandar cualquiera; la revisión (rv) solo el propio.
+  ns.onComm.Z(line("rs", "77|Player-6066-0099", 1792530010, "Otro", "18423,17067"), "Otro-Dreamscythe")
+  assert(S.get("rs", "77|Player-6066-0099"), "la reserva de un recluta entra")
+  ns.onComm.Z(line("rv", "20261206|Healz", 1792530010, "Healz", "1"), "Otro-Dreamscythe")
+  assert(not S.get("rv", "20261206|Healz"), "la revisión de otro no entra")
+  -- Larga: va en trozos (Y;) y se arma al llegar todos.
+  local long = string.rep("Línea de la nota con bastante texto. ", 30)
+  sentAddon = {}
+  S.put("bn", "Guarida de Onyxia|", long)
+  local chunks = {}
+  for _, m in ipairs(sentAddon) do if m[2]:match("^U;") then chunks[#chunks + 1] = m[2] end end
+  assert(#chunks >= 2, "la larga va en trozos")
+  for _, c in ipairs(chunks) do assert(#c <= 255, "cada trozo entra en un mensaje") end
+  RebirthTrackDB.shared["bn:" .. S.enc("Guarida de Onyxia|")] = nil
+  for i = #chunks, 1, -1 do ns.onComm.U(chunks[i]:sub(3), "Roguebash-Nightslayer") end
+  assert(S.get("bn", "Guarida de Onyxia|").data == long, "se arma en cualquier orden")
+  -- Al entrar alguien con J;0 se le mandan las más nuevas.
+  sentAddon = {}
+  ns.onComm.N("0", "Nuevo-Nightslayer")
+  local n = 0
+  for _, m in ipairs(sentAddon) do if m[2]:match("^[ZU];") then n = n + 1 end end
+  assert(n >= 3, "responde con lo que tiene: " .. n)
+  -- Lo de la web (Plans.lua) entra sin chequear permisos, gana si es más nuevo y se reenvía.
+  RebirthTrackShared = { at = 1792530300, lines = { anniversary = { "sx1;pr;3;1792530300;;" .. S.enc("Web") .. ";" .. S.enc("2\t21\t75"), "sx1;pr;inactive;1792530300;;Web;45", "basura" } } }
+  sentAddon = {}
+  assert(S.loadWeb() == 2, "toma las 2 válidas")
+  assert(S.get("pr", "inactive").data == "45")
+  print("datos compartidos OK")
+end
+
+-- ── Banda (Raid.lua) ─────────────────────────────────────────────────────────────────────────
+do
+  local R = ns._raid
+  -- Mi parte de la nota: las líneas que me nombran.
+  local mine = R.myLines("FASE 1\nTanque: Roguebash · respaldo Healz\nDPS a los costados\nroguebash interrumpe")
+  assert(#mine == 2 and mine[1]:find("Tanque"), "mis líneas")
+  assert(R.highlight("Tanque: Roguebash"):find("▶", 1, true), "resalta lo mío")
+  -- Revisión: lo que se ve por los buffs y el ida y vuelta del mensaje.
+  UnitBuff = function(_, i) return ({ "Well Fed", "Flask of the Titans", "Elixir of the Mongoose", "Power Word: Fortitude", "Blessing of Kings", "Mark of the Wild" })[i] end
+  local b = R.buffCheck("player")
+  assert(b.food and b.flask and b.elix == 1 and b.buffs == 3, "comida, frasco, elixir y 3 buffs")
+  local d = R.decode(R.encode({ food = true, flask = false, elix = 2, buffs = 5, ench = 1, dur = 38, ready = "y" }))
+  assert(d.food and not d.flask and d.elix == 2 and d.buffs == 5 and d.ench == 1 and d.dur == 38 and d.ready == "y" and d.addon, "R; ida y vuelta")
+  local miss = R.missingOf(d)
+  assert(#miss == 3, "le falta frasco, encantamiento y reparar: " .. table.concat(miss, ","))
+  UnitBuff = nil
+  -- Disposición según el evento: tanques y sanadores repartidos, la banca al 8.
+  local e = { people = {
+    { name = "Tanque Uno", role = "TANK", spot = "k" }, { name = "Tanque Dos", role = "TANK", spot = "k" },
+    { name = "Sana Uno", role = "HEALING", spot = "k" }, { name = "Sana Dos", role = "HEALING", spot = "k" },
+    { name = "Dps Uno", role = "DPS", spot = "m" }, { name = "Dps Dos", role = "DPS", spot = "m" }, { name = "Dps Tres", role = "DPS", spot = "k" },
+    { name = "Dps Cuatro", role = "DPS", spot = "k" }, { name = "Dps Cinco", role = "DPS", spot = "k" }, { name = "Banca Uno", role = "DPS", spot = "b" },
+  } }
+  local members = {}
+  for _, p in ipairs(e.people) do members[#members + 1] = { name = p.name, subgroup = 1 } end
+  local want = R.layoutFromEvent(e, members)
+  assert(want["Tanque Uno"] ~= want["Tanque Dos"], "tanques en grupos distintos")
+  assert(want["Sana Uno"] ~= want["Sana Dos"], "sanadores repartidos")
+  assert(want["Banca Uno"] == 8, "la banca al grupo 8")
+  -- Guardar y restaurar: ida y vuelta.
+  local data = R.layoutData({ { name = "A B", subgroup = 1 }, { name = "C D", subgroup = 2 }, { name = "E F", subgroup = 8 } })
+  local back = R.layoutFromData(data)
+  assert(back["A B"] == 1 and back["C D"] == 2 and back["E F"] == 8, "disposición ida y vuelta")
+  -- Enfriamientos: los que se siguen (por defecto y los que elige un oficial) y el uso por el registro de combate.
+  assert(R.tracked().rebirth and not R.tracked().evocation, "por defecto")
+  R.setTracked("evocation", true)
+  assert(R.tracked().evocation and R.tracked().rebirth, "un oficial suma uno")
+  R.onCast("Druida-Nightslayer", 20484, "Rebirth")
+  IsInRaid = function() return true end
+  GetNumGroupMembers = function() return 2 end
+  GetRaidRosterInfo = function(i) return ({ { "Druida", 0, 1, 60, "Druida", "DRUID", "", true }, { "Mago", 0, 2, 60, "Mago", "MAGE", "", true } })[i][1], 0, i, 60, "x", ({ "DRUID", "MAGE" })[i], "", true end
+  local rows = R.cdRows()
+  local reb
+  for _, r in ipairs(rows) do if r.spell.key == "rebirth" then reb = r end end
+  assert(reb and #reb.who == 1 and reb.who[1].left == 1800, "renacer en uso 30 min")
+  -- La ventana abre en todas las pestañas sin errores (dentro de una banda).
+  R.open("note"); R.refresh()
+  for _, t in ipairs({ "check", "cds", "groups", "att", "note" }) do R.open(t) end
+  -- El cartel aparece al empezar el jefe si hay líneas mías.
+  GetInstanceInfo = function() return "Guarida de Onyxia", "raid" end
+  ns.shared.put("bn", "Guarida de Onyxia|Onyxia", "Tanque: Roguebash\nResto: lejos")
+  fire("ENCOUNTER_START", 1084, "Onyxia")
+  assert(R.overlay() and R.overlay():IsShown(), "muestra el cartel")
+  assert(R.overlay().text:GetText():find("Roguebash", 1, true) and not R.overlay().text:GetText():find("lejos", 1, true), "solo mi parte")
+  -- Pedido de revisión por la banda: responde con R;
+  sentAddon = {}
+  fire("CHAT_MSG_ADDON", "RTK1", "C;", "RAID", "Druida")
+  local got
+  for _, m in ipairs(sentAddon) do if m[2]:match("^R;") and m[3] == "RAID" then got = true end end
+  assert(got, "responde la revisión")
+  fire("CHAT_MSG_ADDON", "RTK1", "R;1,1,2,6,0,95,y", "RAID", "Druida")
+  assert(R.checks()["Druida"] and R.checks()["Druida"].dur == 95, "anota la revisión de otro")
+  IsInRaid = function() return false end
+  GetNumGroupMembers = function() return 0 end
+  GetInstanceInfo = function() return "Sima Ígnea", "party", 1, "Normal", 5, 0, false, 389 end
+  print("banda OK")
+end
+
+-- ── Guild (Guild.lua) ────────────────────────────────────────────────────────────────────────
+do
+  local Gd = ns._guild
+  -- Alts: por la nota «Alt de X» y por el sitio.
+  local web = { }
+  assert(Gd.mainOf({ full = "Healz-Nightslayer", note = "Alt de Roguebash" }, web) == "Roguebash", "alt por la nota")
+  RebirthTrackGuildWeb = { members = { anniversary = { "gw1;Otro-Dreamscythe;Roguebash-Nightslayer;3;4;@otro;Sastrería 300" } } }
+  local w = Gd.webMembers()
+  assert(w["otro-dreamscythe"].main == "Roguebash-Nightslayer" and w["otro-dreamscythe"].raids == 4, "lo del sitio")
+  -- Registro: diferencias entre fotos.
+  local prev = {}
+  local list = Gd.members()
+  for _, m in ipairs(list) do prev[m.full] = table.concat({ m.rank, m.level, #m.note, (m.note:gsub("[^%w]", "")):sub(1, 30), #m.officerNote }, ";") end
+  prev["Viejo-Nightslayer"] = "4;60;0;;0"
+  prev["Otro-Dreamscythe"] = nil
+  prev["Healz-Nightslayer"] = "4;50;16;AltdeRoguebash;15"
+  Gd.diff(prev, list, { [3] = "Miembro", [4] = "Recluta" })
+  local kinds = {}
+  for _, e in ipairs(Gd.logOf()) do kinds[e.kind .. ":" .. e.name] = e end
+  assert(kinds["j:Otro-Dreamscythe"], "entró Otro")
+  assert(kinds["l:Viejo-Nightslayer"], "se fue Viejo")
+  assert(kinds["p:Healz-Nightslayer"] and kinds["p:Healz-Nightslayer"].detail == "Recluta → Miembro", "ascenso de Healz")
+  -- Avisos del juego: quién lo hizo.
+  ERR_GUILD_PROMOTE_SSS = "%s has promoted %s to %s."
+  ERR_GUILD_REMOVE_SS = "%s has been kicked out of the guild by %s."
+  local m = Gd.match("Roguebash has promoted Otro to Miembro.", ERR_GUILD_PROMOTE_SSS)
+  assert(m and m[1] == "Roguebash" and m[2] == "Otro" and m[3] == "Miembro", "patrón del aviso")
+  local pos = Gd.match("Otro fue ascendido por Roguebash", "%2$s fue ascendido por %1$s")
+  assert(pos and pos[1] == "Roguebash" and pos[2] == "Otro", "patrón con posiciones")
+  fire("CHAT_MSG_SYSTEM", "Viejo has been kicked out of the guild by Roguebash.")
+  local k
+  for _, e in ipairs(Gd.logOf("Viejo")) do if e.kind == "k" then k = e end end
+  assert(k and k.by == "Roguebash", "expulsado por Roguebash")
+  -- Reglas (de la web: pr 3 → 2, 21 días y 75 %) y sugerencias.
+  ns.shared.accept("sx1;pr;4;1792530400;;Web;" .. ns.shared.enc("3\t0\t50"), nil, true)
+  local rs = Gd.rules()
+  assert(#rs >= 1, "lee las reglas")
+  local sug = Gd.suggestions(Gd.members(), Gd.webMembers())
+  assert(type(sug) == "table", "sugerencias")
+  -- Inactivos: con 45 días de la web, nadie (los del stub se conectaron hace 2 días).
+  assert(#Gd.inactives(Gd.members(), Gd.webMembers()) == 0, "nadie inactivo")
+  Gd.open("members"); Gd.select("Healz-Nightslayer"); Gd.refresh()
+  for _, t in ipairs({ "log", "inactive", "promo", "members" }) do Gd.open(t) end
+  print("guild OK")
+end
+
+-- ── Botín (Loot.lua) ─────────────────────────────────────────────────────────────────────────
+do
+  local L = ns._loot
+  ns._events.events = function() return { { id = 77, starts = 1792530000 + 3600, instance = "Guarida de Onyxia", name = "Ony", people = {} } } end
+  assert(L.reserve("|cffa335ee|Hitem:18423::::|h[Cabeza de Onyxia]|h|r", 77), "reserva por link")
+  assert(L.reserve(17067, 77), "reserva por id")
+  assert(not L.reserve(19019, 77), "más de 2 no")
+  local mine = L.myReserves(77)
+  assert(#mine == 2 and mine[1] == 18423, "mis 2 reservas")
+  local res = L.reservesOf(77)
+  assert(res[18423] and #res[18423] == 2, "la reservó también Otro (por el canal)")
+  local tag = ns.loot.reservedTag(18423)
+  assert(tag == "reservado ×2", tostring(tag))
+  L.unreserve(17067, 77)
+  assert(#L.myReserves(77) == 1, "sacar una")
+  -- Historial del sitio + tooltip.
+  RebirthTrackLootHistory = { anniversary = {
+    "lh1;Healz-Nightslayer;18423;BiS;4/5;consejo;1792520000;1",
+    "lh1;Otro-Dreamscythe;18423;BiS;2/5;consejo;1792520000;0",
+  } }
+  local h = L.history()
+  assert(#h >= 2, "lee el historial")
+  local tl = table.concat(L.tooltipLines(18423), "\n")
+  assert(tl:find("Reservado por", 1, true) and tl:find("Ya lo tienen", 1, true) and tl:find("Lo pidieron", 1, true), tl)
+  L.openReserves(77); L.openHistory("Healz-Nightslayer")
+  print("botín OK")
 end

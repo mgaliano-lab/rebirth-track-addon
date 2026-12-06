@@ -209,6 +209,15 @@ local function isReviewer(name)
   return false
 end
 
+-- Para los datos compartidos (Shared.lua): oficial = GM, admin del sitio o rango de oficial.
+ns.isOfficerName = function(name)
+  if isGM(name) then return true end
+  if key(name) == key(me()) and iAmOfficer() then return true end
+  local r = guildRank(name)
+  return r ~= nil and officerRanks()[r] == true
+end
+ns.guildRankOf = guildRank
+
 -- ── Líneas ───────────────────────────────────────────────────────────────────────────────
 local function parse(line)
   if type(line) ~= "string" then return nil end
