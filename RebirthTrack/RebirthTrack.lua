@@ -820,6 +820,7 @@ local function createUI()
     onMoved = function(self) local point, _, _, x, y = self:GetPoint(); local d = ui_db(); d.point, d.x, d.y = point, x, y end,
     onClose = function() ui_db().shown = false; say(L("closed")) end,
   })
+  ns.ui.scalable(ui, "main") -- se agranda/achica desde la esquina de abajo a la derecha
   -- Esc la cierra como a las demás; queda cerrada también la próxima vez que entres.
   if ui.HookScript then ui:HookScript("OnHide", function() if not UIParent.IsShown or UIParent:IsShown() then ui_db().shown = false end end) end -- (Alt+Z esconde todo: eso no cuenta)
   local logo = ui.header:CreateTexture(nil, "OVERLAY")
@@ -1389,6 +1390,7 @@ local function openRanks(code)
   if not rk then
     local U, C = ns.ui, ns.ui.C
     rk = U.window("RebirthTrackRanksFrame", RK_W, RK_H, "", { point = { "CENTER", 0, 0 } })
+    ns.ui.scalable(rk, "ranks") -- se agranda/achica desde la esquina de abajo a la derecha
     local y = rk.top
     -- Zona de pegado: indicación, el código + «Leer» y la línea de estado con el filtro.
     local paste = CreateFrame("Frame", nil, rk)

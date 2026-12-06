@@ -202,6 +202,7 @@ local rwin
 local refreshRes
 local function buildRes()
   rwin = U.window("RebirthTrackReserves", 360, 228, T("reserves"), { point = { "CENTER", 260, 60 } })
+  ns.ui.scalable(rwin, "reserves") -- se agranda/achica desde la esquina de abajo a la derecha
   rwin.evBtn = U.button(rwin, "", nil, function()
     local list = upcoming()
     if #list == 0 then return end
@@ -270,6 +271,7 @@ local hwin, hsel, hfilter = nil, nil, ""
 local refreshHist
 local function buildHist()
   hwin = U.window("RebirthTrackLootHistoryWin", 680, 440, T("history"), { point = { "CENTER", 0, 30 } })
+  ns.ui.scalable(hwin, "lootHistory") -- se agranda/achica desde la esquina de abajo a la derecha
   hwin.search = U.input(hwin, 240, 22, T("search")); hwin.search:SetPoint("TOPLEFT", 10, hwin.top - 8)
   hwin.search:SetScript("OnTextChanged", function(self) hfilter = lower(self:GetText()); if self.updatePlaceholder then self:updatePlaceholder() end; refreshHist() end)
   hwin.left = CreateFrame("Frame", nil, hwin); hwin.left:SetPoint("TOPLEFT", 1, hwin.top - 38); hwin.left:SetPoint("BOTTOMLEFT", 1, 37); hwin.left:SetWidth(230)

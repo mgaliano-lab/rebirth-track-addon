@@ -561,6 +561,7 @@ end
 local function create()
   local U = ns.ui
   win = U.window("RebirthTrackEventsFrame", WIN_W, WIN_H, "", { point = { "CENTER", 0, 40 } })
+  ns.ui.scalable(win, "events") -- se agranda/achica desde la esquina de abajo a la derecha
   win.tip = U.font(win, "GameFontHighlightSmall", U.C.muted, "LEFT")
   win.tip:SetPoint("TOPLEFT", 12, win.top - 6); win.tip:SetSize(WIN_W - 140, 36)
   if win.tip.SetWordWrap then win.tip:SetWordWrap(true) end

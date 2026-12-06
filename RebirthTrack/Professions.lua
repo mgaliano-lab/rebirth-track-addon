@@ -1152,6 +1152,7 @@ local function createWindow()
   if win then return win end
   local U = ns.ui
   win = U.window("RebirthTrackProfessionsFrame", W, H, "", { point = { "CENTER", 0, 30 } })
+  ns.ui.scalable(win, "professions") -- se agranda/achica desde la esquina de abajo a la derecha
   win.tabs = U.tabs(win, win.top, { { "members", "" }, { "recipes", "" }, { "requests", "" } }, function(k)
     if k == "requests" then
       if ns.openRequests then ns.openRequests(ns.requestsBadge and ns.requestsBadge() > 0 and "pending" or "guild") end
