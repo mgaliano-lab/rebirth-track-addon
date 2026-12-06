@@ -2094,6 +2094,15 @@ do
   assert(w.foot:IsShown(), "en el detalle, el pie con «Volver»")
   click("Copiar link")
   assert(w.copy:GetText() == "https://discord.com/channels/1/2", "el link entero va al cuadro para copiar")
+  -- La lista del detalle, como el anuncio de Discord: tanques, sanadores, DPS melee y DPS a distancia,
+  -- con el número de orden de llegada.
+  RebirthTrackEvents = { at = now + 5, lines = { anniversary = { "ev1;78;" .. (now + 5) .. ";" .. (now + 7200) .. ";o;Onyxia;Guarida de Onyxia;3/7/30;1/1/3;"
+    .. "Tanky:t:protection:k,Healz:h:holy:m,Don:d:combat:m,Mago:d:frost:m,Bicho:d:feral:b" } } }
+  E.loadWeb(); E.refresh()
+  local txt = w.list:GetText()
+  assert(txt:find("DPS melee (2)", 1, true) and txt:find("DPS a distancia (1)", 1, true), txt)
+  assert(txt:find("3.|r", 1, true) and txt:find("Don", 1, true), "orden de llegada: Don es el 3º")
+  assert(not txt:find("DPS:", 1, true), "ya no hay una sola fila de DPS")
   rt("idioma en"); E.refresh(); rt("idioma es")
   RebirthTrackEvents = nil
   print("eventos: sitio, anotarse, bajarse, reenvío y ventana OK")

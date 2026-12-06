@@ -13,6 +13,18 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.16.5] - 2026-12-06
+
+### Para todos
+
+- **Eventos (/rt eventos), como el anuncio de Discord**: la lista de anotados ahora separa **Tanques**, **Sanadores**, **DPS melee** y **DPS a distancia**, con el ícono de la clase y el número de orden de llegada de cada uno. Arriba de cada evento se ve cuántos DPS van de melee y cuántos de rango.
+
+### Técnico
+
+- `Events.lua`: `groupOf` (DPS melee = armas, furia, reprensión, asesinato, combate, sutileza, mejora y feral; igual que `MELEE_SPECS` de `shared/eventSignup.ts` del sitio; las claves no se repiten entre clases, así que no hace falta la clase) y `classTex` (atlas `UI-Classes-Circles` con `CLASS_ICON_TCOORDS`). `counts` suma «melee N · rango N» de los titulares y confirmados. El formato `ev1` no cambia.
+- Arreglo: el color de clase en la lista se redondea antes de `%02x` (en Lua 5.3 un número no entero cortaba con «no integer representation»).
+- Tests: la lista del detalle con los cuatro grupos y el orden de llegada.
+
 ## [0.16.4] - 2026-12-04
 
 ### Para todos
