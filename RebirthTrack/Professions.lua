@@ -498,7 +498,7 @@ local function openMenu(items, owner)
     U.fill(menu, { 0.039, 0.047, 0.063 }, 0.98)
     U.edge(menu, C.border, 1)
     menu.rows = {}
-    if UISpecialFrames then table.insert(UISpecialFrames, "RebirthTrackProfMenu") end
+    U.escClose(menu)
   end
   for _, b in ipairs(menu.rows) do b:Hide() end
   local y, w = -4, 160

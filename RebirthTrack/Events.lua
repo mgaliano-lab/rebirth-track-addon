@@ -692,7 +692,7 @@ local function openMenu(anchor, p)
     menu.title = U.font(menu, "GameFontNormalSmall", U.C.gold, "LEFT"); menu.title:SetPoint("TOPLEFT", 8, -7); menu.title:SetWidth(134)
     if menu.title.SetWordWrap then menu.title:SetWordWrap(false) end
     menu.btns = {}
-    if UISpecialFrames then table.insert(UISpecialFrames, "RebirthTrackEventsMenu") end
+    U.escClose(menu)
   end
   local items = menuItems(p)
   for i, it in ipairs(items) do
