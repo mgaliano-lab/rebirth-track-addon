@@ -2450,7 +2450,7 @@ do
   -- Mi parte de la nota: las líneas que me nombran.
   local mine = R.myLines("FASE 1\nTanque: Roguebash · respaldo Healz\nDPS a los costados\nroguebash interrumpe")
   assert(#mine == 2 and mine[1]:find("Tanque"), "mis líneas")
-  assert(R.highlight("Tanque: Roguebash"):find("▶", 1, true), "resalta lo mío")
+  assert(R.highlight("Tanque: Roguebash"):find("ChatFrameExpandArrow", 1, true), "resalta lo mío")
   -- Revisión: lo que se ve por los buffs y el ida y vuelta del mensaje.
   UnitBuff = function(_, i) return ({ "Well Fed", "Flask of the Titans", "Elixir of the Mongoose", "Power Word: Fortitude", "Blessing of Kings", "Mark of the Wild" })[i] end
   local b = R.buffCheck("player")
@@ -2584,4 +2584,11 @@ do
   assert(tl:find("Reservado por", 1, true) and tl:find("Ya lo tienen", 1, true) and tl:find("Lo pidieron", 1, true), tl)
   L.openReserves(77); L.openHistory("Healz-Nightslayer")
   print("botín OK")
+end
+
+-- La fuente del juego no trae «→»: en pantalla va como textura.
+do
+  local s = ns.ui.arrows("Recluta → Miembro")
+  assert(not s:find("→", 1, true) and s:find("|T", 1, true), s)
+  print("flechas OK")
 end

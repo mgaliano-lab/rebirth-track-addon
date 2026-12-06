@@ -35,7 +35,10 @@ local TEXTS = {
   },
 }
 local function lang() return ns.lang and ns.lang() or "es" end
-local function T(key) return (TEXTS[lang()] or TEXTS.es)[key] or TEXTS.es[key] end
+local function T(key)
+  local s = (TEXTS[lang()] or TEXTS.es)[key] or TEXTS.es[key]
+  return (s and ns.ui and ns.ui.arrows) and ns.ui.arrows(s):gsub("^ ", "") or s
+end
 
 local function db() return ns.db and ns.db() or RebirthTrackDB end
 local function log()

@@ -34,6 +34,9 @@ U.ICON = {
   star = glyph("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", 12),
   play = glyph("Interface\\ChatFrame\\ChatFrameExpandArrow", 12),
 }
+-- «→» tampoco está en la fuente: los textos lo escriben y se cambia por esta flecha al mostrarlo.
+U.ICON.arrow = U.ICON.play
+function U.arrows(s) return (tostring(s or ""):gsub(" ?→ ?", " " .. U.ICON.arrow .. " ")) end
 U.HEX = { gold = "f2c14e", muted = "8a909d", green = "5fd49b", amber = "f0b64f", red = "ff7a7e", text = "e6e8ec" }
 
 -- Opacidad del fondo elegida en Opciones (0.8–1).

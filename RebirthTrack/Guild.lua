@@ -57,7 +57,7 @@ local TX = {
     noteChanged = "officer note changed", pubChanged = "public note changed", level = "level %d",
   },
 }
-local function T(k) local l = ns.lang and ns.lang() or "es"; return (TX[l] or TX.es)[k] or TX.es[k] or k end
+local function T(k) local l = ns.lang and ns.lang() or "es"; return U.arrows((TX[l] or TX.es)[k] or TX.es[k] or k) end
 local function say(m) if ns.say then ns.say(m) else print(m) end end
 local function hex(c, s) return ("|cff%s%s|r"):format(c, s) end
 local function G(n) return rawget(_G, n) end
@@ -417,7 +417,7 @@ local function renderCard(m, web)
   if #alts > 0 then label(T("altsOf")); line(table.concat(alts, "\n")) end
   if w.raids then label(T("raids")); line(T("attLine"):format(w.attended or 0, w.raids)) end
   local hist = {}
-  for _, e in ipairs(logOf(m.full)) do if e.kind == "p" or e.kind == "d" then hist[#hist + 1] = ("%s (%s%s)"):format(e.detail, fmtDate(e.at), e.by ~= "" and (", " .. T("by"):format(e.by)) or "") end end
+  for _, e in ipairs(logOf(m.full)) do if e.kind == "p" or e.kind == "d" then hist[#hist + 1] = ("%s (%s%s)"):format(U.arrows(e.detail), fmtDate(e.at), e.by ~= "" and (", " .. T("by"):format(e.by)) or "") end end
   if #hist > 0 then label(T("ranks")); line(table.concat(hist, "\n")) end
   if m.note ~= "" then label(T("pubNote")); line(m.note) end
   if m.officerNote ~= "" then label(T("offNote")); line(m.officerNote) end
@@ -500,7 +500,7 @@ local function renderLog()
       cell(r, "w", 8, 90, hex(U.HEX.muted, when))
       local kc = (e.kind == "j" or e.kind == "r" or e.kind == "p") and U.HEX.green or (e.kind == "l" or e.kind == "k" or e.kind == "d") and U.HEX.red or U.HEX.amber
       cell(r, "k", 100, 80, hex(kc, T("t_" .. e.kind)))
-      local detail = e.detail
+      local detail = U.arrows(e.detail)
       if e.kind == "v" then detail = T("level"):format(tonumber(e.detail) or 0) end
       cell(r, "n", 182, 480, colored(e.name) .. (detail ~= "" and (" " .. hex(U.HEX.muted, detail)) or "") .. (e.by ~= "" and (" " .. hex(U.HEX.muted, T("by"):format(e.by))) or ""))
     end
