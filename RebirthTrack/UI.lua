@@ -233,6 +233,64 @@ function U.iconButton(parent, size, glyph, onClick)
   return b
 end
 
+-- Botón de ícono (textura del juego) con tooltip: título y, abajo, qué hace.
+function U.imgButton(parent, size, texture, title, desc, onClick)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(size, size)
+  b.img = b:CreateTexture(nil, "ARTWORK"); b.img:SetAllPoints(b); b.img:SetTexture(texture)
+  b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(b); b.hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+  if b.hl.SetBlendMode then b.hl:SetBlendMode("ADD") end
+  b.tipTitle, b.tip = title, desc
+  b.text = title -- (para las pruebas)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(self.tipTitle or "", 1, 1, 1)
+    if self.tip then GameTooltip:AddLine(self.tip, C.muted[1], C.muted[2], C.muted[3], true) end
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  if onClick then b:SetScript("OnClick", onClick) end
+  function b.SetEnabledLook(self, on)
+    if self.SetEnabled then self:SetEnabled(on) end
+    if self.img.SetDesaturated then self.img:SetDesaturated(not on) end
+    self:SetAlpha(on and 1 or 0.4)
+  end
+  return b
+end
+U.TEX = {
+  need = "Interface\\Icons\\Ability_DualWield",               -- Necesidad: espadas (no dados)
+  greed = "Interface\\Buttons\\UI-GroupLoot-Coin-Up",          -- Codicia: moneda
+  pass = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",           -- Paso: cruz
+  roll = "Interface\\Buttons\\UI-GroupLoot-Dice-Up",           -- Tirar (/roll): dados
+}
+
+-- Ventana que se agranda desde la esquina de abajo a la derecha; el tamaño queda guardado.
+-- onResize(f) se llama al cambiar el tamaño (para reacomodar filas).
+function U.resizable(f, key, minW, minH, onResize)
+  local d = ns.db and ns.db() or {}
+  d.winSizes = d.winSizes or {}
+  local saved = d.winSizes[key]
+  if saved and saved[1] and saved[2] then f:SetSize(math.max(minW, saved[1]), math.max(minH, saved[2])) end
+  if f.SetResizable then f:SetResizable(true) end
+  if f.SetResizeBounds then f:SetResizeBounds(minW, minH, 1600, 1200) elseif f.SetMinResize then f:SetMinResize(minW, minH) end
+  local g = CreateFrame("Button", nil, f)
+  g:SetSize(16, 16); g:SetPoint("BOTTOMRIGHT", -2, 2)
+  g:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
+  g:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  g:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  g:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  g:SetScript("OnMouseDown", function() if f.StartSizing then f:StartSizing("BOTTOMRIGHT") end end)
+  g:SetScript("OnMouseUp", function()
+    f:StopMovingOrSizing()
+    local w, h = f:GetWidth(), f:GetHeight()
+    if w and h then d.winSizes[key] = { math.floor(w + 0.5), math.floor(h + 0.5) } end
+    if onResize then onResize(f) end
+  end)
+  f:SetScript("OnSizeChanged", function(self) if onResize then onResize(self) end end)
+  f.grip = g
+  return g
+end
+
 -- ── Pestañas ─────────────────────────────────────────────────────────────────────────────
 -- U.tabs(win, y, { { key, label }, … }, onSelect): planas, con subrayado dorado y contador.
 function U.tabs(parent, y, list, onSelect)

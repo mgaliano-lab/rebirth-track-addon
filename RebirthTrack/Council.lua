@@ -70,6 +70,15 @@ local TX = {
     rAsked = "Los que pidieron (%d)", rBis = "Solo BiS (%d)", rTied = "Los empatados (%d)", rAll = "Toda la banda", rWho = "¿Quiénes tiran?",
     everyone = "toda la banda", chatRound = "[Rebirth Track] Tirada %d por %s: %s (%d s). Cuenta la primera de cada uno.",
     roundOpen = "Tirada %d abierta", roundClosed = "Tirada %d cerrada", waiting = "esperando…", outRound = "fuera",
+    tip_bis = "Es lo mejor para tu personaje en esa ranura.", tip_upgrade = "Te mejora, aunque no sea lo mejor.",
+    tip_offspec = "Para tu otro rol (off-spec).", tip_transmog = "Solo por la apariencia.", tip_pass = "No lo querés.",
+    tipVote = "Tu voto (consejo) para darle el ítem a esta persona. Clic otra vez para sacarlo.",
+    tipGive = "Le adjudica el ítem: con botín maestro se lo entrega; si no, avisa a quién comerciárselo.",
+    tipOpenAll = "Deja que lo pida cualquiera, aunque no sea su tipo de armadura.",
+    tipDe = "Nadie lo quiere: va a desencantar.", tipBank = "Nadie lo quiere: va al banco de la guild.",
+    tipClose = "Termina el reparto para todos.", tipHist = "Lo que recibió cada uno en las últimas 8 semanas.",
+    tipRound = "Habilita una tirada de dados para este ítem: elegís quiénes tiran y cuenta la primera de cada uno.",
+    tipCloseRound = "Cierra la tirada: las que lleguen después no cuentan.",
   },
   en = {
     histBtn = "History", histClick = "Click: see their history",
@@ -95,6 +104,15 @@ local TX = {
     rAsked = "Those who asked (%d)", rBis = "BiS only (%d)", rTied = "The tied ones (%d)", rAll = "Whole raid", rWho = "Who rolls?",
     everyone = "the whole raid", chatRound = "[Rebirth Track] Roll %d for %s: %s (%d s). Only the first roll of each counts.",
     roundOpen = "Roll %d open", roundClosed = "Roll %d closed", waiting = "waiting…", outRound = "out",
+    tip_bis = "Best in slot for your character.", tip_upgrade = "An upgrade, even if not the best.",
+    tip_offspec = "For your other spec.", tip_transmog = "Only for the looks.", tip_pass = "You don't want it.",
+    tipVote = "Your council vote to give the item to this player. Click again to remove it.",
+    tipGive = "Awards the item: with master loot it hands it over; otherwise it says who to trade it to.",
+    tipOpenAll = "Lets anyone ask for it, even if it's not their armor type.",
+    tipDe = "Nobody wants it: disenchant.", tipBank = "Nobody wants it: guild bank.",
+    tipClose = "Ends the council for everyone.", tipHist = "What everyone received in the last 8 weeks.",
+    tipRound = "Opens a dice roll for this item: you pick who rolls and only each one's first roll counts.",
+    tipCloseRound = "Closes the roll: later rolls don't count.",
   },
 }
 local function T(k) local l = ns.lang and ns.lang() or "es"; return (TX[l] or TX.es)[k] or TX.es[k] or k end
@@ -930,6 +948,7 @@ local function createWindow()
       if s then respond(s, sel, k, win.note:GetText()); refresh() end
     end, { h = RESP_H, min = 102, font = "GameFontNormal" })
     b.resp, b.col = k, rgb(KIND_COLOR[k])
+    b.tip = T("tip_" .. k)
     b.SetKind = function(self, kk) self.kind = kk; respStyle(self) end
     b:SetKind(nil)
     if i == 1 then b:SetPoint("TOPLEFT", 12, Y_RESP) else b:SetPoint("LEFT", win.kinds[i - 1], "RIGHT", 6, 0) end
@@ -990,6 +1009,7 @@ local function createWindow()
       if s and r.c then award(s, sel, r.c.name, r.c.kind); refresh() end
     end, { h = 18 })
     r.give:SetPoint("RIGHT", -8, 0)
+    r.vote.tip, r.give.tip = T("tipVote"), T("tipGive")
     win.rows[i] = r
   end
 
@@ -1024,11 +1044,21 @@ local function createWindow()
     local s, n, _, r = openRound()
     if s then closeRound(s, n, r) end
   end)
+  win.roundBtn.tip, win.closeRoundBtn.tip = T("tipRound"), T("tipCloseRound")
   win.roundInfo = U.font(win, "GameFontHighlightSmall", C.amber, "RIGHT")
   win.roundInfo:SetPoint("BOTTOMRIGHT", win.footer, "TOPRIGHT", -12, 6)
-  win.closeAll:SetPoint("RIGHT", -12, 0)
+  win.closeAll:SetPoint("RIGHT", -24, 0)
   win.histBtn = U.button(win.footer, T("histBtn"), nil, function() if ns.openLootHistory then ns.openLootHistory() end end)
   win.histBtn:SetPoint("RIGHT", win.closeAll, "LEFT", -6, 0)
+  win.openAll.tip, win.de.tip, win.bank.tip = T("tipOpenAll"), T("tipDe"), T("tipBank")
+  win.closeAll.tip, win.histBtn.tip = T("tipClose"), T("tipHist")
+  -- Se agranda desde abajo a la derecha: las filas del consejo que entran según el alto.
+  win.fit = MAX_ROWS
+  U.resizable(win, "council", WIN_W, -Y_ROWS + 3 * ROW_H + 41, function(f)
+    win.fit = math.max(1, math.min(MAX_ROWS, math.floor(((f:GetHeight() or WIN_H) + Y_ROWS - 41) / ROW_H)))
+    if refresh then pcall(refresh) end
+  end)
+  win.fit = math.max(1, math.min(MAX_ROWS, math.floor(((win:GetHeight() or WIN_H) + Y_ROWS - 41) / ROW_H)))
   return win
 end
 
@@ -1140,7 +1170,7 @@ function refresh(open)
   local maxVotes = 1
   for _, c in ipairs(list) do maxVotes = math.max(maxVotes, c.votes) end
   for i, r in ipairs(win.rows) do
-    local c = list[i]
+    local c = i <= (win.fit or MAX_ROWS) and list[i] or nil
     r.c = c
     r:SetShown(c and true or false)
     if c then

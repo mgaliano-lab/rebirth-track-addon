@@ -702,6 +702,10 @@ local function build()
   win.splitBtn = U.button(ft, T("splitAlts"), nil, splitPicked); win.splitBtn:SetPoint("LEFT", win.mergeBtn, "RIGHT", 6, 0)
   win.clearBtn = U.button(ft, T("clearSel"), nil, function() picked = {}; refresh() end); win.clearBtn:SetPoint("LEFT", win.splitBtn, "RIGHT", 6, 0)
   win.mergeBtn:Hide(); win.splitBtn:Hide(); win.clearBtn:Hide()
+  -- Se agranda desde abajo a la derecha: entran más filas.
+  local function fit(f) VISIBLE = math.max(5, math.floor(((f:GetHeight() or H) - 33 - 31 - 34 - 20 - 37) / ROW)) end
+  U.resizable(win, "guild", W, 360, function(f) fit(f); if refresh then pcall(refresh) end end)
+  fit(win)
 end
 
 local function open(which)
