@@ -167,7 +167,7 @@ local function highlight(text)
   local me, out = lower(first(UnitName("player"))), {}
   for line in (tostring(text or "") .. "\n"):gmatch("([^\n]*)\n") do
     local l = line:gsub("|", "||")
-    if me ~= "" and lower(line):find(me, 1, true) then l = hex(U.HEX.gold, "▶ " .. l)
+    if me ~= "" and lower(line):find(me, 1, true) then l = hex(U.HEX.gold, U.ICON.play .. " " .. l)
     elseif line:match("^%s*[%u%d][%u%d%s%(%)%–%-%%]+:?%s*$") or line:match("^#") then l = hex(U.HEX.muted, l) end
     out[#out + 1] = l
   end

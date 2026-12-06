@@ -1220,7 +1220,7 @@ local RT = {
     read = "Leer", none = "|cff3fbf3fTodos tienen el rango que les toca.|r", noCode = "Pegá el código del sitio para ver qué cambiar.",
     noPerm = "necesitás ser oficial o Guild Master para cambiar rangos.", bad = "el código no es válido: copialo de nuevo del sitio.",
     pending = "%d por cambiar · un clic por paso", missing = "no está en la guild", ok = "",
-    promote = "Subir a %s", demote = "Bajar a %s", done = "%s: %s → %s.", onlyChanges = "Solo los que cambian",
+    promote = "Subir a %s", demote = "Bajar a %s", done = "%s: %s a %s.", onlyChanges = "Solo los que cambian",
     colWho = "Jugador", colNow = "Ahora", colTo = "Le toca", foot = "Primero los que cambian, después los que están bien.",
   },
   en = {
@@ -1228,7 +1228,7 @@ local RT = {
     read = "Read", none = "|cff3fbf3fEveryone has the right rank.|r", noCode = "Paste the site's code to see what to change.",
     noPerm = "you need to be an officer or Guild Master to change ranks.", bad = "the code isn't valid: copy it again from the site.",
     pending = "%d to change · one click per step", missing = "not in the guild", ok = "",
-    promote = "Promote to %s", demote = "Demote to %s", done = "%s: %s → %s.", onlyChanges = "Only the ones that change",
+    promote = "Promote to %s", demote = "Demote to %s", done = "%s: %s to %s.", onlyChanges = "Only the ones that change",
     colWho = "Player", colNow = "Now", colTo = "Should be", foot = "The ones that change first, then the ones that are fine.",
   },
 }

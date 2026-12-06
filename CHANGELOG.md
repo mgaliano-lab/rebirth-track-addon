@@ -13,6 +13,16 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.1] - 2026-12-06
+
+### Para todos
+
+- Arreglado: la flecha al lado del ganador en **Tiradas** (y en el registro y las reglas de la **Guild**) salía como un cuadradito. Ahora se ve bien.
+
+### Técnico
+
+- La fuente del juego (Friz Quadrata) no trae «→». `U.arrows()` la cambia por la textura de `U.ICON.arrow` al mostrar los textos de Rolls y Guild y los detalles del registro (el dato guardado y el del sitio siguen con «→»). La nota de jefe usa `U.ICON.play` en vez de «▶». Los mensajes que van al chat de banda (consejo) y el aviso de ascensos ya no usan la flecha: no se pueden mandar texturas por el chat.
+
 ## [0.19.0] - 2026-12-06
 
 ### Para todos
