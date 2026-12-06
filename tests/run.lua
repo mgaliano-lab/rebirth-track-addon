@@ -2592,3 +2592,20 @@ do
   assert(not s:find("→", 1, true) and s:find("|T", 1, true), s)
   print("flechas OK")
 end
+
+-- Forever y Retail 12.0: registrar el registro de combate da ADDON_ACTION_FORBIDDEN. Banda no lo pide.
+do
+  local saveCF, saveId, events = CreateFrame, WOW_PROJECT_ID, {}
+  CreateFrame = function(...)
+    local fr = saveCF(...)
+    local reg = fr.RegisterEvent
+    fr.RegisterEvent = function(self, e, ...) events[e] = true; return reg(self, e, ...) end
+    return fr
+  end
+  WOW_PROJECT_ID = 18
+  assert(loadfile("RebirthTrack/Raid.lua"))("RebirthTrack", ns)
+  assert(not events.COMBAT_LOG_EVENT_UNFILTERED, "en Forever no se pide el registro de combate")
+  assert(events.UNIT_SPELLCAST_SUCCEEDED, "los enfriamientos salen de los lanzamientos")
+  CreateFrame, WOW_PROJECT_ID = saveCF, saveId
+  print("banda sin registro de combate OK")
+end

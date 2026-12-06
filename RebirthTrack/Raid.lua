@@ -117,11 +117,15 @@ local function roster()
   return out
 end
 local function chan() return inRaid() and "RAID" or (inGroup() and "PARTY" or nil) end
+-- Retail (12.0) y WoW Forever restringen a los addons: no pueden pedir el registro de combate
+-- (registrarlo da ADDON_ACTION_FORBIDDEN) y no mandan mensajes de addon durante un jefe.
+local RESTRICTED = WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1) or WOW_PROJECT_ID == (WOW_PROJECT_CAMELOT or 18)
 local function raidSend(msg)
   local c = chan()
   if not c then return end
-  if C_ChatInfo and C_ChatInfo.SendAddonMessage then C_ChatInfo.SendAddonMessage(COMM, msg, c)
-  elseif G("SendAddonMessage") then SendAddonMessage(COMM, msg, c) end
+  if RESTRICTED and IsEncounterInProgress and IsEncounterInProgress() then return end
+  if C_ChatInfo and C_ChatInfo.SendAddonMessage then pcall(C_ChatInfo.SendAddonMessage, COMM, msg, c)
+  elseif G("SendAddonMessage") then pcall(SendAddonMessage, COMM, msg, c) end
 end
 
 -- ── Instancia y jefes ────────────────────────────────────────────────────────────────────────
@@ -942,12 +946,23 @@ ns.toggleMarks = toggleMarks
 
 -- ── Eventos del juego ────────────────────────────────────────────────────────────────────────
 local f = CreateFrame("Frame")
+-- Enfriamientos: con el registro de combate donde se puede; donde no (Retail, Forever), con los
+-- lanzamientos de hechizos de la banda (UNIT_SPELLCAST_SUCCEEDED).
 for _, e in ipairs({ "PLAYER_LOGIN", "CHAT_MSG_ADDON", "ENCOUNTER_START", "ENCOUNTER_END", "READY_CHECK", "READY_CHECK_CONFIRM",
-  "GROUP_ROSTER_UPDATE", "COMBAT_LOG_EVENT_UNFILTERED" }) do f:RegisterEvent(e) end
+  "GROUP_ROSTER_UPDATE", RESTRICTED and "UNIT_SPELLCAST_SUCCEEDED" or "COMBAT_LOG_EVENT_UNFILTERED" }) do f:RegisterEvent(e) end
 f:SetScript("OnEvent", function(_, event, ...)
   if event == "COMBAT_LOG_EVENT_UNFILTERED" then
     local info = { (CombatLogGetCurrentEventInfo and CombatLogGetCurrentEventInfo()) }
     if info[2] == "SPELL_CAST_SUCCESS" or info[2] == "SPELL_RESURRECT" then onCast(info[5], info[12], info[13]) end
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    local unit, _, spellId = ...
+    -- Solo la banda (no target, placas…); en un raid también llegan party1…: onCast pisa la misma hora.
+    if type(unit) ~= "string" or not (unit == "player" or unit:match("^raid%d+$") or unit:match("^party%d$")) then return end
+    pcall(function() -- en 12.0 algunos valores de otros jugadores vienen «secretos»: si no se pueden usar, se saltea
+      local name = GetUnitName and GetUnitName(unit, true) or UnitName(unit)
+      local sname = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellId)) or (GetSpellInfo and GetSpellInfo(spellId))
+      onCast(name, spellId, sname or "")
+    end)
   elseif event == "CHAT_MSG_ADDON" then
     local prefix, msg, channel, sender = ...
     if prefix ~= COMM or (channel ~= "RAID" and channel ~= "PARTY" and channel ~= "INSTANCE_CHAT") or type(msg) ~= "string" then return end
