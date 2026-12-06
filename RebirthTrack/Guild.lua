@@ -313,7 +313,6 @@ local function demote(full)
   if not call(G("CanGuildDemote")) then say(T("noPerm")); return end
   call(G("GuildDemote"), full)
 end
-StaticPopupDialogs = StaticPopupDialogs or {}
 StaticPopupDialogs["REBIRTHTRACK_GUILD_KICK"] = {
   text = "%s", button1 = YES or "Sí", button2 = NO or "No", timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   OnAccept = function(_, data) call(G("GuildUninvite"), data) end,
