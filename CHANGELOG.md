@@ -13,6 +13,20 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.17.0] - 2026-12-06
+
+### Para todos
+
+- **Eventos (/rt eventos): cómo vas**: además de la rama elegís **Voy**, **Tarde**, **Tentativo** o **Banca**. Si ya estás anotado, tocar uno lo cambia en el momento. Y está **No voy**, para avisar que no vas.
+- **No te pide anotarte si ya lo estás**: si te anotaste por Discord o la web, o con otro personaje de tu cuenta, el addon te lo dice («Ya estás anotado con…») y no te marca el evento como pendiente.
+- La lista muestra quién llega **tarde**, los **tentativos** aparte y quiénes **no van**. Todo queda en sincronía con Discord y la web.
+
+### Técnico
+
+- `es1` suma la intención (`y/l/t/b`) en el campo 11 y el estado `n` (no voy). `ev1` lee la intención por persona (campo 11) y los ausentes (campo 12) del sitio 0.9.75.
+- `myStatus(e)` junta la línea propia, la lista del sitio y los otros personajes de la cuenta (`eventsData.mine`, que se guarda al entrar y al anotarse). Lo más nuevo manda: lo local contra `e.changed` del sitio. La usan el detalle, el botón de cada evento y el aviso del mosaico.
+- Si una línea nueva cae en el mismo segundo que la anterior, la hora sube uno (`newer()`), también al anotarse; así cambiar la asistencia enseguida no se pierde.
+
 ## [0.16.6] - 2026-12-06
 
 ### Para todos

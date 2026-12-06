@@ -2034,7 +2034,7 @@ do
   local r = E.signUp(54, "combat", false)
   assert(r and r.state == "a", "anotado")
   local sent = lastSent("^S;es1;54;")
-  assert(sent == "S;es1;54;Player-6065-044C2423;Roguebash;Nightslayer;ROGUE;combat;" .. now .. ";a;0", tostring(sent))
+  assert(sent == "S;es1;54;Player-6065-044C2423;Roguebash;Nightslayer;ROGUE;combat;" .. now .. ";a;0;y", tostring(sent))
   assert(E.mySignup(54).spec == "combat", "la ve como propia")
   assert(ns.eventsBadge() == 0, "ya anotado: sin aviso en el mosaico")
   -- Bajarse en el mismo segundo: gana igual (la hora sube uno).
@@ -2043,8 +2043,33 @@ do
   assert(x and x.state == "x" and x.at == now + 1, "baja")
   local _, ps, pa = E.pick()
   assert(ps == nil and pa == false, "al bajarse se olvida la rama y el alternativo: al volver se pregunta todo")
-  assert(lastSent("^S;es1;54;Player%-6065%-044C2423;.*;x;0$"), "la baja sale por el canal")
+  -- Asistencia (Raid-Helper): anotarse tarde, «no voy» y volver.
+  local lt = E.signUp(54, "combat", false, "l")
+  assert(lt and lt.intent == "l" and lt.at == now + 2, "anotado como tarde (gana a la baja del mismo segundo)")
+  assert(lastSent("^S;es1;54;.*;a;0;l$"), "la intención viaja en el campo 11")
+  local ab = E.absent(54)
+  assert(ab and ab.state == "n", "no voy")
+  assert(lastSent("^S;es1;54;.*;n;0;y$"), "la ausencia viaja por el canal")
+  assert(E.myStatus(E.events()[1]).kind == "absent", "figura como ausente")
+  assert(ns.eventsBadge() == 0, "ausente: no hay que avisarle que se anote")
+  local back = E.signUp(54, "combat", false, "y")
+  assert(back and back.state == "a" and E.myStatus(E.events()[1]).kind == "pending", "se vuelve a anotar")
+  E.leave(54)
+  assert(lastSent("^S;es1;54;Player%-6065%-044C2423;.*;x;0;y$"), "la baja sale por el canal")
   assert(ns.eventsBadge() == 1, "evento abierto sin anotarse")
+  -- Del sitio: intenciones (campo 11) y ausentes (12); un addon viejo los ignora.
+  local pe = E.parseEv("ev1;99;1;2;o;X;Y;1/1/3;0/0/1;Aa_Bb:t:protection:m,Cc:d:combat:b;yt;Dd_Ee,Ff")
+  assert(pe.people[1].intent == "y" and pe.people[2].intent == "t", "intención por persona")
+  assert(#pe.absent == 2 and pe.absent[1] == "Dd Ee", "ausentes")
+  assert(E.parseEv("ev1;99;1;2;o;X;Y;1/1/3;0/0/1;Aa:t:protection:m").people[1].intent == "y", "sin campo 11: voy")
+  -- Anotado con otro personaje de la cuenta (por Discord o la web): no le pide anotarse de nuevo.
+  E.store().mine["Player-6065-0OTRO"] = "Mainz"
+  local ev2 = "ev1;55;" .. (now - 10) .. ";" .. (now + 86400) .. ";o;Otro;Z;1/1/3;0/0/1;Mainz_Apellido:d:fire:m;y;"
+  assert(E.acceptEv(ev2), "evento 55")
+  local st
+  for _, x in ipairs(E.events()) do if x.id == 55 then st = E.myStatus(x) end end
+  assert(st and st.kind == "other" and st.name == "Mainz Apellido", "lo reconoce por otro personaje de la cuenta")
+  E.store().mine["Player-6065-0OTRO"] = nil; E.store().defs["55"] = nil
   -- La de otro miembro, por el canal: se guarda con «@remitente;» (así el sitio sabe por dónde llegó).
   local other = "es1;54;Player-6065-0411;Healz;Nightslayer;PRIEST;holy;" .. (now - 50) .. ";a;1"
   fire("CHAT_MSG_ADDON", "RTK1", "S;" .. other, "GUILD", "Healz-Nightslayer")
