@@ -13,6 +13,17 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.16.6] - 2026-12-06
+
+### Para todos
+
+- **Eventos (/rt eventos)**: si te das de baja y te volvés a anotar, el addon te pregunta de nuevo cómo vas (rama y si es alternativo) en vez de reusar lo que habías marcado antes. Con la doble spec, cada evento puede ser distinto.
+
+### Técnico
+
+- `leave()` limpia `pickSpec`/`wantAlt` de la ventana si la baja es del evento abierto. El estado de la ventana (`win, sel, wantAlt, pickSpec`) se declara antes de `signUp`/`leave`, para que no queden como globales.
+- `ns._events.pick()` expone ese estado a los tests; `tests/run.lua` verifica que la baja lo olvida.
+
 ## [0.16.5] - 2026-12-06
 
 ### Para todos

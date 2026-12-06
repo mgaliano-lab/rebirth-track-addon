@@ -2038,8 +2038,11 @@ do
   assert(E.mySignup(54).spec == "combat", "la ve como propia")
   assert(ns.eventsBadge() == 0, "ya anotado: sin aviso en el mosaico")
   -- Bajarse en el mismo segundo: gana igual (la hora sube uno).
+  E.pick(54, "combat", true)
   local x = E.leave(54)
   assert(x and x.state == "x" and x.at == now + 1, "baja")
+  local _, ps, pa = E.pick()
+  assert(ps == nil and pa == false, "al bajarse se olvida la rama y el alternativo: al volver se pregunta todo")
   assert(lastSent("^S;es1;54;Player%-6065%-044C2423;.*;x;0$"), "la baja sale por el canal")
   assert(ns.eventsBadge() == 1, "evento abierto sin anotarse")
   -- La de otro miembro, por el canal: se guarda con «@remitente;» (así el sitio sabe por dónde llegó).
