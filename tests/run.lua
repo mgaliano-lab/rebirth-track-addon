@@ -769,6 +769,40 @@ fire("CHAT_MSG_WHISPER", "4 mejora la quiero", "Tanque-Nightslayer")
 assert(s.items[4].responses["Tanque-Nightslayer"].kind == "upgrade" and s.items[4].responses["Tanque-Nightslayer"].note == "la quiero")
 C_ChatInfo.SendAddonMessage = function(p, msg, chan) table.insert(sentAddon, { p, msg, chan }) end
 
+-- Tiradas de dados que habilita el master looter: una por vez, para quienes elige; cuenta la primera.
+do
+  local R = ns._rolls
+  RebirthTrackDB.rollsLog = nil
+  local opts = LC.roundChoices(s, 4)
+  assert(opts[1][2][1] == "tanque" and opts[#opts][2] == nil, "los que pidieron y toda la banda")
+  local r1 = LC.startRound(s, 4, { "tanque", "roguebash" })
+  assert(r1 and r1.r == 1 and #lc("^ln1;") == 1 and lc("^ln1;")[1]:match(";4;1;tanque,roguebash;60$"), lc("^ln1;")[1])
+  assert(said[#said][1]:find("Tirada 1", 1, true), said[#said][1])
+  for _, m in ipairs({ "Tanque rolls 50 (1-100)", "Tanque rolls 99 (1-100)", "Healz rolls 80 (1-100)", "Roguebash rolls 30 (1-50)" }) do fire("CHAT_MSG_SYSTEM", m) end
+  local by, top = LC.roundResult(r1)
+  assert(by.tanque == 50 and by.healz == nil and by.roguebash == nil and not r1.closed, "solo la primera de los habilitados: " .. tostring(by.tanque) .. " " .. #r1.rolls .. " " .. tostring(r1.closed))
+  local e = R.log()[#R.log()]
+  assert(e.k == "ml" and e.round == 1 and e.ch[2].nc == "rep" and e.ch[3].nc == "out" and e.ch[4].nc == "rng", "las demás no cuentan, con el motivo")
+  fire("CHAT_MSG_SYSTEM", "Roguebash rolls 70 (1-100)")
+  assert(r1.closed, "tiraron todos: se cierra sola")
+  by, top = LC.roundResult(r1)
+  assert(top[1] == "roguebash" and by.roguebash == 70)
+  fire("CHAT_MSG_SYSTEM", "Tanque rolls 100 (1-100)")
+  assert(R.log()[#R.log()].ch[#R.log()[#R.log()].ch].nc == "late", "después del cierre no cuenta")
+  assert(LC.roundResult(r1).tanque == 50)
+  -- Para volver a tirar, el master looter habilita otra.
+  local r2 = LC.startRound(s, 4, nil)
+  assert(r2.r == 2 and s.items[4].rounds[2] == r2)
+  fire("CHAT_MSG_SYSTEM", "Tanque rolls 12 (1-100)")
+  assert(LC.roundResult(r2).tanque == 12, "la tirada 2 cuenta de nuevo")
+  LC.closeRound(s, 4, r2)
+  -- Lo de otro master looter llega por el canal.
+  fire("CHAT_MSG_ADDON", "RTLC", "D;" .. sid .. ";4;3;healz;60", "RAID", "Healz-Nightslayer") -- no es el ML: no
+  assert(not s.items[4].rounds[3], "solo el master looter habilita")
+  R.refresh(); LC.refresh(true)
+  print("tiradas del master looter OK")
+end
+
 -- Cerrar, y tras un /reload el estado se arma de nuevo con lo anotado.
 click("Cerrar reparto")
 assert(not LC.current(), "cerrado")
@@ -2646,6 +2680,7 @@ end
 do
   RebirthTrackDB.rollsLog = nil
   local R = ns._rolls
+  local method = GetLootMethod; GetLootMethod = function() return "group" end -- sin botín maestro: las sueltas cuentan
   R.onRoll("Ana rolls 91 (1-100)"); R.onRoll("Beto rolls 12 (1-100)"); R.onRoll("Ceci rolls 50 (1-100)")
   R.open()
   local t = R.log()[#R.log()]
@@ -2655,6 +2690,10 @@ do
   assert(a and b and c and a < b and b < c, "orden cronológico: " .. s)
   assert(s:find("ChatFrameExpandArrow", 1, true) > b, "la última (Ceci) va resaltada")
   assert(s:find(date("%H:%M", t.ch[1].at), 1, true), "con la hora")
+  GetLootMethod = method
+  R.onRoll("Dani rolls 77 (1-100)")
+  local d = R.log()[#R.log()].ch
+  assert(d[#d].nc == "none", "con botín maestro, una suelta no cuenta")
   print("tiradas en orden OK")
 end
 

@@ -22,6 +22,12 @@
 --   la1;ml;hora;reparto;n;a quién (vacío = nadie);respuesta;ml | trade | de | bank;quién adjudicó
 --   lo1;ml;hora;reparto;n          (el ML abrió el ítem a todos: cualquiera responde aunque no sea su armadura)
 --   lx1;ml;hora;reparto                                                            (se cerró)
+--   ln1;ml;hora;reparto;n;tirada;quiénes (nombres cortos en minúscula, «,»; vacío = toda la banda);segundos
+--   le1;ml;hora;reparto;n;tirada                                       (el master looter cerró esa tirada)
+--   lt1;ml;hora;reparto;n;tirada;quién;número;marca   (lo ve cada addon en el chat; «» cuenta, rep = otra vez,
+--                                                      out = no habilitado, late = después del cierre, rng = otro rango)
+-- Tiradas de dados: una por ítem que salió y no se entregó. Solo el master looter las habilita («D;…»), elige
+-- quiénes tiran y cuenta la primera 1-100 de cada uno; para volver a tirar habilita otra («E;…» la cierra).
 -- Por el canal va lo mismo sin tipo, dueño ni hora: "S;…" (lc1, con el GUID del ML al final), "I;…",
 -- "R;…", "V;…", "A;…", "O;reparto;n", "X;reparto" y "Q;reparto" (el que llegó tarde pide que se lo manden de nuevo).
 -- Los jugadores son «Nombre-Reino» (el reino sin espacios, como lo da el juego).
@@ -36,6 +42,7 @@ local PREFIX = "RTLC"
 local KINDS = { "bis", "upgrade", "offspec", "transmog", "pass" }
 local KIND_ORDER = { bis = 1, upgrade = 2, offspec = 3, transmog = 4, pass = 5 }
 local MAX_LINES, MAX_ROWS, KEEP_OPEN = 4000, 20, 6 * 3600
+local FOREVER = WOW_PROJECT_ID == (WOW_PROJECT_CAMELOT or 18) -- WoW Forever: no existe desencantar
 local RESTRICTED = WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1) or WOW_PROJECT_ID == (WOW_PROJECT_CAMELOT or 18)
 
 local TX = {
@@ -59,6 +66,10 @@ local TX = {
     openAll = "Abrir a todos", opened2 = "Abierto a todos", offArmor = "otra armadura",
     cloth = "tela", leather = "cuero", mail = "malla", plate = "placa",
     colPlayer = "Jugador", colResp = "Respuesta", colIlvl = "ilvl", colHas = "Tiene", colRecv = "Recib.", colVotes = "Votos",
+    colDice = "Dados", roundBtn = "Habilitar tirada", roundAgain = "Habilitar otra tirada", closeRound = "Cerrar tirada",
+    rAsked = "Los que pidieron (%d)", rBis = "Solo BiS (%d)", rTied = "Los empatados (%d)", rAll = "Toda la banda", rWho = "¿Quiénes tiran?",
+    everyone = "toda la banda", chatRound = "[Rebirth Track] Tirada %d por %s: %s (%d s). Cuenta la primera de cada uno.",
+    roundOpen = "Tirada %d abierta", roundClosed = "Tirada %d cerrada", waiting = "esperando…", outRound = "fuera",
   },
   en = {
     histBtn = "History", histClick = "Click: see their history",
@@ -80,6 +91,10 @@ local TX = {
     openAll = "Open to all", opened2 = "Open to everyone", offArmor = "other armor",
     cloth = "cloth", leather = "leather", mail = "mail", plate = "plate",
     colPlayer = "Player", colResp = "Response", colIlvl = "ilvl", colHas = "Has", colRecv = "Recv.", colVotes = "Votes",
+    colDice = "Dice", roundBtn = "Open a roll", roundAgain = "Open another roll", closeRound = "Close roll",
+    rAsked = "Those who asked (%d)", rBis = "BiS only (%d)", rTied = "The tied ones (%d)", rAll = "Whole raid", rWho = "Who rolls?",
+    everyone = "the whole raid", chatRound = "[Rebirth Track] Roll %d for %s: %s (%d s). Only the first roll of each counts.",
+    roundOpen = "Roll %d open", roundClosed = "Roll %d closed", waiting = "waiting…", outRound = "out",
   },
 }
 local function T(k) local l = ns.lang and ns.lang() or "es"; return (TX[l] or TX.es)[k] or TX.es[k] or k end
@@ -252,7 +267,8 @@ local function getSession(sid) return state.sessions[sid] end
 local function getItem(sid, n)
   local s = state.sessions[sid]
   if not s then return nil end
-  s.items[n] = s.items[n] or { n = n, responses = {}, votes = {} }
+  s.items[n] = s.items[n] or { n = n, responses = {}, votes = {}, rounds = {} }
+  s.items[n].rounds = s.items[n].rounds or {}
   return s.items[n]
 end
 
@@ -282,13 +298,24 @@ local function apply(kind, owner, at, f)
     it.award = { to = f[3], kind = f[4], how = f[5], by = f[6], at = at }
   elseif kind == "lo1" then
     it.open = true
+  elseif kind == "ln1" then
+    local who
+    if (f[4] or "") ~= "" then who = {}; for w in f[4]:gmatch("[^,]+") do who[w] = true end end
+    local r = tonumber(f[3]) or (#it.rounds + 1)
+    it.rounds[r] = { r = r, who = who, at = at, secs = tonumber(f[5]) or 60, rolls = {} }
+  elseif kind == "le1" then
+    local r = it.rounds[tonumber(f[3]) or 0]
+    if r then r.closed = r.closed or at end
+  elseif kind == "lt1" then
+    local r = it.rounds[tonumber(f[3]) or 0]
+    if r then table.insert(r.rolls, { w = f[4], n = tonumber(f[5]) or 0, flag = f[6] or "", at = at }) end
   end
 end
 
 -- Anota una línea (si no estaba) y la aplica.
 local function record(kind, owner, payload, at)
   local key = kind .. ";" .. owner .. ";" .. payload
-  if kind == "lv1" or kind == "lr1" then key = key .. ";" .. (at or time()) end -- votos y respuestas pueden cambiar
+  if kind == "lv1" or kind == "lr1" or kind == "lt1" then key = key .. ";" .. (at or time()) end -- votos, respuestas y dados se repiten
   if seen[key] then return false end
   seen[key] = true
   local t = math.floor(at or time())
@@ -306,7 +333,7 @@ local function rebuild()
     local kind, owner, at, payload = line:match("^(l%a1);([^;]*);(%d+);(.*)$")
     if kind then
       local key = kind .. ";" .. owner .. ";" .. payload
-      if kind == "lv1" or kind == "lr1" then key = key .. ";" .. at end
+      if kind == "lv1" or kind == "lr1" or kind == "lt1" then key = key .. ";" .. at end
       seen[key] = true
       apply(kind, owner, tonumber(at), split(payload))
     end
@@ -466,7 +493,7 @@ end
 local function award(s, n, winner, kind, how)
   local it = s and s.items[n]
   if not it or not isML(s) then return end
-  how = how or (winner ~= "" and (masterLoot() and "ml" or "trade")) or "de"
+  how = how or (winner ~= "" and (masterLoot() and "ml" or "trade")) or (FOREVER and "bank" or "de")
   local p = table.concat({ s.sid, n, tok(winner), kind or "", how, meFull() }, ";")
   record("la1", s.ml, p)
   send("A;" .. p)
@@ -491,6 +518,136 @@ local function closeSession(s)
   record("lx1", s.ml, s.sid)
   send("X;" .. s.sid)
   say(T("closed"))
+end
+
+-- ── Tiradas de dados que habilita el master looter ─────────────────────────────────────
+local ROUND_SECS, LATE = 60, 30
+local function lkey(name) return short(name):lower() end
+local function roundIsOpen(r, now)
+  return r and not r.closed and (now or time()) <= r.at + r.secs
+end
+-- La tirada abierta del reparto (hay una sola a la vez): reparto, n, ítem y tirada.
+local function openRound(now)
+  local s = current()
+  if not s then return nil end
+  for n, it in pairs(s.items) do
+    for _, r in pairs(it.rounds or {}) do if roundIsOpen(r, now) then return s, n, it, r end end
+  end
+  return nil
+end
+-- La última que se cerró hace poco (para marcar «después del cierre»).
+local function recentRound(now)
+  local s = current()
+  if not s then return nil end
+  local best
+  for n, it in pairs(s.items) do
+    for _, r in pairs(it.rounds or {}) do
+      local ends = r.closed or (r.at + r.secs)
+      if now - ends <= LATE and (not best or ends > best.ends) then best = { n = n, it = it, r = r, ends = ends } end
+    end
+  end
+  if best then return s, best.n, best.it, best.r end
+end
+-- Lo que sacó cada uno en esa tirada (la primera que cuenta) y quién va ganando.
+local function roundResult(r)
+  local by, best, top = {}, -1, {}
+  for _, t in ipairs(r and r.rolls or {}) do
+    if t.flag == "" and not by[t.w] then
+      by[t.w] = t.n
+      if t.n > best then best, top = t.n, { t.w } elseif t.n == best then top[#top + 1] = t.w end
+    end
+  end
+  return by, top, best >= 0 and best or nil
+end
+local function closeRound(s, n, r)
+  if not s or not isML(s) or not r or r.closed then return end
+  local p = table.concat({ s.sid, n, r.r }, ";")
+  record("le1", s.ml, p)
+  send("E;" .. p)
+  if refresh then refresh() end
+end
+-- Quiénes pueden tirar según lo que elige el master looter.
+local function roundChoices(s, n)
+  local it = s and s.items[n]
+  if not it then return {} end
+  local asked, bis = {}, {}
+  for name, rr in pairs(it.responses) do
+    if rr.kind ~= "pass" then asked[#asked + 1] = lkey(name) end
+    if rr.kind == "bis" then bis[#bis + 1] = lkey(name) end
+  end
+  table.sort(asked); table.sort(bis)
+  local out = {}
+  if #asked > 0 then out[#out + 1] = { T("rAsked"):format(#asked), asked } end
+  if #bis > 0 and #bis < #asked then out[#out + 1] = { T("rBis"):format(#bis), bis } end
+  it.rounds = it.rounds or {}
+  local last = it.rounds[#it.rounds]
+  if last and not roundIsOpen(last) then
+    local _, top = roundResult(last)
+    if #top > 1 then out[#out + 1] = { T("rTied"):format(#top), top } end
+  end
+  out[#out + 1] = { T("rAll"), nil }
+  return out
+end
+local function startRound(s, n, who)
+  local it = s and s.items[n]
+  if not it or not isML(s) or it.award or s.closed then return nil end
+  it.rounds = it.rounds or {}
+  local _, on, _, open = openRound()
+  if open then closeRound(s, on, open) end
+  local r = #it.rounds + 1
+  local p = table.concat({ s.sid, n, r, who and table.concat(who, ",") or "", ROUND_SECS }, ";")
+  record("ln1", s.ml, p)
+  send("D;" .. p)
+  local names = {}
+  for _, w in ipairs(who or {}) do names[#names + 1] = w:sub(1, 1):upper() .. w:sub(2) end
+  chat(T("chatRound"):format(r, linkOf(it.item), who and table.concat(names, ", ") or T("everyone"), ROUND_SECS))
+  local round = it.rounds[r]
+  C_Timer.After(ROUND_SECS + 1, function() if not round.closed and time() >= round.at + round.secs then closeRound(s, n, round) end end)
+  if ns.rollsRound then pcall(ns.rollsRound, { s = s, n = n, it = it, r = round, link = linkOf(it.item) }) end
+  if refresh then refresh() end
+  return round
+end
+local function canRoll(r, name)
+  if not roundIsOpen(r) then return false end
+  local k = lkey(name or UnitName("player"))
+  if r.who and not r.who[k] then return false end
+  local by = roundResult(r)
+  return by[k] == nil
+end
+
+-- Una tirada del chat (/roll) — Rolls.lua la pasa por acá antes que nada. Si hay una tirada habilitada,
+-- se anota en ella con su marca; con botín maestro y sin tirada habilitada, no cuenta.
+function ns.councilRoll(who, num, lo, hi)
+  local now = time()
+  local s, n, it, r = openRound(now)
+  local flag
+  if r then
+    local k = lkey(who)
+    if r.who and not r.who[k] then flag = "out"
+    elseif lo ~= 1 or hi ~= 100 then flag = "rng"
+    elseif roundResult(r)[k] ~= nil then flag = "rep"
+    else flag = "" end
+  else
+    s, n, it, r = recentRound(now)
+    if r then flag = "late" end
+  end
+  if not r then return masterLoot() and { none = true } or nil end
+  record("lt1", s.ml, table.concat({ s.sid, n, r.r, lkey(who), num, flag }, ";"), now)
+  if flag == "" and isML(s) and r.who then
+    local by, all = roundResult(r), true
+    for w in pairs(r.who) do if by[w] == nil then all = false end end
+    if all then closeRound(s, n, r) end
+  end
+  if refresh then refresh() end
+  return { s = s, n = n, it = it, r = r, flag = flag, link = linkOf(it.item) }
+end
+function ns.councilRoundState(sid, n, round)
+  local s = state.sessions[sid]
+  local it = s and s.items[n]
+  local r = it and it.rounds[round]
+  if not r then return nil end
+  local by, top, best = roundResult(r)
+  return { open = roundIsOpen(r), canRoll = canRoll(r), by = by, top = top, best = best, who = r.who, awarded = it.award ~= nil }
 end
 
 -- Mensaje de otro addon.
@@ -530,6 +687,12 @@ local function onMessage(prefix, msg, chan, sender)
   elseif kind == "V" and full(f[3]):lower() == sender:lower() and isCouncil(s, sender) then record("lv1", s.ml, rest)
   elseif kind == "A" and fromML then record("la1", s.ml, rest)
   elseif kind == "X" and fromML then record("lx1", s.ml, s.sid)
+  elseif kind == "D" and fromML then
+    local isNew = record("ln1", s.ml, rest)
+    local it = s.items[tonumber(f[2]) or 0]
+    local r = it and it.rounds[tonumber(f[3]) or 0]
+    if isNew and r and ns.rollsRound then pcall(ns.rollsRound, { s = s, n = tonumber(f[2]), it = it, r = r, link = linkOf(it.item) }) end
+  elseif kind == "E" and fromML then record("le1", s.ml, rest)
   elseif kind == "Q" and isML(s) then
     send("S;" .. payloadS(s, s.ml))
     for n, it in pairs(s.items) do
@@ -784,7 +947,7 @@ local function createWindow()
   win.councilTitle = U.font(win, "GameFontNormalSmall", C.muted, "LEFT")
   win.councilTitle:SetPoint("LEFT", win, "TOPLEFT", 12, Y_COUNCIL - 12)
   local cols = { { "player", 0, T("colPlayer") }, { "resp", 82, T("colResp") }, { "ilvl", 40, T("colIlvl"), "RIGHT" },
-    { "has", 44, T("colHas") }, { "recv", 50, T("colRecv"), "RIGHT" }, { "votes", 66, T("colVotes") }, { "act", 118, "" } }
+    { "has", 44, T("colHas") }, { "recv", 50, T("colRecv"), "RIGHT" }, { "votes", 66, T("colVotes") }, { "dice", 74, T("colDice") }, { "act", 118, "" } }
   win.thead = U.tableHeader(win, cols, WIN_W - 2, Y_THEAD)
   local pos = win.thead.pos
   win.rows = {}
@@ -803,7 +966,7 @@ local function createWindow()
     r.info = U.font(r, "GameFontHighlightSmall", C.muted, "LEFT")
     r.info:SetPoint("LEFT", r.name, "RIGHT", 6, 0); r.info:SetPoint("RIGHT", r, "LEFT", pos.resp.x, 0)
     if r.info.SetWordWrap then r.info:SetWordWrap(false) end
-    r.respT = cell("resp"); r.ilvl = cell("ilvl"); r.recv = cell("recv")
+    r.respT = cell("resp"); r.ilvl = cell("ilvl"); r.recv = cell("recv"); r.diceT = cell("dice")
     r.has = U.icon(r, 16); r.has:SetPoint("LEFT", 8 + pos.has.x, 0)
     r.bar = U.bar(r, 34, 4); r.bar:SetPoint("LEFT", 8 + pos.votes.x, 0)
     r.votesT = U.font(r, "GameFontHighlightSmall", C.text, "LEFT"); r.votesT:SetPoint("LEFT", r.bar, "RIGHT", 6, 0)
@@ -836,6 +999,33 @@ local function createWindow()
   win.de = U.button(win.footer, T("de"), nil, function() local s = viewSession(); if s then award(s, sel, "", "", "de"); refresh() end end)
   win.bank = U.button(win.footer, T("bank"), nil, function() local s = viewSession(); if s then award(s, sel, "", "", "bank"); refresh() end end)
   win.closeAll = U.button(win.footer, T("close"), "dng", function() closeSession(viewSession()); refresh() end)
+  -- Tiradas de dados (master looter): elegir quiénes tiran y cerrarla.
+  win.roundMenu = CreateFrame("Frame", nil, win)
+  win.roundMenu:SetFrameStrata("DIALOG"); win.roundMenu:SetSize(190, 10); win.roundMenu:Hide()
+  U.fill(win.roundMenu, C.strip, 1); U.edge(win.roundMenu, C.gold, 1)
+  win.roundMenu.title = U.font(win.roundMenu, "GameFontHighlightSmall", C.muted, "LEFT"); win.roundMenu.title:SetPoint("TOPLEFT", 8, -8)
+  win.roundMenu.btns = {}
+  win.roundBtn = U.button(win.footer, T("roundBtn"), "pri", function(self)
+    local s = viewSession()
+    local m = win.roundMenu
+    if m:IsShown() then m:Hide(); return end
+    local opts = roundChoices(s, win.curN)
+    for _, b in ipairs(m.btns) do b:Hide() end
+    m.title:SetText(T("rWho"))
+    for i, o in ipairs(opts) do
+      local b = m.btns[i] or U.button(m, "", nil, nil, { w = 174 }); m.btns[i] = b
+      b:SetLabel(o[1]); b:ClearAllPoints(); b:SetPoint("TOPLEFT", 8, -26 - (i - 1) * 24); b:Show()
+      b:SetScript("OnClick", function() m:Hide(); startRound(viewSession(), win.curN, o[2]) end)
+    end
+    m:SetHeight(34 + #opts * 24)
+    m:ClearAllPoints(); m:SetPoint("BOTTOMLEFT", self, "TOPLEFT", 0, 4); m:Show()
+  end)
+  win.closeRoundBtn = U.button(win.footer, T("closeRound"), nil, function()
+    local s, n, _, r = openRound()
+    if s then closeRound(s, n, r) end
+  end)
+  win.roundInfo = U.font(win, "GameFontHighlightSmall", C.amber, "RIGHT")
+  win.roundInfo:SetPoint("BOTTOMRIGHT", win.footer, "TOPRIGHT", -12, 6)
   win.closeAll:SetPoint("RIGHT", -12, 0)
   win.histBtn = U.button(win.footer, T("histBtn"), nil, function() if ns.openLootHistory then ns.openLootHistory() end end)
   win.histBtn:SetPoint("RIGHT", win.closeAll, "LEFT", -6, 0)
@@ -987,6 +1177,17 @@ function refresh(open)
       r.recv:SetText((c.attended > 0 or c.received > 0) and T("hist"):format(c.received, c.attended) or hexText(U.HEX.muted, "·"))
       r.bar:SetValue(c.votes / maxVotes, C.gold)
       r.votesT:SetText(tostring(c.votes))
+      local dice = {}
+      for _, rd in ipairs(it.rounds or {}) do
+        local by, top = roundResult(rd)
+        local v = by[lkey(c.name)]
+        local lead = v and #top >= 1 and top[1] == lkey(c.name) and rd == it.rounds[#it.rounds]
+        if v then dice[#dice + 1] = lead and hexText(U.HEX.gold, tostring(v)) or tostring(v)
+        elseif rd.who and not rd.who[lkey(c.name)] then dice[#dice + 1] = hexText(U.HEX.muted, "—")
+        elseif roundIsOpen(rd) then dice[#dice + 1] = hexText(U.HEX.amber, "…")
+        else dice[#dice + 1] = hexText(U.HEX.muted, "·") end
+      end
+      r.diceT:SetText(table.concat(dice, " "))
       r.vote:SetText(r.voted and T("unvote") or T("vote"))
       r.vote:SetKind(r.voted and "on" or nil)
       r.vote:SetShown(not it.award and not s.closed)
@@ -1000,12 +1201,25 @@ function refresh(open)
 
   -- Barra de abajo (master looter).
   local mlOpen = ml and has and not it.award and not s.closed and true or false
-  win.de:SetText(T("de")); win.de:SetShown(mlOpen)
+  win.curN = n
+  local rounds = has and it.rounds or {}
+  local lastR = rounds[#rounds]
+  local openNow = lastR and roundIsOpen(lastR)
+  win.roundBtn:SetText(#rounds > 0 and T("roundAgain") or T("roundBtn"))
+  win.roundBtn:SetShown(mlOpen and not openNow and true or false)
+  win.closeRoundBtn:SetText(T("closeRound")); win.closeRoundBtn:SetShown(mlOpen and openNow and true or false)
+  if not mlOpen then win.roundMenu:Hide() end
+  if lastR then
+    local _, top, best = roundResult(lastR)
+    local tail = best and (" · " .. table.concat(top, ", ") .. " " .. best) or ""
+    win.roundInfo:SetText((openNow and T("roundOpen") or T("roundClosed")):format(lastR.r) .. tail)
+  else win.roundInfo:SetText("") end
+  win.de:SetText(T("de")); win.de:SetShown(mlOpen and not FOREVER)
   win.openAll:SetText(T("openAll")); win.openAll:SetShown(mlOpen and need and not it.open and true or false)
   win.bank:SetText(T("bank")); win.bank:SetShown(mlOpen)
   win.closeAll:SetText(T("close")); win.closeAll:SetShown(ml and not s.closed and true or false)
   local x = 12
-  for _, b in ipairs({ win.openAll, win.de, win.bank }) do
+  for _, b in ipairs({ win.roundBtn, win.closeRoundBtn, win.openAll, win.de, win.bank }) do
     if b:IsShown() then
       b:ClearAllPoints(); b:SetPoint("LEFT", win.footer, "LEFT", x, 0)
       x = x + (b:GetWidth() or 0) + 6
@@ -1040,4 +1254,5 @@ ef:SetScript("OnEvent", function(_, e, ...) local fn = ON[e]; if fn then fn(...)
 ns._council = { state = state, rebuild = rebuild, current = current, candidates = candidates, onMessage = onMessage,
   onWhisper = onWhisper, openSession = openSession, respond = respond, vote = vote, award = award,
   closeSession = closeSession, equippedFor = equippedFor, refresh = function(o) return refresh(o) end,
-  pending = function() return pendingLoot end, openToAll = openToAll, canUse = canUse, allowed = allowed, setBlocked = function(v) blocked = v end }
+  pending = function() return pendingLoot end, startRound = startRound, closeRound = closeRound, openRound = openRound,
+  roundChoices = roundChoices, roundResult = roundResult, openToAll = openToAll, canUse = canUse, allowed = allowed, setBlocked = function(v) blocked = v end }
