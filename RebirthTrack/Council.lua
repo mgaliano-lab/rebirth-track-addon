@@ -40,6 +40,7 @@ local RESTRICTED = WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1) or WOW_PROJECT_
 
 local TX = {
   es = {
+    histBtn = "Historial", histClick = "Clic: ver su historial",
     title = "Reparto de botín", respond = "Botín: ¿lo querés?", item = "Ítem %d de %d", noItem = "Sin ítems.",
     bis = "BiS", upgrade = "Mejora", offspec = "Off-spec", transmog = "Transmog", pass = "Pasar",
     note = "Nota (opcional):", youHave = "Tenés: %s", nothing = "nada en esa ranura", answered = "Respondiste: %s",
@@ -60,6 +61,7 @@ local TX = {
     colPlayer = "Jugador", colResp = "Respuesta", colIlvl = "ilvl", colHas = "Tiene", colRecv = "Recib.", colVotes = "Votos",
   },
   en = {
+    histBtn = "History", histClick = "Click: see their history",
     title = "Loot council", respond = "Loot: do you want it?", item = "Item %d of %d", noItem = "No items.",
     bis = "BiS", upgrade = "Upgrade", offspec = "Off-spec", transmog = "Transmog", pass = "Pass",
     note = "Note (optional):", youHave = "You have: %s", nothing = "nothing in that slot", answered = "You answered: %s",
@@ -835,6 +837,8 @@ local function createWindow()
   win.bank = U.button(win.footer, T("bank"), nil, function() local s = viewSession(); if s then award(s, sel, "", "", "bank"); refresh() end end)
   win.closeAll = U.button(win.footer, T("close"), "dng", function() closeSession(viewSession()); refresh() end)
   win.closeAll:SetPoint("RIGHT", -12, 0)
+  win.histBtn = U.button(win.footer, T("histBtn"), nil, function() if ns.openLootHistory then ns.openLootHistory() end end)
+  win.histBtn:SetPoint("RIGHT", win.closeAll, "LEFT", -6, 0)
   return win
 end
 
@@ -960,7 +964,18 @@ function refresh(open)
       if c.rank then info[#info + 1] = T(c.rank) end
       if c.today > 0 then info[#info + 1] = T("today"):format(c.today) end
       if c.offArmor then info[#info + 1] = hexText(U.HEX.red, T("offArmor")) end
+      -- Del historial (Loot.lua): +1 si ya ganó algo esta semana; clic en el nombre abre su historial.
+      local plus = ns._loot and ns._loot.wonThisWeek()[short(c.name):lower()]
+      if plus then info[#info + 1] = hexText(U.HEX.amber, "+1") end
       r.info:SetText(table.concat(info, " · "))
+      local who = c.name
+      r.onEnter = function(self)
+        local lines = ns.loot and it.item and ns.loot.tooltipLines(tonumber(tostring(it.item):match("item:(%d+)") or tostring(it.item):match("^(%d+)")) or 0) or {}
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(who)
+        for _, l in ipairs(lines) do GameTooltip:AddLine(l, 1, 1, 1, true) end
+        GameTooltip:AddLine(T("histClick"), 0.54, 0.56, 0.62); GameTooltip:Show()
+      end
+      r:SetScript("OnClick", function() if ns.openLootHistory then ns.openLootHistory(who) end end)
       r.respT:SetText(hexText(KIND_COLOR[c.kind] or "ffffff", T(c.kind)) .. ((c.note and c.note ~= "") and hexText(U.HEX.muted, " *") or ""))
       if c.delta == nil then r.ilvl:SetText(hexText(U.HEX.muted, "·"))
       elseif c.delta > 0 then r.ilvl:SetText(hexText(U.HEX.green, "+" .. c.delta))

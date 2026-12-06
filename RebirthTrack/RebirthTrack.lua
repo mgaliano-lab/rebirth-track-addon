@@ -59,7 +59,7 @@ local TEXTS = {
     optAlphaTip = "Qué tan opaco es el fondo de las ventanas del addon (80–100 %, por defecto 96 %).",
     sPerson = "Personaje", sGuild = "Guild", chipDun = "Mazmorras", recStart = "Registrar", recStop = "Detener",
     stOn = "Registrando", stOff = "Registro apagado",
-    tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlRolls = "Tiradas", tlProfs = "Profesiones", tlPositions = "Posiciones",
+    tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlRolls = "Tiradas", tlRaid = "Banda", tlGuild = "Guild", tlHistory = "Historial", tlReserves = "Reservas", tlProfs = "Profesiones", tlPositions = "Posiciones",
     tlRecruit = "Invitador", tlRanks = "Rangos", tlLink = "Vincular",
     chipLinked = "Vinculado", tLinked = "Este personaje ya está vinculado a tu usuario en rebirthknights.fun.",
     bLoot = "Reparto de botín", tLoot = "El reparto por consejo: responder por los ítems del jefe y, si sos del consejo, votar (/rt reparto).",
@@ -70,6 +70,10 @@ local TEXTS = {
     optPins = "Mostrar a la guild en el mapa del juego", optPinsTip = "Un punto del color de su clase por cada miembro que comparte su posición, en el mapa del mundo (el de Blizzard o el addon de mapa que uses). No reemplaza tu mapa.",
     bBank = "Banco personal", tBank = "Lo que tenés en el banco, sin ir al banco (/rt banco). Se anota cada vez que lo abrís y queda solo en tu PC.",
     tProfs = "Profesiones de la guild: quién tiene cada una y a qué nivel, y todas las recetas con quién las sabe hacer, como en la web (/rt profesiones).",
+    tRaid = "Herramientas de banda: nota por jefe, revisión antes del pull, enfriamientos, grupos y asistencia (/rt banda).",
+    tGuild = "La guild: miembros con sus alts, registro de entradas y rangos, inactivos y ascensos sugeridos (/rt guild).",
+    tHistory = "Historial del consejo: qué recibió y pidió cada uno en las últimas 8 semanas (/rt historial).",
+    tReserves = "Tus reservas de botín para el próximo evento: hasta 2 ítems (/rt reservas).",
     tRolls = "Las tiradas de la noche (Necesidad/Codicia y /roll) y quién ganó cada ítem, con un botón para tirar (/rt tiradas).",
     tEvents = "Eventos con inscripción: anotate con este personaje. Lo recomendado es anotarse por Discord (#calendario-raids), que te avisa cuando te confirman (/rt eventos).",
     bRequests = "Pedidos de la guild", tRequests = "Materiales que pide la gente de la guild para sus recetas. El GM, los oficiales y los revisores los trasladan a toda la guild (/rt pedidos).",
@@ -162,7 +166,7 @@ local TEXTS = {
     optAlphaTip = "How opaque the addon windows' background is (80–100 %, 96 % by default).",
     sPerson = "Character", sGuild = "Guild", chipDun = "Dungeons", recStart = "Record", recStop = "Stop",
     stOn = "Recording", stOff = "Logging off",
-    tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlRolls = "Rolls", tlProfs = "Professions", tlPositions = "Positions",
+    tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlRolls = "Rolls", tlRaid = "Raid", tlGuild = "Guild", tlHistory = "History", tlReserves = "Reserves", tlProfs = "Professions", tlPositions = "Positions",
     tlRecruit = "Recruit", tlRanks = "Ranks", tlLink = "Link",
     chipLinked = "Linked", tLinked = "This character is already linked to your user on rebirthknights.fun.",
     bLoot = "Loot council", tLoot = "Council loot: answer for the boss items and, if you're on the council, vote (/rt loot).",
@@ -173,6 +177,10 @@ local TEXTS = {
     optPins = "Show the guild on the game's map", optPinsTip = "A class-coloured dot for each member sharing their position, on the world map (Blizzard's or whatever map addon you use). It doesn't replace your map.",
     bBank = "Personal bank", tBank = "What's in your bank, without going there (/rt bank). Recorded every time you open it; stays on your PC only.",
     tProfs = "Guild professions: who has each one and at what level, and every recipe with who can craft it, like on the site (/rt professions).",
+    tRaid = "Raid tools: boss notes, pre-pull check, cooldowns, groups and attendance (/rt raid).",
+    tGuild = "The guild: members with their alts, join and rank log, inactives and suggested promotions (/rt guild).",
+    tHistory = "Council history: what each player got and asked for in the last 8 weeks (/rt history).",
+    tReserves = "Your loot reserves for the next event: up to 2 items (/rt reserves).",
     tRolls = "Tonight's rolls (Need/Greed and /roll) and who won each item, with a button to roll (/rt rolls).",
     tEvents = "Events with sign-up: sign up with this character. Signing up on Discord (#calendario-raids) is recommended: it lets you know when you're confirmed (/rt events).",
     bRequests = "Guild requests", tRequests = "Materials guild members need for their recipes. The GM, officers and reviewers promote them to the whole guild (/rt requests).",
@@ -717,7 +725,7 @@ end
 -- botón, los interruptores como chips, y cada ventana del addon es un mosaico con ícono (y contador,
 -- como los pedidos pendientes). La ayuda reemplaza los mosaicos. Recuerda posición y si estaba
 -- abierta. /rt mostrar (show) la vuelve a abrir; /rt ayuda (help) la abre con la explicación.
-local UI_W, UI_H = 340, 492
+local UI_W, UI_H = 340, 560
 local TILE_H = 62
 
 local ui
@@ -897,6 +905,10 @@ local function createUI()
   tile("tlRanks", "Interface\\Icons\\INV_BannerPVP_02", "tRanksBtn", slash("rangos"), 2, -274)
   tile("tlEvents", "Interface\\Icons\\INV_Misc_Note_01", "tEvents", slash("eventos"), 0, -342, function() return ns.eventsBadge and ns.eventsBadge() or 0 end)
   tile("tlRolls", "Interface\\Icons\\INV_Misc_Dice_01", "tRolls", slash("tiradas"), 1, -342)
+  tile("tlRaid", "Interface\\Icons\\INV_Misc_Head_Dragon_01", "tRaid", slash("banda"), 2, -342)
+  tile("tlGuild", "Interface\\Icons\\INV_Misc_TabardPVP_01", "tGuild", slash("guild"), 0, -410)
+  tile("tlHistory", "Interface\\Icons\\INV_Scroll_03", "tHistory", slash("historial"), 1, -410)
+  tile("tlReserves", "Interface\\Icons\\INV_Misc_Gem_Pearl_04", "tReserves", slash("reservas"), 2, -410)
 
   -- Pie: versión, ayuda y opciones.
   local ft = U.footer(ui, 36)
@@ -1432,6 +1444,12 @@ local COMMANDS = {
   opciones = "options", options = "options", config = "options",
   banco = "bank", bank = "bank",
   eventos = "events", evento = "events", events = "events", event = "events", inscripciones = "events", signup = "events",
+  banda = "raid", raid = "raid", nota = "raidnote", notas = "raidnote", note = "raidnote", notes = "raidnote", revision = "raidcheck", ["revisión"] = "raidcheck", check = "raidcheck",
+  grupos = "raidgroups", groups = "raidgroups", enfriamientos = "raidcds", cooldowns = "raidcds", cds = "raidcds", asistencia = "raidatt", attendance = "raidatt",
+  marcas = "marks", marks = "marks", pull = "pull",
+  guild = "guild", hermandad = "guild", miembros = "guild", members = "guild", roster = "guild", registro = "guildlog", log = "guildlog",
+  inactivos = "guildinactive", inactive = "guildinactive", ascensos = "guildpromo", promotions = "guildpromo",
+  historial = "history", history = "history", reservas = "reserves", reserva = "reserves", reserves = "reserves", reserve = "reserves",
   tiradas = "rolls", tirada = "rolls", rolls = "rolls", roll = "rolls", dados = "rolls",
   pedidos = "requests", pedido = "requests", requests = "requests", request = "requests", requeridos = "requests",
   profesiones = "professions", profesion = "professions", ["profesión"] = "professions", professions = "professions", profs = "professions", recetas = "professions", recipes = "professions",
@@ -1489,6 +1507,19 @@ SlashCmdList.REBIRTHTRACK = function(msg)
     if ns.openEvents then ns.openEvents() end
   elseif cmd == "rolls" then
     if ns.openRolls then ns.openRolls() end
+  elseif cmd == "raid" or cmd == "raidnote" then if ns.openRaid then ns.openRaid(cmd == "raidnote" and "note" or nil) end
+  elseif cmd == "raidcheck" then if ns.openRaid then ns.openRaid("check") end
+  elseif cmd == "raidgroups" then if ns.openRaid then ns.openRaid("groups") end
+  elseif cmd == "raidcds" then if ns.openRaid then ns.openRaid("cds") end
+  elseif cmd == "raidatt" then if ns.openRaid then ns.openRaid("att") end
+  elseif cmd == "marks" then if ns.toggleMarks then ns.toggleMarks() end
+  elseif cmd == "pull" then if ns._raid then ns._raid.pull(tonumber(arg) or 10) end
+  elseif cmd == "guild" then if ns.openGuild then ns.openGuild("members") end
+  elseif cmd == "guildlog" then if ns.openGuild then ns.openGuild("log") end
+  elseif cmd == "guildinactive" then if ns.openGuild then ns.openGuild("inactive") end
+  elseif cmd == "guildpromo" then if ns.openGuild then ns.openGuild("promo") end
+  elseif cmd == "history" then if ns.openLootHistory then ns.openLootHistory() end
+  elseif cmd == "reserves" then if ns.openReserves then ns.openReserves() end
   elseif cmd == "options" then
     if ns.openOptions then ns.openOptions() end
   elseif cmd == "minimap" then

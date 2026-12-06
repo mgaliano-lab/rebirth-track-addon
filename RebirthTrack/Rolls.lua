@@ -16,7 +16,7 @@ local KEEP, NIGHT, ROLL_WINDOW, LOOT_OPEN = 80, 12 * 3600, 90, 5 * 60
 
 local TEXTS = {
   es = {
-    title = "Tiradas", none = "Todavía no hubo tiradas esta noche. Cuando se tire un ítem (Necesidad/Codicia o /roll) aparece acá con quién ganó.",
+    title = "Tiradas", myRes = "Mis reservas", resBy = "reservado:", none = "Todavía no hubo tiradas esta noche. Cuando se tire un ítem (Necesidad/Codicia o /roll) aparece acá con quién ganó.",
     roll = "Tirar", rollTip = "Tira los dados (/roll 1-100)", auto = "Abrir sola", autoTip = "Abre esta ventana cuando empieza una tirada (estando en grupo).",
     clear = "Limpiar", loose = "Tiradas sueltas", open = "en curso", passed = "todos pasaron", unknown = "sin resultado",
     won = "→ %s", tie = "empate: %s", rep = "otra vez", night = "Esta noche: %d ítems",
@@ -25,7 +25,7 @@ local TEXTS = {
     tile = "Tiradas",
   },
   en = {
-    title = "Rolls", none = "No rolls yet tonight. When an item is rolled (Need/Greed or /roll) it shows up here with the winner.",
+    myRes = "My reserves", resBy = "reserved:", title = "Rolls", none = "No rolls yet tonight. When an item is rolled (Need/Greed or /roll) it shows up here with the winner.",
     roll = "Roll", rollTip = "Roll the dice (/roll 1-100)", auto = "Auto-open", autoTip = "Opens this window when a roll starts (while in a group).",
     clear = "Clear", loose = "Loose rolls", open = "rolling", passed = "everyone passed", unknown = "no result",
     won = "→ %s", tie = "tie: %s", rep = "again", night = "Tonight: %d items",
@@ -228,7 +228,9 @@ local function create()
   win.rollBtn:SetPoint("LEFT", 10, 0)
   win.autoBtn = U.button(ft, "", "off", function() settings().rollsAuto = settings().rollsAuto == false; refresh() end)
   win.autoBtn:SetPoint("LEFT", win.rollBtn, "RIGHT", 6, 0)
-  win.night = U.font(ft, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.night:SetPoint("LEFT", win.autoBtn, "RIGHT", 10, 0)
+  win.resBtn = U.button(ft, "", nil, function() if ns.openReserves then ns.openReserves() end end)
+  win.resBtn:SetPoint("LEFT", win.autoBtn, "RIGHT", 6, 0)
+  win.night = U.font(ft, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.night:SetPoint("LEFT", win.resBtn, "RIGHT", 10, 0)
   win.clearBtn = U.button(ft, "", "dng", function() db().rollsLog = {}; offset = 0; refresh() end)
   win.clearBtn:SetPoint("RIGHT", -10, 0)
 end
@@ -238,6 +240,7 @@ function refresh()
   local U = ns.ui
   win.title:SetText(T("title"))
   win.rollBtn:SetLabel(U.ICON.play .. T("roll") .. " 1-100"); win.rollBtn.tip = T("rollTip")
+  win.resBtn:SetLabel(T("myRes"))
   local auto = settings().rollsAuto ~= false
   win.autoBtn:SetLabel((auto and U.ICON.check or "") .. T("auto")); win.autoBtn:SetKind(auto and "on" or "off"); win.autoBtn.tip = T("autoTip")
   win.clearBtn:SetLabel(T("clear"))
@@ -256,7 +259,9 @@ function refresh()
     r:SetShown(e and true or false)
     if e then
       if e.item then r.ic:SetItem(e.item) else r.ic:SetItem(nil, nil, "Interface\\Buttons\\UI-GroupLoot-Dice-Up") end
-      r.t1:SetText(e.link or T("loose"))
+      local rtag, rlist = nil, nil
+      if ns.loot and e.item then rtag, rlist = ns.loot.reservedTag(e.item) end
+      r.t1:SetText((e.link or T("loose")) .. (rtag and (" |cff" .. U.HEX.amber .. rtag .. "|r") or ""))
       local open = isOpen(e, now)
       local who, n = winners(e)
       local res
@@ -267,7 +272,8 @@ function refresh()
       elseif #who == 1 then res = T("won"):format(colorName(who[1])) .. (n and (" |cff" .. U.HEX.gold .. n .. "|r") or "")
       else res = "|cff" .. U.HEX.muted .. T("unknown") .. "|r" end
       r.win:SetText(res)
-      r.t2:SetText(summary(e))
+      local rnames = rlist and ns.loot.reservedNames(e.item)
+      r.t2:SetText((rnames and ("|cff" .. U.HEX.muted .. T("resBy") .. "|r " .. rnames .. (summary(e) ~= "" and " · " or "")) or "") .. summary(e))
       local rollBtns = open and e.k == "roll"
       local lootBtns = open and e.k == "loot" and e.rollID ~= nil
       r.roll:SetShown(rollBtns); r.roll:SetLabel(T("roll")); r.roll.tip = T("rollTip")
