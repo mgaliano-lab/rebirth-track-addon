@@ -13,6 +13,21 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.3] - 2026-12-06
+
+### Para todos
+
+- **Mis reservas** se entiende mejor: los lugares libres se ven como una ranura vacía con «Libre: Mayús+clic en un ítem para reservarlo» (antes, un signo de pregunta y una raya), y abajo dice que también se puede pegar el link o el número del ítem.
+
+- Arreglado en **WoW Forever** (y Retail): con el addon, **Esc** daba un error («ha intentado llamar a la función protegida SpellStopCasting») y el **libro de profesiones** también, al mostrar los cooldowns. Las ventanas del addon se siguen cerrando con Esc.
+- Arreglado: un error en la ventana **Guild** con algunos mensajes del sistema en Forever.
+
+### Técnico
+
+- `Loot.lua`: el espacio libre usa `UI-Backpack-EmptySlot` con borde apagado en vez del `INV_Misc_QuestionMark` que pone `U.icon:SetItem(nil)`; textos `free`/`howTo`, placeholder del campo más claro; ventana 228 de alto.
+- Fuera `UISpecialFrames` (UI.lua, Events.lua, Professions.lua): en Forever/Retail 12.0 agregarle frames desde un addon contamina `ToggleGameMenu` (→ `SpellStopCasting` ADDON_ACTION_FORBIDDEN) y los paneles que abre (ProfessionsBook: `CooldownFrame_Set` con valores secretos). `U.escClose(f)`: la ventana toma Esc con `EnableKeyboard` + `SetPropagateKeyboardInput` (en combate no se toca y Esc sigue al juego).
+- `Guild.lua` `onSystem`: `CHAT_MSG_SYSTEM` puede llegar como valor secreto (`issecretvalue`): se ignora (`U.secret`).
+
 ## [0.19.2] - 2026-12-06
 
 ### Para todos

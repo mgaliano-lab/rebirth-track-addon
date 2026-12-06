@@ -222,6 +222,7 @@ local function match(msg, fmt)
   return out
 end
 local function onSystem(msg)
+  if U.secret(msg) then return end -- en Forever, a veces (en instancias o combate) llega secreto
   local names = rankNames()
   local function rankIdx(rn) for i, n in pairs(names) do if n == rn then return i end end end
   local r = match(msg, G("ERR_GUILD_PROMOTE_SSS"))

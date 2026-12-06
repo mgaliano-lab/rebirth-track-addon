@@ -2609,3 +2609,21 @@ do
   CreateFrame, WOW_PROJECT_ID = saveCF, saveId
   print("banda sin registro de combate OK")
 end
+
+-- Esc: las ventanas lo toman ellas (UISpecialFrames contamina el menú del juego en Forever/Retail).
+do
+  UISpecialFrames = {}
+  local w = ns.ui.window("RebirthTrackPruebaEsc", 200, 100, "Prueba")
+  assert(#UISpecialFrames == 0, "no se toca UISpecialFrames")
+  w:Show()
+  w.scripts.OnKeyDown(w, "A")
+  assert(w:IsShown(), "otras teclas pasan")
+  w.scripts.OnKeyDown(w, "ESCAPE")
+  assert(not w:IsShown(), "Esc la cierra")
+  -- Mensajes del sistema «secretos»: la Guild no los lee (antes: attempt to index a secret string).
+  local secret = setmetatable({}, { __index = function() error("secret string") end })
+  issecretvalue = function(v) return v == secret end
+  ns._guild.onSystem(secret)
+  issecretvalue = nil
+  print("Esc y valores secretos OK")
+end

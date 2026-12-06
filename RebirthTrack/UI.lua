@@ -37,6 +37,27 @@ U.ICON = {
 -- «→» tampoco está en la fuente: los textos lo escriben y se cambia por esta flecha al mostrarlo.
 U.ICON.arrow = U.ICON.play
 function U.arrows(s) return (tostring(s or ""):gsub(" ?→ ?", " " .. U.ICON.arrow .. " ")) end
+-- Esc cierra la ventana. No se usa UISpecialFrames: en Forever y Retail 12.0, agregarle algo desde
+-- un addon contamina el menú del juego (Esc → SpellStopCasting da ADDON_ACTION_FORBIDDEN y, al abrir
+-- el libro de profesiones, sus cooldowns salen «secretos»). La ventana toma el Esc ella misma y deja
+-- pasar el resto de las teclas; en combate no se puede cambiar eso, así que ahí Esc sigue al juego.
+function U.escClose(f)
+  if not (f.EnableKeyboard and f.SetPropagateKeyboardInput) then return end
+  f:EnableKeyboard(true)
+  pcall(f.SetPropagateKeyboardInput, f, true)
+  f:SetScript("OnKeyDown", function(self, key)
+    if InCombatLockdown and InCombatLockdown() then return end
+    if key == "ESCAPE" then
+      pcall(self.SetPropagateKeyboardInput, self, false)
+      self:Hide()
+      C_Timer.After(0, function() if not (InCombatLockdown and InCombatLockdown()) then pcall(self.SetPropagateKeyboardInput, self, true) end end)
+    else
+      pcall(self.SetPropagateKeyboardInput, self, true)
+    end
+  end)
+end
+-- Valores «secretos» (Forever, Retail 12.0): no se pueden leer ni comparar desde un addon.
+function U.secret(v) return issecretvalue and issecretvalue(v) and true or false end
 U.HEX = { gold = "f2c14e", muted = "8a909d", green = "5fd49b", amber = "f0b64f", red = "ff7a7e", text = "e6e8ec" }
 
 -- Opacidad del fondo elegida en Opciones (0.8–1).
@@ -138,7 +159,7 @@ function U.window(name, w, h, title, opts)
     f.close:SetPoint("RIGHT", -6, 0)
   end
   f.top = -(HEADER + 1)
-  if name and UISpecialFrames and not opts.noEsc then table.insert(UISpecialFrames, name) end
+  if not opts.noEsc then U.escClose(f) end
   -- La opacidad se puede cambiar en Opciones con la ventana abierta.
   function f.applyAlpha() if f.bg.SetVertexColor then f.bg:SetVertexColor(C.bg[1], C.bg[2], C.bg[3], U.alpha()) end end
   U.windows = U.windows or {}

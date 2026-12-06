@@ -18,7 +18,7 @@ local TX = {
   es = {
     reserves = "Mis reservas", reservedN = "reservado ×%d", reserved = "reservado", reservedBy = "Reservado por: %s", onlyThey = "solo ellos tiran",
     have = "Ya lo tienen: %s", asked = "Lo pidieron: %s", plusOne = "+1 esta semana: %s", remove = "Sacar", none = "—",
-    hint = "Mayús+clic en un ítem para reservarlo · también en la web", noEvent = "No hay eventos para reservar.", full = "Ya reservaste %d ítems: sacá uno.",
+    hint = "Pegá el link o el número del ítem y Enter", free = "Libre: Mayús+clic en un ítem para reservarlo", howTo = "También desde el chat, una guía de botín o la web.", noEvent = "No hay eventos para reservar.", full = "Ya reservaste %d ítems: sacá uno.",
     added = "Reservaste %s para %s.", needGuid = "Todavía no se sabe tu personaje.", slots = "%d de %d", event = "Evento",
     history = "Historial del consejo", player = "Jugador", items = "ítems · asist.", date = "Fecha", item = "Ítem", resp = "Respuesta", votes = "Votos", how = "Cómo",
     search = "Buscar jugador o ítem…", fromSite = "Viene del sitio (8 semanas) y se suma lo de esta noche", lost = "Pidió y no le tocó: %s",
@@ -27,7 +27,7 @@ local TX = {
   en = {
     reserves = "My reserves", reservedN = "reserved ×%d", reserved = "reserved", reservedBy = "Reserved by: %s", onlyThey = "only they roll",
     have = "Already have it: %s", asked = "Asked for it: %s", plusOne = "+1 this week: %s", remove = "Remove", none = "—",
-    hint = "Shift+click an item to reserve it · also on the web", noEvent = "No events to reserve for.", full = "You already reserved %d items: remove one.",
+    hint = "Paste the item link or number and press Enter", free = "Free: Shift+click an item to reserve it", howTo = "Also from chat, a loot guide or the website.", noEvent = "No events to reserve for.", full = "You already reserved %d items: remove one.",
     added = "You reserved %s for %s.", needGuid = "Your character isn't known yet.", slots = "%d of %d", event = "Event",
     history = "Council history", player = "Player", items = "items · att.", date = "Date", item = "Item", resp = "Response", votes = "Votes", how = "How",
     search = "Search player or item…", fromSite = "From the site (8 weeks) plus tonight", lost = "Asked and didn't get it: %s",
@@ -201,7 +201,7 @@ end
 local rwin
 local refreshRes
 local function buildRes()
-  rwin = U.window("RebirthTrackReserves", 360, 210, T("reserves"), { point = { "CENTER", 260, 60 } })
+  rwin = U.window("RebirthTrackReserves", 360, 228, T("reserves"), { point = { "CENTER", 260, 60 } })
   rwin.evBtn = U.button(rwin, "", nil, function()
     local list = upcoming()
     if #list == 0 then return end
@@ -220,6 +220,8 @@ local function buildRes()
     r.rm = U.button(r, T("remove"), "dng", nil); r.rm:SetPoint("RIGHT", 0, 0)
     rwin.slots[i] = r
   end
+  rwin.how = U.font(rwin, "GameFontHighlightSmall", C.muted, "LEFT"); rwin.how:SetPoint("BOTTOMLEFT", 10, 40); rwin.how:SetWidth(340)
+  rwin.how:SetText(T("howTo"))
   rwin.input = U.input(rwin, 340, 22, T("hint")); rwin.input:SetPoint("BOTTOMLEFT", 10, 12)
   rwin.input:SetScript("OnEnterPressed", function(self) if reserve(self:GetText()) then self:SetText("") end; self:ClearFocus(); refreshRes() end)
 end
@@ -234,7 +236,13 @@ function refreshRes()
   rwin.count:SetText(T("slots"):format(#mine, MAX_RES))
   for i, r in ipairs(rwin.slots) do
     local id = mine[i]
-    r.ic:SetItem(id); r.t:SetText(id and itemLink(id) or hex(U.HEX.muted, T("none")))
+    if id then
+      r.ic:SetItem(id); r.t:SetWidth(230); r.t:SetText(itemLink(id))
+    else -- espacio libre: ranura vacía (no el «?» del juego) y cómo llenarla
+      r.ic:SetItem(nil, nil, "Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+      r.ic.edgeT:SetColor(0.27, 0.29, 0.34, 1)
+      r.t:SetWidth(310); r.t:SetText(hex(U.HEX.muted, T("free")))
+    end
     r.rm:SetShown(id ~= nil)
     r.rm:SetScript("OnClick", function() unreserve(id, ev.id); refreshRes() end)
   end
