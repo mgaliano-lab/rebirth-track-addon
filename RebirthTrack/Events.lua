@@ -38,6 +38,10 @@ local TEXTS = {
     left = "te bajaste de %s.", noClass = "tu clase no tiene ramas para anotarse.", tile = "Eventos",
     tTile = "Eventos de la guild con inscripción: anotate con este personaje (o mejor, por Discord).",
     when = "%s · %s",
+    intent = { y = "Voy", l = "Tarde", t = "Tentativo", b = "Banca" }, absent = "No voy", absentTitle = "No van", tentative = "Tentativos",
+    late = "tarde", youAbsent = "Marcaste que no vas. Si cambiás de idea, anotate.", other = "Ya estás anotado con %s (%s).",
+    intentTip = "Voy · Tarde (llegás después) · Tentativo (no ocupás lugar hasta volver a «Voy») · Banca (vas de suplente)",
+    absentDone = "marcaste que no vas a %s.",
   },
   en = {
     title = "Guild events", none = "No open events. The organizer creates them on the site or on Discord.",
@@ -51,6 +55,10 @@ local TEXTS = {
     left = "you left %s.", noClass = "your class has no specs to sign up with.", tile = "Events",
     tTile = "Guild events with sign-up: sign up with this character (or better, on Discord).",
     when = "%s · %s",
+    intent = { y = "Going", l = "Late", t = "Tentative", b = "Bench" }, absent = "Can't go", absentTitle = "Not coming", tentative = "Tentative",
+    late = "late", youAbsent = "You said you can't go. Sign up if you change your mind.", other = "You're already signed up with %s (%s).",
+    intentTip = "Going · Late (you arrive later) · Tentative (no spot until you switch back to Going) · Bench (you go as a backup)",
+    absentDone = "you said you can't go to %s.",
   },
 }
 local function lang() return ns.lang and ns.lang() or "es" end
@@ -98,6 +106,7 @@ local function store()
   db.eventsData = db.eventsData or {}
   local d = db.eventsData
   d.defs = d.defs or {}; d.gone = d.gone or {}; d.signups = d.signups or {}
+  d.mine = d.mine or {} -- [GUID] = nombre: los personajes de esta cuenta (para saber si ya estás anotado con otro)
   return d
 end
 
@@ -109,11 +118,18 @@ local function parseEv(line)
   if not id or not changed or not starts or not ({ o = true, c = true, x = true })[f[5]] then return nil end
   local function three(v) local a, b, c = tostring(v):match("^(%d+)/(%d+)/(%d+)$"); return { tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0 } end
   local people = {}
+  -- Campo 11 (sitio 0.9.75+): la intención de cada persona, una letra en el mismo orden; 12: los que no van.
+  local intents = f[11] or ""
   for p in (f[10] or ""):gmatch("[^,]+") do
     local name, role, spec, spot = p:match("^([^:]+):(%a):([%a%-]+):(%a)$")
-    if name then people[#people + 1] = { name = name:gsub("_", " "), role = ROLE_OF_WIRE[role] or "DPS", spec = spec, spot = spot } end
+    if name then
+      local i = intents:sub(#people + 1, #people + 1)
+      people[#people + 1] = { name = name:gsub("_", " "), role = ROLE_OF_WIRE[role] or "DPS", spec = spec, spot = spot, intent = (i ~= "" and i) or "y" }
+    end
   end
-  return { line = line, id = id, changed = changed, starts = starts, state = f[5], name = f[6], instance = f[7], slots = three(f[8]), counts = three(f[9]), people = people }
+  local absent = {}
+  for n in (f[12] or ""):gmatch("[^,]+") do absent[#absent + 1] = (n:gsub("_", " ")) end
+  return { line = line, id = id, changed = changed, starts = starts, state = f[5], name = f[6], instance = f[7], slots = three(f[8]), counts = three(f[9]), people = people, absent = absent }
 end
 
 local function parseSu(line)
@@ -121,15 +137,16 @@ local function parseSu(line)
   local f = split(rest or line or "")
   if f[1] ~= "es1" or #f < 10 then return nil end
   local ev, at = tonumber(f[2]), tonumber(f[8])
-  if not ev or not at or not f[3]:match("^Player%-") or (f[9] ~= "a" and f[9] ~= "x") then return nil end
-  return { line = rest or line, via = via, ev = ev, guid = f[3], name = f[4], realm = f[5], class = f[6], spec = f[7], at = at, state = f[9], alt = f[10] == "1" }
+  if not ev or not at or not f[3]:match("^Player%-") or (f[9] ~= "a" and f[9] ~= "x" and f[9] ~= "n") then return nil end
+  local intent = (f[11] and f[11]:match("^[yltb]$")) or "y"
+  return { line = rest or line, via = via, ev = ev, guid = f[3], name = f[4], realm = f[5], class = f[6], spec = f[7], at = at, state = f[9], alt = f[10] == "1", intent = intent }
 end
 
-local function buildSu(ev, spec, alt, state)
+local function buildSu(ev, spec, alt, state, intent)
   local _, cls = UnitClass("player")
   local name = UnitName("player")
   local realm = ns.selfRealm and ns.selfRealm() or (GetRealmName and GetRealmName()) or ""
-  return table.concat({ "es1", ev, UnitGUID("player") or "", tok(name), tok(realm), cls or "", spec, time(), state, alt and "1" or "0" }, ";")
+  return table.concat({ "es1", ev, UnitGUID("player") or "", tok(name), tok(realm), cls or "", spec, time(), state, alt and "1" or "0", intent or "y" }, ";")
 end
 
 -- Un evento: entra si es más nuevo que el que hay (y no se borró después).
@@ -257,15 +274,28 @@ local function subtitle(e)
 end
 
 -- Estado de la ventana (lo usa también leave() para olvidar lo elegido).
-local win, sel, wantAlt, pickSpec = nil, nil, false, nil
+local win, sel, wantAlt, pickSpec, wantIntent = nil, nil, false, nil, "y"
+local function forget() pickSpec = nil; wantAlt = false; wantIntent = "y" end
 
-local function signUp(ev, spec, alt)
+-- Si cae en el mismo segundo que la anterior, la línea nueva tiene que ganar igual (la hora sube uno).
+local function newer(line, cur)
+  if cur and tonumber(split(line)[8]) <= cur.at then line = line:gsub("^(es1;[^;]*;[^;]*;[^;]*;[^;]*;[^;]*;[^;]*;)%d+", "%1" .. (cur.at + 1)) end
+  return line
+end
+
+local function remember()
+  local g = UnitGUID and UnitGUID("player")
+  if g then store().mine[g] = UnitName("player") end
+end
+
+local function signUp(ev, spec, alt, intent)
   local e = store().defs[tostring(ev)] and parseEv(store().defs[tostring(ev)])
   if not e or e.state ~= "o" then say(T("closed")); return nil end
   local _, cls = UnitClass("player")
   local label, role = specLabel(cls, spec)
   if not role then say(T("noClass")); return nil end
-  local line = buildSu(ev, spec, alt, "a")
+  remember()
+  local line = newer(buildSu(ev, spec, alt, "a", intent), mySignup(ev))
   local r = acceptSu(line)
   if r then send("S;" .. line); say(T("saved"):format(eventName(e), label)) end
   changed()
@@ -276,15 +306,59 @@ local function leave(ev)
   local cur = mySignup(ev)
   if not cur then return nil end
   local e = store().defs[tostring(ev)] and parseEv(store().defs[tostring(ev)])
-  local line = buildSu(ev, cur.spec, cur.alt, "x")
-  -- Misma hora que la anterior (mismo segundo): la baja tiene que ganar igual.
-  if tonumber(split(line)[8]) <= cur.at then line = line:gsub("^(es1;[^;]*;[^;]*;[^;]*;[^;]*;[^;]*;[^;]*;)%d+", "%1" .. (cur.at + 1)) end
+  local line = newer(buildSu(ev, cur.spec, cur.alt, "x", cur.intent), cur)
   local r = acceptSu(line)
   if r then send("S;" .. line); say(T("left"):format(e and eventName(e) or tostring(ev))) end
   -- Al volver a anotarse se pregunta todo de nuevo (siempre hay doble spec): nada de lo elegido antes.
-  if r and sel == ev then pickSpec = nil; wantAlt = false end
+  if r and sel == ev then forget() end
   changed()
   return r
+end
+
+-- «No voy» (como el botón Ausencia de Discord): baja a este personaje y lo anota como ausente.
+local function absent(ev)
+  local e = store().defs[tostring(ev)] and parseEv(store().defs[tostring(ev)])
+  if not e or e.state ~= "o" then say(T("closed")); return nil end
+  local cur = mySignup(ev)
+  local _, cls = UnitClass("player")
+  local spec = (cur and cur.spec) or ((SPECS[cls] or {})[1] or {}).key
+  if not spec then say(T("noClass")); return nil end
+  remember()
+  local line = newer(buildSu(ev, spec, false, "n", "y"), cur)
+  local r = acceptSu(line)
+  if r then send("S;" .. line); say(T("absentDone"):format(eventName(e))) end
+  if r and sel == ev then forget() end
+  changed()
+  return r
+end
+
+-- Dónde estoy en un evento, mirando todo lo que se sabe: la línea de este personaje (aunque todavía no
+-- haya llegado al sitio), la lista del sitio (anotado por Discord o la web) y los otros personajes de
+-- la cuenta. kind: here (este personaje, con p = la persona en la lista del sitio, si está), pending,
+-- other (otro personaje de la cuenta: name, p), absent, nil.
+local function firstName(n) return ((n or ""):lower():match("^(%S+)")) or "" end
+local function myStatus(e)
+  local mine = mySignup(e.id)
+  local me = firstName(UnitName("player"))
+  local here
+  for _, p in ipairs(e.people) do if firstName(p.name) == me then here = p end end
+  -- Lo más nuevo manda: si me bajé o dije «no voy» acá después de la última versión del sitio, eso;
+  -- si el sitio cambió después (me anoté por Discord o la web), lo del sitio.
+  local localNewer = mine and mine.at >= e.changed
+  if mine and mine.state == "n" and (localNewer or not here) then return { kind = "absent" } end
+  if here and not (mine and mine.state == "x" and localNewer) then return { kind = "here", p = here, mine = mine } end
+  if mine and mine.state == "a" then return { kind = "pending", mine = mine } end
+  for _, n in ipairs(e.absent or {}) do if firstName(n) == me then return { kind = "absent" } end end
+  local guid = UnitGUID and UnitGUID("player") or ""
+  for g, name in pairs(store().mine) do
+    if g ~= guid then
+      local o = store().signups[e.id .. ":" .. g]
+      local os = o and parseSu(o:gsub("^@[^;]+;", ""))
+      if os and os.state == "a" then return { kind = "other", name = name, spec = os.spec, class = os.class } end
+      for _, p in ipairs(e.people) do if firstName(p.name) == firstName(name) then return { kind = "other", name = p.name, p = p } end end
+    end
+  end
+  return nil
 end
 
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────
@@ -328,7 +402,7 @@ local function create()
       if fs.SetWordWrap then fs:SetWordWrap(false) end
       if fs.SetMaxLines then fs:SetMaxLines(1) end
     end
-    r.btn = U.button(r, "", "pri", function(self) sel = self.ev; wantAlt = false; pickSpec = nil; refresh() end)
+    r.btn = U.button(r, "", "pri", function(self) sel = self.ev; forget(); refresh() end)
     r.btn:SetPoint("RIGHT", -12, 0)
     win.rows[i] = r
   end
@@ -346,13 +420,28 @@ local function create()
     b:SetPoint("TOPLEFT", 12 + ((i - 1) % 2) * (math.floor((WIN_W - 30) / 2) + 6), -64 - math.floor((i - 1) / 2) * 26)
     win.specBtns[i] = b
   end
+  -- Asistencia (como Raid-Helper): si ya estás anotado, tocar una la cambia en el momento.
+  win.intentBtns = {}
+  local iw = math.floor((WIN_W - 24 - 4 * 6) / 5)
+  for i, k in ipairs({ "y", "l", "t", "b" }) do
+    local b = U.button(win.det, "", nil, function(self)
+      wantIntent = self.key
+      local m = sel and mySignup(sel)
+      if m and m.state == "a" and m.intent ~= self.key then signUp(sel, m.spec, m.alt, self.key) else refresh() end
+    end, { w = iw })
+    b.key = k
+    b:SetPoint("TOPLEFT", 12 + (i - 1) * (iw + 6), -120)
+    win.intentBtns[i] = b
+  end
+  win.absentBtn = U.button(win.det, "", "dng", function() if sel then absent(sel) end end, { w = iw })
+  win.absentBtn:SetPoint("TOPLEFT", 12 + 4 * (iw + 6), -120)
   win.altBtn = U.button(win.det, "", "off", function() wantAlt = not wantAlt; refresh() end)
-  win.altBtn:SetPoint("TOPLEFT", 12, -120)
-  win.go = U.button(win.det, "", "pri", function() if sel and pickSpec then signUp(sel, pickSpec, wantAlt) end end)
+  win.altBtn:SetPoint("TOPLEFT", 12, -148)
+  win.go = U.button(win.det, "", "pri", function() if sel and pickSpec then signUp(sel, pickSpec, wantAlt, wantIntent) end end)
   win.go:SetPoint("LEFT", win.altBtn, "RIGHT", 6, 0)
   win.leave = U.button(win.det, "", "dng", function() if sel then leave(sel) end end)
   win.leave:SetPoint("LEFT", win.go, "RIGHT", 6, 0)
-  win.list = U.font(win.det, "GameFontHighlightSmall", U.C.text, "LEFT"); win.list:SetPoint("TOPLEFT", 12, -152); win.list:SetWidth(WIN_W - 24)
+  win.list = U.font(win.det, "GameFontHighlightSmall", U.C.text, "LEFT"); win.list:SetPoint("TOPLEFT", 12, -180); win.list:SetWidth(WIN_W - 24)
   if win.list.SetWordWrap then win.list:SetWordWrap(true) end
   if win.list.SetJustifyV then win.list:SetJustifyV("TOP") end
   -- El pie (con «Volver») solo existe en el detalle; en la lista no hay nada que poner ahí.
@@ -384,26 +473,32 @@ function refresh()
     local ev = not e and list[i]
     r:SetShown(ev and true or false)
     if ev then
-      local mine = mySignup(ev.id)
+      local st = myStatus(ev)
       local sub = subtitle(ev)
       r.t1:SetText(eventName(ev) .. (sub and ("|cff" .. U.HEX.muted .. " · " .. sub .. "|r") or ""))
       r.t2:SetText(T("when"):format(fmtWhen(ev.starts), counts(ev)) .. (ev.state ~= "o" and (" · " .. T("closed")) or ""))
       r.btn.ev = ev.id
-      r.btn:SetLabel((mine and mine.state == "a") and T("change") or T("signup"))
-      r.btn:SetEnabled(ev.state == "o" or (mine and true or false))
+      r.btn:SetLabel((st and st.kind ~= "absent") and T("change") or T("signup"))
+      r.btn:SetEnabled(ev.state == "o" or (st and true or false))
     end
   end
   if not e then return end
   local _, cls = UnitClass("player")
   local mine = mySignup(e.id)
-  if mine and mine.state == "a" and not pickSpec then pickSpec = mine.spec; wantAlt = mine.alt end
+  local st = myStatus(e)
+  local signed = st and (st.kind == "here" or st.kind == "pending")
+  -- Ya anotado: arranca con lo que tiene (rama, alternativo, asistencia) para poder cambiarlo.
+  if signed and not pickSpec then
+    local cur = (mine and mine.state == "a" and mine) or st.p
+    pickSpec = cur.spec; wantAlt = (mine and mine.state == "a" and mine.alt) or (st.p and st.p.spot == "a") or false; wantIntent = cur.intent or "y"
+  end
   win.dTitle:SetText(eventName(e) .. " · " .. fmtWhen(e.starts))
-  local onWeb
-  local me = (UnitName("player") or ""):lower()
-  for _, p in ipairs(e.people) do if (p.name:lower():match("^(%S+)") or "") == me then onWeb = p end end
-  if onWeb then win.dMe:SetText(T("you"):format(specLabel(cls, onWeb.spec) .. " · " .. (T("spot")[onWeb.spot] or onWeb.spot)))
-  elseif mine and mine.state == "a" then win.dMe:SetText(T("youPending"):format(T("you"):format(specLabel(cls, mine.spec))))
-  else win.dMe:SetText(T("notSigned")) end
+  local function spotOf(p) return (p.intent == "t" and p.spot ~= "k") and T("intent").t or (T("spot")[p.spot] or p.spot) end
+  if not st then win.dMe:SetText(T("notSigned"))
+  elseif st.kind == "here" then win.dMe:SetText(T("you"):format(specLabel(cls, st.p.spec) .. " · " .. spotOf(st.p) .. (st.p.intent == "l" and (" · " .. T("late")) or "")))
+  elseif st.kind == "pending" then win.dMe:SetText(T("youPending"):format(T("you"):format(specLabel(cls, st.mine.spec))))
+  elseif st.kind == "absent" then win.dMe:SetText(T("youAbsent"))
+  else win.dMe:SetText(T("other"):format(st.name, st.p and spotOf(st.p) or T("spot").m)) end
   win.dHow:SetText(T("how"):upper())
   local specs = SPECS[cls] or {}
   for i, b in ipairs(win.specBtns) do
@@ -417,23 +512,36 @@ function refresh()
   end
   win.altBtn:SetLabel((wantAlt and U.ICON.check or "") .. T("alt")); win.altBtn.tip = T("altTip")
   win.altBtn:SetKind(wantAlt and "on" or "off")
-  win.go:SetLabel(((mine and mine.state == "a") and T("change") or T("signup")) .. (pickSpec and (": " .. specLabel(cls, pickSpec)) or ""))
+  win.go:SetLabel((signed and T("change") or T("signup")) .. (pickSpec and (": " .. specLabel(cls, pickSpec)) or ""))
   win.go:SetEnabled(e.state == "o" and pickSpec ~= nil)
-  win.leave:SetLabel(T("leave")); win.leave:SetShown(mine and mine.state == "a" and true or false)
+  win.leave:SetLabel(T("leave")); win.leave:SetShown((mine and mine.state == "a" and true) or false)
+  for _, b in ipairs(win.intentBtns) do
+    b:SetLabel(T("intent")[b.key]); b.tip = T("intentTip")
+    b:SetKind(wantIntent == b.key and "on" or nil); b:SetEnabled(e.state == "o")
+  end
+  win.absentBtn:SetLabel(T("absent")); win.absentBtn:SetEnabled(e.state == "o" and not (st and st.kind == "absent"))
   local lines = {}
+  local function who(n, p, noSpot)
+    local c = U.classOf(p.name)
+    local cc = U.classColor(c)
+    local tail = noSpot and "" or (" |cff" .. U.HEX.muted .. "(" .. (T("spot")[p.spot] or p.spot) .. ")|r")
+    if p.intent == "l" then tail = tail .. " |cffffd100" .. T("late") .. "|r" end
+    return ("|cff%s%d.|r %s|cff%02x%02x%02x%s|r%s"):format(U.HEX.muted, n, classTex(c), math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), p.name, tail)
+  end
   -- Como el anuncio de Discord: tanques, sanadores, DPS melee y DPS a distancia, cada uno con su número de
   -- orden de llegada (la lista viene en el orden de la cola) y el ícono de la clase.
   for _, grp in ipairs({ { "TANK", "tanks" }, { "HEALING", "healers" }, { "MELEE", "melee" }, { "RANGED", "ranged" } }) do
     local names = {}
     for n, p in ipairs(e.people) do
-      if groupOf(p) == grp[1] then
-        local c = U.classOf(p.name)
-        local cc = U.classColor(c)
-        names[#names + 1] = ("|cff%s%d.|r %s|cff%02x%02x%02x%s|r |cff%s(%s)|r"):format(U.HEX.muted, n, classTex(c), math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), p.name, U.HEX.muted, T("spot")[p.spot] or p.spot)
-      end
+      if groupOf(p) == grp[1] and not (p.intent == "t" and p.spot ~= "k") then names[#names + 1] = who(n, p) end
     end
     lines[#lines + 1] = "|cff" .. U.HEX.gold .. T(grp[2]) .. " (" .. #names .. ")|r: " .. (#names > 0 and table.concat(names, ", ") or "—")
   end
+  -- Tentativos (no ocupan lugar) y los que no van.
+  local tent = {}
+  for n, p in ipairs(e.people) do if p.intent == "t" and p.spot ~= "k" then tent[#tent + 1] = who(n, p, true) end end
+  if #tent > 0 then lines[#lines + 1] = "|cff" .. U.HEX.gold .. T("tentative") .. " (" .. #tent .. ")|r: " .. table.concat(tent, ", ") end
+  if #(e.absent or {}) > 0 then lines[#lines + 1] = "|cff" .. U.HEX.muted .. T("absentTitle") .. " (" .. #e.absent .. "): " .. table.concat(e.absent, ", ") .. "|r" end
   win.list:SetText(T("people"):upper() .. "\n" .. table.concat(lines, "\n"))
 end
 
@@ -452,7 +560,7 @@ ns.openEvents = open
 -- Para el mosaico de la ventana principal: eventos abiertos en los que no estoy anotado.
 ns.eventsBadge = function()
   local n = 0
-  for _, e in ipairs(events()) do local m = mySignup(e.id); if e.state == "o" and not (m and m.state == "a") then n = n + 1 end end
+  for _, e in ipairs(events()) do if e.state == "o" and not myStatus(e) then n = n + 1 end end
   return n
 end
 
@@ -463,6 +571,7 @@ local greeted = false
 f:SetScript("OnEvent", function(_, event)
   if event ~= "PLAYER_LOGIN" or greeted then return end
   greeted = true
+  pcall(remember)
   C_Timer.After(12, function()
     pcall(loadWeb)
     send("G;" .. newest())
@@ -471,6 +580,7 @@ end)
 
 -- Para las pruebas (tests/run.lua).
 ns._events = { cleanText = cleanText, subtitle = subtitle, parseEv = parseEv, parseSu = parseSu, acceptEv = acceptEv, acceptSu = acceptSu, events = events, signUp = signUp, leave = leave,
+  absent = absent, myStatus = myStatus, remember = remember,
   loadWeb = loadWeb, mySignup = mySignup, store = store, SPECS = SPECS, open = open, refresh = function() return refresh() end, win = function() return win end,
   -- Lo elegido en la ventana (para los tests): con argumentos lo fija, siempre lo devuelve.
   pick = function(ev, spec, alt) if ev ~= nil then sel, pickSpec, wantAlt = ev, spec, alt end return sel, pickSpec, wantAlt end }
