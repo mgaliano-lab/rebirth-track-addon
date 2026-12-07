@@ -20,6 +20,7 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
 ### Técnico
 - `shiftClick` acepta `demo == "ml"` además de `iAmLooter()`; `addItems`/`ask` ya trabajan sobre la sesión `demo` sin guardar ni mandar nada. Exportado en `ns._council.shiftClick` para las pruebas.
+- Release: las notas del release final (GitHub, CurseForge y Discord) juntan todo lo que salió desde el último release final, las de prueba incluidas (`scripts/changelog-section.sh X public|all --since-release`, que toma el último tag `vX.Y.Z` sin `-pre` del remoto). Lo técnico va agrupado por versión. El anuncio se corta en un ítem entero si pasa los 7600 caracteres (el sitio acepta hasta 8000).
 
 ## [0.21.4] - 2026-12-07
 

@@ -26,7 +26,7 @@ for n in $names; do
 done
 [[ $(jq length <<<"$ids") -gt 0 ]] || { echo "ninguna versión del juego reconocida por CurseForge: $names" >&2; exit 1; }
 
-metadata=$(jq -n --arg log "$(scripts/changelog-section.sh "$VERSION" public)" --arg name "$VERSION" --argjson ids "$ids" \
+metadata=$(jq -n --arg log "$(scripts/changelog-section.sh "$VERSION" public --since-release)" --arg name "$VERSION" --argjson ids "$ids" \
   '{ changelog: $log, changelogType: "markdown", displayName: $name, gameVersions: $ids, releaseType: "release" }')
 curl -sS --fail-with-body -X POST -H "X-Api-Token: $CF_API_TOKEN" \
   --form-string "metadata=$metadata" -F "file=@$ZIP" \

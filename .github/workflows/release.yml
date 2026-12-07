@@ -39,7 +39,9 @@ jobs:
             echo "El tag $GITHUB_REF_NAME no coincide con ## Version: $v del .toc" >&2; exit 1
           fi
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then scripts/changelog-check.sh "$v"; else scripts/changelog-check.sh; fi
-          scripts/changelog-section.sh "$v" all > notes.md
+          # El release final junta todo lo de las de prueba desde el último release (no se escapa nada).
+          if [[ "$pre" == true ]]; then scripts/changelog-section.sh "$v" all > notes.md
+          else scripts/changelog-section.sh "$v" all --since-release > notes.md; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - name: Zip
