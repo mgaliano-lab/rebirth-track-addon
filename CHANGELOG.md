@@ -13,6 +13,18 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.9] - 2026-12-07
+
+### Para todos
+
+- **Cooldowns de profesión al instante para toda la guild**: cuando usás un cooldown (Paño lunar, transmutaciones, Salero…), los demás lo ven enseguida. Antes podía quedar esperando varios minutos detrás de lo que el addon les manda a los que van entrando, o directamente perderse con la guild llena, y cada uno veía bien el suyo pero no el de los demás.
+
+### Técnico
+
+- `RebirthTrack.lua`: la cola del canal RTK1 (1 mensaje/s) se parte en dos: `ns.send` (lo que cambia en vivo) sale siempre antes que `ns.sendBulk` (respuestas a quien entra). `sendBulk` recibe una función que se evalúa recién al salir, así se descarta lo que otro ya mandó mientras tanto. Antes, con una sola cola de 600, cada entrada hacía que todos encolaran cientos de mensajes (r1/rd1 en muchas partes) y un `cd1` nuevo quedaba minutos atrás o se caía al tope.
+- `Collect.lua`: `onHello` ordena las respuestas (cd1, pos1, p1… primero; r1/rd1 al final; lo más nuevo primero) y las encola en la cola de atrás. `putPeer` cuenta como oída la misma línea repetida (y la propia reenviada por otro), que antes no se marcaba y cada addon la volvía a mandar.
+- `Shared.lua`, `Events.lua`, `Requests.lua`: sus respuestas a quien entra también van por `sendBulk`, con el mismo chequeo de «ya la mandó otro» al salir.
+
 ## [0.19.8] - 2026-12-06
 
 ### Para todos

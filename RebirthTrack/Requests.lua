@@ -350,12 +350,18 @@ local function reply(since)
     local sent = 0
     for _, r in ipairs(all()) do
       if (r.at > since or ownOpen(r)) and not (heardAt[r.id] and heardAt[r.id] >= asked) then
-        send("W;" .. r.line); sent = sent + 1
+        local msg, id = "W;" .. r.line, r.id
+        if ns.sendBulk then -- por la cola de atrás; cuando le toca, solo si nadie lo mandó
+          ns.sendBulk(function() if not (heardAt[id] and heardAt[id] >= asked) then return { msg } end end)
+        else send(msg) end
+        sent = sent + 1
         if sent >= MAX_REPLY then break end
       end
     end
     local rv = store().reviewers
-    if type(rv) == "string" and (tonumber(rv:match("^rv1;(%d+);")) or 0) > since then send("Y;" .. rv) end
+    if type(rv) == "string" and (tonumber(rv:match("^rv1;(%d+);")) or 0) > since then
+      if ns.sendBulk then ns.sendBulk(function() return { "Y;" .. rv } end) else send("Y;" .. rv) end
+    end
   end)
 end
 

@@ -2725,3 +2725,36 @@ do
   WOW_PROJECT_ID, GetMaxPlayerLevel = saveId, saveMax
   print("logros en Forever OK")
 end
+
+-- Cola del canal (0.19.9): lo que cambia en vivo (un cooldown recién usado) sale antes que las
+-- respuestas a quien entra, y una respuesta que otro ya mandó no se repite.
+do
+  local timers, saveAfter = {}, C_Timer.After
+  C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+  local function run() local n = 0; while #timers > 0 and n < 5000 do n = n + 1; table.remove(timers, 1)() end end
+  local c = D[ME]
+  c["cd1:Sastrería"] = nil
+  sentAddon = {}
+  fire("CHAT_MSG_ADDON", "RTK1", "E;0", "GUILD", "Nuevo-Nightslayer")
+  table.remove(timers, 1)() -- la espera al azar de onHello: encola las respuestas en la cola de atrás
+  ns._collect.put(ME, "cd1", "Sastrería;s18560=" .. (time() + 3600), true) -- y justo usa el Paño lunar
+  run()
+  local firstCd, firstReply
+  for i, s in ipairs(sentAddon) do
+    if s[2]:find(";cd1;", 1, true) and s[2]:find("Sastrería", 1, true) and not firstCd then firstCd = i end
+    if s[2]:match("^D;") and not s[2]:find(";cd1;", 1, true) and not firstReply then firstReply = i end
+  end
+  assert(firstCd and firstReply and firstCd < firstReply, "el cooldown sale antes que las respuestas: " .. tostring(firstCd) .. " " .. tostring(firstReply))
+  -- Otro ya mandó lo que yo iba a responder: no lo repito.
+  sentAddon = {}
+  fire("CHAT_MSG_ADDON", "RTK1", "E;0", "GUILD", "Nuevo-Nightslayer")
+  table.remove(timers, 1)()
+  local mine = c.p1
+  fire("CHAT_MSG_ADDON", "RTK1", "D;5f;1;1;" .. mine, "GUILD", "Otro-Nightslayer")
+  run()
+  assert(not sentWith(";p1;" .. ME:gsub("%-", "%%-")), "lo propio que ya mandó otro no se repite")
+  assert(sentWith(";cd1;"), "lo demás sí")
+  C_Timer.After = saveAfter
+  c["cd1:Sastrería"] = nil
+  print("cola del canal OK")
+end

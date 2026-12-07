@@ -553,7 +553,14 @@ end
 
 -- Cola de envío: de a un mensaje cada medio segundo (el juego limita los mensajes de addons) y en
 -- pausa durante el combate; en Retail también dentro de instancias, donde Blizzard los restringe.
-local queue, pumping = {}, false
+-- Dos colas (desde la 0.19.9): lo que acaba de cambiar (send) sale siempre primero; las respuestas a
+-- quien entra (sendBulk) van después. Antes era una sola cola: cada vez que alguien entraba, todos los
+-- addons encolaban cientos de mensajes (recetas, definiciones…) a uno por segundo, y un cooldown de
+-- profesión recién usado esperaba minutos detrás, o se perdía si la cola llegaba al tope.
+-- sendBulk recibe una función que se llama recién cuando le toca salir y devuelve los mensajes (o
+-- nada): así cada respuesta mira en ese momento si otro ya la mandó, en vez de repetirla.
+local queue, bulk, bulkMsgs, pumping = {}, {}, {}, false
+local MAX_LIVE, MAX_BULK = 600, 400
 local function paused()
   if InCombatLockdown and InCombatLockdown() then return true end
   return RESTRICTED and IsInInstance and IsInInstance() and true or false
@@ -562,19 +569,36 @@ local function rawSend(msg)
   if C_ChatInfo and C_ChatInfo.SendAddonMessage then C_ChatInfo.SendAddonMessage(COMM, msg, "GUILD")
   elseif SendAddonMessage then SendAddonMessage(COMM, msg, "GUILD") end
 end
+local function nextMsg()
+  if #queue > 0 then return table.remove(queue, 1) end
+  while #bulkMsgs == 0 and #bulk > 0 do
+    local ok, msgs = pcall(table.remove(bulk, 1))
+    if ok and type(msgs) == "table" then for _, m in ipairs(msgs) do bulkMsgs[#bulkMsgs + 1] = m end end
+  end
+  if #bulkMsgs > 0 then return table.remove(bulkMsgs, 1) end
+end
 local pump
 function pump()
-  if #queue == 0 then pumping = false; return end
+  if #queue == 0 and #bulk == 0 and #bulkMsgs == 0 then pumping = false; return end
   if paused() then C_Timer.After(5, pump); return end
-  rawSend(table.remove(queue, 1))
+  local msg = nextMsg()
+  if not msg then pumping = false; return end
+  rawSend(msg)
   C_Timer.After(1, pump)
 end
+local function start() if not pumping then pumping = true; C_Timer.After(0, pump) end end
 local function send(msg)
-  if not IsInGuild() or #queue >= 600 then return end
+  if not IsInGuild() or #queue >= MAX_LIVE then return end
   queue[#queue + 1] = msg
-  if not pumping then pumping = true; C_Timer.After(0, pump) end
+  start()
 end
-ns.send = send
+local function sendBulk(fn)
+  if not IsInGuild() or type(fn) ~= "function" or #bulk >= MAX_BULK then return end
+  bulk[#bulk + 1] = fn
+  start()
+end
+ns.send, ns.sendBulk = send, sendBulk
+ns.sendQueued = function() return #queue, #bulk + #bulkMsgs end
 
 local function announce(f)
   remember(f)
@@ -597,7 +621,10 @@ local function reply(since)
       local f = split(rec)
       local key = keyOf(f)
       if (tonumber(f[2]) or 0) > since and not ((heardAt or {})[key] and heardAt[key] >= asked) then
-        send("K;" .. table.concat(f, ";", 2))
+        sendBulk(function()
+          if (heardAt or {})[key] and heardAt[key] >= asked then return nil end -- ya lo mandó otro
+          return { "K;" .. table.concat(f, ";", 2) }
+        end)
         sent = sent + 1
         if sent >= MAX_REPLY then break end
       end
