@@ -1055,6 +1055,23 @@ do
     assert(out and out[2]:match("^Y;Lootero%-Nightslayer;R;fa1;1;") and (out[3] == "WHISPER" or out[3] == "GUILD"), "la respuesta va directo al botín maestro: " .. tostring(out and out[2]))
     LC.onMessage("RTLC", "Y;Roguebash-Nightslayer;X;fa1", "WHISPER", "Lootero-Nightslayer")
   end
+  -- El consejo va atado a una instancia: afuera no arranca uno nuevo.
+  do
+    local cur = LC.current()
+    if cur and cur.ml == UnitGUID("player") then LC.closeSession(cur) end
+    local inst = IsInInstance
+    IsInInstance = function() return false end
+    local before = #LC.state.order
+    local sx = LC.addItems({ { item = "item:16866", dest = "council" } })
+    assert(sx == nil and #LC.state.order == before, "afuera de una instancia no se arranca el consejo")
+    assert(not ns.councilCanRun(), "afuera, sin consejo abierto, no lleva el consejo")
+    IsInInstance = function() return true, "party" end
+    local sy = LC.addItems({ { item = "item:16866", dest = "council" } })
+    assert(sy and sy.ml == UnitGUID("player"), "adentro de la mazmorra, sí")
+    IsInInstance = function() return false end
+    assert(ns.councilCanRun(), "con el consejo abierto, afuera sigue pudiendo terminarlo")
+    IsInInstance = inst
+  end
   -- Quitar un ítem del consejo: pide confirmación, deja de estar y el número no se reusa.
   do
     local s2, ns2 = LC.addItems({ { item = "item:11135", dest = "council" } })

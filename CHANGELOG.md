@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.22.4] - 2026-12-07
+
+### Para todos
+- El consejo de botín va atado a una instancia: solo se arranca adentro de una mazmorra o una banda. Afuera, Alt+clic no suma nada, el botón de la ventana principal muestra «Mi botín» y el aviso de modo consejo sale al entrar a la instancia. Si ya hay un consejo abierto, quien lo lleva lo puede terminar de entregar aunque haya salido.
+
+### Técnico
+- `P.inInstance()` (`IsInInstance` de tipo `party` o `raid`): `openSession()` no crea un consejo nuevo afuera (avisa `needInstance`, salvo en el demo) y `addItems` devuelve `nil` en ese caso. `ns.councilCanRun()` pide estar en la instancia o tener un consejo propio abierto. `onLootOpened` y `_councilModeCheck` también lo piden; el aviso se vuelve a evaluar con `PLAYER_ENTERING_WORLD` y `ZONE_CHANGED_NEW_AREA`.
+
 ## [0.22.3] - 2026-12-07
 
 ### Para todos

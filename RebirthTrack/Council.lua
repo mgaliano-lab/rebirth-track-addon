@@ -71,6 +71,7 @@ local TX = {
     demoOff = "modo demo apagado.",
     mMl = "(botín maestro)", mMore = "%d–%d de %d · rueda del mouse para ver más",
     remindAsk = "¿Pedirle la intención por %s a los %d que faltan?\n\n%s", remindYes = "Pedir", remindNo = "Cancelar",
+    needInstance = "El consejo de botín se arranca adentro de una instancia (mazmorra o banda).",
     modeOn = "modo consejo de botín: llevás el consejo. Alt+clic en un ítem (bolsas, cadáver o link) para sumarlo y pedir intenciones.",
     modeOff = "modo consejo de botín apagado.",
     altHint = "Alt+clic en un ítem (bolsas, cadáver o link) para sumarlo al consejo.",
@@ -168,6 +169,7 @@ local TX = {
     demoOff = "demo mode off.",
     mMl = "(master looter)", mMore = "%d–%d of %d · scroll for more",
     remindAsk = "Ask for the intention on %s from the %d missing?\n\n%s", remindYes = "Ask", remindNo = "Cancel",
+    needInstance = "The loot council starts inside an instance (dungeon or raid).",
     modeOn = "loot council mode: you run the council. Alt+click an item (bags, corpse or link) to add it and ask for intentions.",
     modeOff = "loot council mode off.",
     altHint = "Alt+click an item (bags, corpse or link) to add it to the council.",
@@ -755,6 +757,12 @@ end
 -- y respondiendo. Va por la hermandad si es de la hermandad y, si no, por susurro; siempre en un
 -- sobre «Y;destinatario;mensaje», porque en la hermandad lo recibe todo el mundo.
 local P = { contacted = {}, guildAt = 0 }
+-- El consejo va atado a una instancia: solo se arranca adentro de una mazmorra o una banda.
+function P.inInstance()
+  if not IsInInstance then return true end
+  local inside, kind = IsInInstance()
+  return inside and (kind == "party" or kind == "raid") and true or false
+end
 function P.inGuild(name)
   if not (IsInGuild and IsInGuild()) or not GetNumGuildMembers or not GetGuildRosterInfo then return false end
   if not P.guild or time() - P.guildAt > 60 then
@@ -834,6 +842,7 @@ local lastBoss = {}
 local function openSession()
   local s = current()
   if s and isML(s) then return s end
+  if not demo and not P.inInstance() then say(T("needInstance")); return nil end
   local guid = UnitGUID("player")
   local name, _, difficulty, _, _, _, _, instanceId = GetInstanceInfo()
   local new = {
@@ -856,6 +865,7 @@ local function award(s, n, winner, kind, how) end -- (se define abajo)
 local function addItems(items)
   if #items == 0 then return nil, {} end
   local s = openSession()
+  if not s then return nil, {} end
   local guid, nums = s.ml, {}
   local n = 0
   for k in pairs(s.items) do n = math.max(n, k) end
@@ -1511,11 +1521,18 @@ local function iAmLooter()
   return UnitIsGroupLeader and UnitIsGroupLeader("player") and true or false
 end
 -- Para el botón de la ventana principal: quien lleva el consejo (o el demo de looter).
-function ns.councilCanRun() return demo == "ml" or iAmLooter() end
+-- Afuera de la instancia solo si ya hay un consejo propio abierto (para terminar de entregar).
+function ns.councilCanRun()
+  if demo == "ml" then return true end
+  if not iAmLooter() then return false end
+  if P.inInstance() then return true end
+  local s = current()
+  return s and isML(s) and true or false
+end
 -- Al pasar a botín maestro (siendo yo el botín maestro), un aviso en el chat: el addon queda a la
 -- escucha de Alt+clic. Al dejarlo, otro.
 function ns._councilModeCheck()
-  local on = masterLoot() and iAmLooter() or false
+  local on = masterLoot() and iAmLooter() and P.inInstance() or false
   if on ~= (ns._councilModeOn or false) then
     ns._councilModeOn = on
     say(T(on and "modeOn" or "modeOff"))
@@ -1524,7 +1541,7 @@ end
 
 local pendingLoot, lootedFrom = {}, {}
 local function onLootOpened()
-  if not masterLoot() or not iAmLooter() or not GetNumLootItems then return end
+  if not masterLoot() or not iAmLooter() or not P.inInstance() or not GetNumLootItems then return end
   local source = GetLootSourceInfo and GetLootSourceInfo(1)
   if source and lootedFrom[source] then return end
   local threshold = (GetLootThreshold and GetLootThreshold()) or 2
@@ -1564,7 +1581,7 @@ end
 -- intenciones. En el demo de looter va al consejo de prueba (después «Recordar» se lo manda al grupo).
 local function shiftClick(link)
   if not IsAltKeyDown or not IsAltKeyDown() or (IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown()) then return end
-  if not (demo == "ml" or iAmLooter()) then return end
+  if not ns.councilCanRun() then return end
   local is = itemString(link)
   if not is then return end
   local s = current()
@@ -1573,6 +1590,7 @@ local function shiftClick(link)
   end
   if ns.lootGlowDone then pcall(ns.lootGlowDone, itemId(is)) end -- ya está en el consejo: sin brillo
   local s2, nums = addItems({ { item = is, looter = meFull(), dest = "council" } })
+  if not s2 then return end
   ask(s2, nums)
   say(T("add"):format(linkOf(is)))
   if refresh then refresh(true, nums[1]) end
@@ -2833,6 +2851,14 @@ local ON = {
   -- Cambia quién lleva el consejo: el botón de la ventana principal.
   GROUP_ROSTER_UPDATE = function() if ns.refreshMain then ns.refreshMain() end; if ns._councilModeCheck then pcall(ns._councilModeCheck) end end,
   PARTY_LEADER_CHANGED = function() if ns.refreshMain then ns.refreshMain() end; if ns._councilModeCheck then pcall(ns._councilModeCheck) end end,
+  PLAYER_ENTERING_WORLD = function()
+    if ns.refreshMain then pcall(ns.refreshMain) end
+    if ns._councilModeCheck then pcall(ns._councilModeCheck) end
+  end,
+  ZONE_CHANGED_NEW_AREA = function()
+    if ns.refreshMain then pcall(ns.refreshMain) end
+    if ns._councilModeCheck then pcall(ns._councilModeCheck) end
+  end,
   PARTY_LOOT_METHOD_CHANGED = function()
     if ns.refreshMain then ns.refreshMain() end
     if ns._councilModeCheck then pcall(ns._councilModeCheck) end
