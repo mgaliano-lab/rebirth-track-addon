@@ -934,6 +934,14 @@ do
   sentAddon = {}
   ns.councilCommand("demo")
   local d = LC.current()
+  -- Mayús+clic sobre cualquier ítem en el demo de looter: entra al consejo de prueba, pedido.
+  local oldShift, oldChat = IsShiftKeyDown, ChatEdit_GetActiveWindow
+  IsShiftKeyDown, ChatEdit_GetActiveWindow = function() return true end, function() return nil end
+  local nBefore = 0; for _ in pairs(d.items) do nBefore = nBefore + 1 end
+  LC.shiftClick("|cff1eff00|Hitem:4306::::::::60:::::|h[Paño de seda]|h|r")
+  local added; for _, it in pairs(d.items) do if tostring(it.item):match("^item:4306") then added = it end end
+  assert(added and added.asked, "Mayús+clic en el demo suma el ítem al consejo de prueba")
+  IsShiftKeyDown, ChatEdit_GetActiveWindow = oldShift, oldChat
   LC.remind(d, 2)
   local got = rtlc()
   assert(got[1] and got[1]:match("^T;demo;start;"), "manda la prueba: " .. tostring(got[1]))

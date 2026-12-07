@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.21.5] - 2026-12-07
+
+### Para todos
+- Modo de prueba como botín maestro (`/rt loot demo`): Mayús+clic sobre cualquier ítem (bolsas, cadáver o un link del chat) lo suma al consejo de prueba y pide intenciones. Después, «Recordar a los que faltan» se lo manda al grupo junto con el resto.
+
+### Técnico
+- `shiftClick` acepta `demo == "ml"` además de `iAmLooter()`; `addItems`/`ask` ya trabajan sobre la sesión `demo` sin guardar ni mandar nada. Exportado en `ns._council.shiftClick` para las pruebas.
+
 ## [0.21.4] - 2026-12-07
 
 ### Para todos

@@ -1305,8 +1305,9 @@ local function liftAll()
 end
 
 -- Shift+clic sobre un ítem (bolsas o cadáver) con botín maestro: el looter pide intenciones por él.
+-- En el demo de looter también: suma el ítem al consejo de prueba (después «Recordar» se lo manda al grupo).
 local function shiftClick(link)
-  if not IsShiftKeyDown or not IsShiftKeyDown() or not iAmLooter() then return end
+  if not IsShiftKeyDown or not IsShiftKeyDown() or not (demo == "ml" or iAmLooter()) then return end
   if ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() then return end -- está escribiendo: es el link al chat
   local is = itemString(link)
   if not is then return end
@@ -2585,6 +2586,6 @@ ns._council = { state = state, rebuild = rebuild, current = current, candidates 
   shiftClick = shiftClick, openToAll = openToAll, allowed = allowed, verdict = verdict, destination = destination,
   rules = rules, encodeRules = encodeRules, decodeRules = decodeRules, defaultRules = defaultRules, columnOf = columnOf,
   onTradeShow = onTradeShow, onTradeDone = onTradeDone, inRange = inRange, note = note, letters = letters,
-  setBlocked = function(v) blocked = v end, remind = remind, stopAnswers = stopAnswers, eligible = eligible, opt = opt, setOpt = setOpt,
+  setBlocked = function(v) blocked = v end, shiftClick = shiftClick, remind = remind, stopAnswers = stopAnswers, eligible = eligible, opt = opt, setOpt = setOpt,
   checkExpiry = checkExpiry, allPending = X.allPending, summaryText = X.summaryText, myStatus = X.myStatus, unansweredCount = X.unansweredCount,
   setRoster = function(r) demoRoster = r end, picked = function() return picked end }
