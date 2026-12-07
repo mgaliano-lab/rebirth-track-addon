@@ -20,6 +20,14 @@ local COMM = "RTK1"
 local TX = {
   es = {
     title = "Banda", tNote = "Nota", tCheck = "Revisión", tCds = "Enfriamientos", tGroups = "Grupos", tAtt = "Asistencia",
+    nGeneral = "Nota general", secInst = "Para toda la instancia", secBosses = "Jefes", addBossBtn = "Agregar jefe", bossName = "Nombre del jefe",
+    emptyBoss = "Este jefe todavía no tiene nota", emptyGen = "Todavía no hay nota general",
+    emptyBody = "Escribí qué hace cada uno. Al empezar el jefe, cada jugador ve su parte resaltada arriba de la pantalla.",
+    emptyRO = "Las notas las escriben el líder y los oficiales (en el juego o en la web).", writeNote = "Escribir nota", webShort = "En la web",
+    hasNote = "con nota", noNoteL = "sin nota", whoEdits = "Editan el líder y los oficiales", marksShort = "Marcas",
+    instTip = "Instancia: elegí de cuál ver las notas.", inParty = "%d en el grupo", solo = "sin grupo", youLead = "sos líder", youAssist = "sos ayudante",
+    showTip = "Les muestra esta nota a todos en la banda: cada uno ve su parte resaltada.", showNeed = "Para mostrarla: tiene que haber nota, estar en grupo y ser líder u oficial.",
+    marksTip = "Barra para poner marcas en los objetivos.",
     bosses = "Jefes", general = "General", noteOf = "Nota de %s", fromWeb = "de la web", editedBy = "editada por %s · %s",
     noNote = "Todavía no hay nota para este jefe.", yourPart = "Tu parte va resaltada. Al empezar el jefe aparece arriba de la pantalla.",
     showRaid = "Mostrar a la banda", edit = "Editar", save = "Guardar", cancel = "Cancelar", editWeb = "Editar en la web",
@@ -45,6 +53,14 @@ local TX = {
   },
   en = {
     title = "Raid", tNote = "Note", tCheck = "Check", tCds = "Cooldowns", tGroups = "Groups", tAtt = "Attendance",
+    nGeneral = "General note", secInst = "For the whole instance", secBosses = "Bosses", addBossBtn = "Add boss", bossName = "Boss name",
+    emptyBoss = "This boss has no note yet", emptyGen = "No general note yet",
+    emptyBody = "Write what each one does. When the boss starts, every player sees their part highlighted on top of the screen.",
+    emptyRO = "Notes are written by the leader and officers (in game or on the web).", writeNote = "Write note", webShort = "On the web",
+    hasNote = "has note", noNoteL = "no note", whoEdits = "The leader and officers edit", marksShort = "Markers",
+    instTip = "Instance: pick which one's notes to see.", inParty = "%d in the group", solo = "no group", youLead = "you lead", youAssist = "you assist",
+    showTip = "Shows this note to everyone in the raid: each one sees their part highlighted.", showNeed = "To show it: there must be a note, you must be in a group and be the leader or an officer.",
+    marksTip = "Bar to put markers on targets.",
     bosses = "Bosses", general = "General", noteOf = "%s note", fromWeb = "from the web", editedBy = "edited by %s · %s",
     noNote = "No note for this boss yet.", yourPart = "Your part is highlighted. When the boss starts it shows on top of the screen.",
     showRaid = "Show to the raid", edit = "Edit", save = "Save", cancel = "Cancel", editWeb = "Edit on the web",
@@ -637,37 +653,80 @@ local function build()
   win.pane:SetPoint("TOPLEFT", 1, win.top - 31); win.pane:SetPoint("BOTTOMRIGHT", -1, 37)
   win.ft = U.footer(win, 36)
   win.ftKids = {}
-  -- Nota: lista de jefes, texto con scroll y editor.
+  -- Nota (rediseño 0.19.11): la instancia es un selector en la cabecera (antes parecía un jefe más),
+  -- los jefes van en una lista con secciones y el estado de su nota, sin nota el panel explica qué
+  -- hacer, y el texto se desplaza con la rueda (sin la barra del juego, que parecían botones sueltos).
   local p = win.pane
-  win.noteList = CreateFrame("Frame", nil, p); win.noteList:SetPoint("TOPLEFT", 0, 0); win.noteList:SetPoint("BOTTOMLEFT", 0, 0); win.noteList:SetWidth(170)
-  U.fill(win.noteList, C.sub, 1)
-  win.noteBody = CreateFrame("Frame", nil, p); win.noteBody:SetPoint("TOPLEFT", 171, 0); win.noteBody:SetPoint("BOTTOMRIGHT", 0, 0)
-  win.noteHead = U.font(win.noteBody, "GameFontNormal", C.gold, "LEFT"); win.noteHead:SetPoint("TOPLEFT", 12, -10)
-  win.noteSrc = U.font(win.noteBody, "GameFontHighlightSmall", C.muted, "LEFT"); win.noteSrc:SetPoint("TOPLEFT", 12, -28)
-  win.noteScroll = CreateFrame("ScrollFrame", "RebirthTrackRaidNoteScroll", win.noteBody, "UIPanelScrollFrameTemplate")
-  win.noteScroll:SetPoint("TOPLEFT", 12, -46); win.noteScroll:SetPoint("BOTTOMRIGHT", -28, 30)
-  win.noteText = CreateFrame("EditBox", nil, win.noteScroll)
-  win.noteText:SetMultiLine(true); win.noteText:SetAutoFocus(false); win.noteText:SetWidth(W - 240)
-  win.noteText:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
-  win.noteText:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  win.noteScroll:SetScrollChild(win.noteText)
-  win.noteHint = U.font(win.noteBody, "GameFontHighlightSmall", C.muted, "LEFT"); win.noteHint:SetPoint("BOTTOMLEFT", 12, 10)
-  win.bossBtns = {}
-  win.instBtn = U.button(win.noteList, "", nil, function()
+  win.instBtn = U.button(win.header, "", nil, function()
+    if win.instMenu:IsShown() then win.instMenu:Hide(); return end
     local list = instances()
-    if #list == 0 then return end
-    local idx = 1
-    for i, n in ipairs(list) do if n == selInstance then idx = i end end
-    selInstance = list[(idx % #list) + 1]; selBoss = ""; refresh()
-  end, { w = 158 })
-  win.instBtn:SetPoint("TOPLEFT", 6, -6)
-  win.newBoss = U.input(win.noteList, 158, 22, T("addBoss"))
+    for _, b in ipairs(win.instItems) do b:Hide() end
+    for i, n in ipairs(list) do
+      local b = win.instItems[i] or U.button(win.instMenu, "", nil, nil, { w = 218 })
+      win.instItems[i] = b
+      b:SetLabel(n); b:SetKind(n == selInstance and "sel" or nil)
+      b:SetScript("OnClick", function() selInstance = n; selBoss = ""; editing = false; win.instMenu:Hide(); refresh() end)
+      b:ClearAllPoints(); b:SetPoint("TOPLEFT", 6, -6 - (i - 1) * 24); b:Show()
+    end
+    win.instMenu:SetHeight(12 + math.max(1, #list) * 24)
+    win.instMenu:Show()
+  end, { min = 120 })
+  win.instBtn:SetPoint("LEFT", win.title, "RIGHT", 14, 0)
+  win.instBtn.tip = T("instTip")
+  win.instMenu = CreateFrame("Frame", nil, win)
+  win.instMenu:SetSize(230, 40); win.instMenu:SetPoint("TOPLEFT", win.instBtn, "BOTTOMLEFT", 0, -2)
+  if win.instMenu.SetFrameStrata then win.instMenu:SetFrameStrata("DIALOG") end
+  U.fill(win.instMenu, C.sub, 1); U.edge(win.instMenu, C.gold, 1)
+  win.instMenu:Hide()
+  win.instItems = {}
+  win.status = U.font(win.header, "GameFontHighlightSmall", C.muted, "LEFT")
+  win.status:SetPoint("LEFT", win.instBtn, "RIGHT", 10, 0)
+
+  win.noteList = CreateFrame("Frame", nil, p); win.noteList:SetPoint("TOPLEFT", 0, 0); win.noteList:SetPoint("BOTTOMLEFT", 0, 0); win.noteList:SetWidth(190)
+  U.fill(win.noteList, C.sub, 1)
+  win.capInst = U.font(win.noteList, "GameFontDisableSmall", C.muted, "LEFT"); win.capInst:SetPoint("TOPLEFT", 10, -10)
+  win.capBoss = U.font(win.noteList, "GameFontDisableSmall", C.muted, "LEFT")
+  win.legend = U.font(win.noteList, "GameFontDisableSmall", C.muted, "LEFT"); win.legend:SetPoint("BOTTOMLEFT", 10, 10)
+  win.bossBtns = {}
+  win.addBoss = U.button(win.noteList, "", "off", function()
+    win.addBoss:Hide(); win.newBoss:Show(); win.newBoss:SetFocus()
+  end, { w = 170 })
+  win.newBoss = U.input(win.noteList, 170, 22, T("bossName"))
   win.newBoss:SetScript("OnEnterPressed", function(self)
     local b = (self:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if b ~= "" and selInstance then rememberBoss(selInstance, b); selBoss = b; editing = officer() end
-    self:SetText(""); self:ClearFocus(); refresh()
+    self:SetText(""); self:ClearFocus(); self:Hide(); refresh()
   end)
-  win.newBoss:SetPoint("BOTTOMLEFT", 6, 6)
+  win.newBoss:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus(); self:Hide(); refresh() end)
+  win.newBoss:Hide()
+
+  win.noteBody = CreateFrame("Frame", nil, p); win.noteBody:SetPoint("TOPLEFT", 191, 0); win.noteBody:SetPoint("BOTTOMRIGHT", 0, 0)
+  win.noteHead = U.font(win.noteBody, "GameFontNormal", C.gold, "LEFT"); win.noteHead:SetPoint("TOPLEFT", 14, -12)
+  win.noteSrc = U.font(win.noteBody, "GameFontHighlightSmall", C.muted, "LEFT"); win.noteSrc:SetPoint("TOPLEFT", 14, -30)
+  win.noteScroll = CreateFrame("ScrollFrame", nil, win.noteBody)
+  win.noteScroll:SetPoint("TOPLEFT", 14, -50); win.noteScroll:SetPoint("BOTTOMRIGHT", -14, 12)
+  if win.noteScroll.EnableMouseWheel then win.noteScroll:EnableMouseWheel(true) end
+  win.noteScroll:SetScript("OnMouseWheel", function(self, delta)
+    local max = (self.GetVerticalScrollRange and self:GetVerticalScrollRange()) or 0
+    local cur = (self.GetVerticalScroll and self:GetVerticalScroll()) or 0
+    self:SetVerticalScroll(math.max(0, math.min(max, cur - (delta or 0) * 42)))
+  end)
+  win.noteText = CreateFrame("EditBox", nil, win.noteScroll)
+  win.noteText:SetMultiLine(true); win.noteText:SetAutoFocus(false); win.noteText:SetWidth(W - 230)
+  win.noteText:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
+  win.noteText:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  win.noteScroll:SetScrollChild(win.noteText)
+  -- Sin nota: qué es y qué hacer.
+  win.empty = CreateFrame("Frame", nil, win.noteBody)
+  win.empty:SetPoint("TOPLEFT", 14, -50); win.empty:SetPoint("BOTTOMRIGHT", -14, 12)
+  U.edge(win.empty, C.btnLine, 1)
+  win.emptyTitle = U.font(win.empty, "GameFontHighlight", C.text, "CENTER"); win.emptyTitle:SetPoint("CENTER", 0, 34)
+  win.emptyBody = U.font(win.empty, "GameFontHighlightSmall", C.muted, "CENTER"); win.emptyBody:SetPoint("TOP", win.emptyTitle, "BOTTOM", 0, -8)
+  win.emptyBody:SetWidth(W - 280)
+  if win.emptyBody.SetWordWrap then win.emptyBody:SetWordWrap(true) end
+  win.emptyWrite = U.button(win.empty, "", nil, function() editing = true; refresh() end)
+  win.emptyWeb = U.button(win.empty, "", nil, function() say(T("webLink"):format(WEB)) end)
+  win.ftHint = U.font(win.ft, "GameFontDisableSmall", C.muted, "LEFT"); win.ftHint:SetPoint("LEFT", 12, 0)
   -- Paneles de tablas (Revisión, Enfriamientos, Asistencia) y de grupos.
   win.table = CreateFrame("Frame", nil, p); win.table:SetAllPoints(p)
   win.rows = {}
@@ -682,6 +741,22 @@ local function footerButtons(list)
     b:SetPoint("LEFT", x, 0)
     if it[4] == false then b:SetEnabled(false) end
     x = x + b:GetWidth() + 6
+    win.ftKids[#win.ftKids + 1] = b
+  end
+end
+
+-- Botones del pie alineados a la derecha (el último, la acción principal, queda en la punta).
+local function footerRight(list)
+  for _, b in ipairs(win.ftKids) do b:Hide() end
+  win.ftKids = {}
+  local x = -10
+  for i = #list, 1, -1 do
+    local it = list[i]
+    local b = U.button(win.ft, it[1], it[2], it[3])
+    b:SetPoint("RIGHT", x, 0)
+    if it[4] == false then b:SetEnabled(false) end
+    b.tip = it[5]
+    x = x - b:GetWidth() - 6
     win.ftKids[#win.ftKids + 1] = b
   end
 end
@@ -712,58 +787,100 @@ local function colored(name, class)
 end
 local dot = { [true] = hex(U.HEX.green, "●"), [false] = hex(U.HEX.red, "✕") }
 
+local function raidStatus()
+  local n = #roster()
+  local who = (call(G("UnitIsGroupLeader"), "player") and T("youLead")) or (call(G("UnitIsGroupAssistant"), "player") and T("youAssist")) or nil
+  local s = inRaid() and T("inRaid"):format(n) or (inGroup() and T("inParty"):format(n) or T("solo"))
+  return who and (s .. " · " .. who) or s
+end
+
 local function renderNote()
   win.noteList:Show(); win.noteBody:Show(); win.table:Hide()
+  win.instBtn:Show(); win.status:Show(); win.ftHint:Show()
   local list = instances()
   if not selInstance or selInstance == "" then selInstance = list[1] end
   selBoss = selBoss or ""
-  win.instBtn:SetLabel(selInstance or "—")
+  win.instBtn:SetLabel((selInstance or "—") .. " " .. U.ICON.down)
+  win.status:SetText(raidStatus())
+  win.capInst:SetText(T("secInst"))
   for _, b in ipairs(win.bossBtns) do b:Hide() end
-  local y = -34
-  for i, boss in ipairs(selInstance and bossesOf(selInstance) or {}) do
-    local b = win.bossBtns[i] or U.button(win.noteList, "", nil, nil, { w = 158 })
+  local function hasNote(boss) return selInstance and S.get("bn", noteKey(selInstance, boss)) ~= nil end
+  local function place(i, boss, y)
+    local b = win.bossBtns[i] or U.button(win.noteList, "", nil, nil, { w = 170 })
     win.bossBtns[i] = b
-    b:SetLabel(boss == "" and T("general") or boss)
-    b:SetKind(boss == selBoss and "on" or nil)
+    local mark = hasNote(boss) and hex(U.HEX.green, "●") or hex(U.HEX.muted, "●")
+    b:SetLabel(mark .. "  " .. (boss == "" and T("nGeneral") or boss))
+    b:SetKind(boss == selBoss and "sel" or nil)
     b:SetScript("OnClick", function() selBoss = boss; editing = false; refresh() end)
-    b:ClearAllPoints(); b:SetPoint("TOPLEFT", 6, y); b:Show()
-    y = y - 26
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT", 10, y); b:Show()
   end
-  win.newBoss:SetShown(officer() and selInstance ~= nil)
+  local bosses = selInstance and bossesOf(selInstance) or {}
+  place(1, "", -26)
+  win.capBoss:ClearAllPoints(); win.capBoss:SetPoint("TOPLEFT", 10, -60); win.capBoss:SetText(T("secBosses"))
+  local y, i = -76, 1
+  for _, boss in ipairs(bosses) do
+    if boss ~= "" then i = i + 1; place(i, boss, y); y = y - 25 end
+  end
+  local canAdd = officer() and selInstance ~= nil
+  win.addBoss:SetLabel("+ " .. T("addBossBtn"))
+  win.addBoss:ClearAllPoints(); win.addBoss:SetPoint("TOPLEFT", 10, y - 4)
+  win.newBoss:ClearAllPoints(); win.newBoss:SetPoint("TOPLEFT", 10, y - 4)
+  if not canAdd then win.newBoss:Hide() end
+  win.addBoss:SetShown(canAdd and not win.newBoss:IsShown())
+  win.legend:SetText(hex(U.HEX.green, "●") .. " " .. T("hasNote") .. "   " .. hex(U.HEX.muted, "●") .. " " .. T("noNoteL"))
+
   local key = noteKey(selInstance, selBoss)
   local r = selInstance and S.get("bn", key)
-  win.noteHead:SetText(T("noteOf"):format(selBoss ~= "" and selBoss or (selInstance or "")))
+  win.noteHead:SetText(selBoss ~= "" and selBoss or T("nGeneral"))
   win.noteSrc:SetText(r and (r.guid == "" and T("fromWeb") .. " · " .. ago(r.at) or T("editedBy"):format(r.name, ago(r.at))) or "")
+  local showEmpty = not r and not editing
+  win.empty:SetShown(showEmpty); win.noteScroll:SetShown(not showEmpty)
+  if showEmpty then
+    win.emptyTitle:SetText(selBoss ~= "" and T("emptyBoss") or T("emptyGen"))
+    win.emptyBody:SetText(officer() and T("emptyBody") or T("emptyRO"))
+    win.emptyWrite:SetLabel(T("writeNote")); win.emptyWeb:SetLabel(T("webShort"))
+    win.emptyWrite:SetShown(officer() and selInstance ~= nil)
+    win.emptyWrite:ClearAllPoints(); win.emptyWeb:ClearAllPoints()
+    if win.emptyWrite:IsShown() then
+      win.emptyWrite:SetPoint("TOPRIGHT", win.emptyBody, "BOTTOM", -3, -14); win.emptyWeb:SetPoint("TOPLEFT", win.emptyBody, "BOTTOM", 3, -14)
+    else
+      win.emptyWeb:SetPoint("TOP", win.emptyBody, "BOTTOM", 0, -14)
+    end
+  end
   win.noteText:EnableMouse(editing)
   if editing then
     win.noteText:SetText(r and r.data or "")
     win.noteText:SetFocus()
   else
-    win.noteText:SetText(r and highlight(r.data) or hex(U.HEX.muted, T("noNote")))
+    win.noteText:SetText(r and highlight(r.data) or "")
     win.noteText:ClearFocus()
   end
   win.noteText:SetHeight(math.max(200, 14 * select(2, (win.noteText:GetText() or ""):gsub("\n", "")) + 40))
-  win.noteHint:SetText(officer() and T("yourPart") or T("onlyOfficers"))
+  if win.noteScroll.SetVerticalScroll then win.noteScroll:SetVerticalScroll(0) end
+  win.ftHint:SetText(officer() and T("yourPart") or T("whoEdits"))
   if editing then
-    footerButtons({
+    win.ftHint:SetText(T("yourPart"))
+    footerRight({
+      { T("cancel"), nil, function() editing = false; refresh() end },
       { T("save"), "pri", function()
         S.put("bn", key, (win.noteText:GetText() or ""):gsub("||", "|"))
         editing = false; refresh()
       end },
-      { T("cancel"), nil, function() editing = false; refresh() end },
     })
   else
-    footerButtons({
-      { T("showRaid"), "pri", function() raidSend("B;" .. S.enc(key)); showNote(selInstance, selBoss, true) end, (r ~= nil and officer() and inGroup()) },
-      { T("edit"), nil, function() editing = true; refresh() end, officer() and selInstance ~= nil },
-      { T("editWeb"), nil, function() say(T("webLink"):format(WEB)) end },
-      { T("marks"), nil, function() toggleMarks() end },
-    })
+    local canShow = r ~= nil and officer() and inGroup()
+    local btns = {}
+    -- Editar solo si ya hay nota (sin nota, «Escribir nota» está en el medio del panel).
+    if officer() and r then btns[#btns + 1] = { T("edit"), nil, function() editing = true; refresh() end } end
+    btns[#btns + 1] = { T("marksShort"), nil, function() toggleMarks() end, nil, T("marksTip") }
+    btns[#btns + 1] = { T("showRaid"), "pri", function() raidSend("B;" .. S.enc(key)); showNote(selInstance, selBoss, true) end, canShow, canShow and T("showTip") or T("showNeed") }
+    footerRight(btns)
   end
 end
 
 local function renderCheck()
   win.noteList:Hide(); win.noteBody:Hide(); win.table:Show()
+  win.instBtn:Hide(); win.status:Hide(); win.ftHint:Hide(); win.instMenu:Hide()
   local members = roster()
   local nReady, nFood, nFlask, nDur, nNo = 0, 0, 0, 0, 0
   for _, m in ipairs(members) do
@@ -818,6 +935,7 @@ end
 
 local function renderCds()
   win.noteList:Hide(); win.noteBody:Hide(); win.table:Show()
+  win.instBtn:Hide(); win.status:Hide(); win.ftHint:Hide(); win.instMenu:Hide()
   local h = rowAt(1, 22)
   for _, c in ipairs({ { "s", 10, 260, T("spell") }, { "t", 280, 80, T("track") }, { "w", 370, 260, T("who") } }) do
     local fs = cell(h, c[1], c[2], c[3], c[4]:upper()); if fs.SetTextColor then fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end
@@ -844,6 +962,7 @@ end
 
 local function renderGroups()
   win.noteList:Hide(); win.noteBody:Hide(); win.table:Show()
+  win.instBtn:Hide(); win.status:Hide(); win.ftHint:Hide(); win.instMenu:Hide()
   local e = todayEvent()
   local members = roster()
   local r = rowAt(1, 24)
@@ -928,6 +1047,7 @@ local function attCount(e, isToday, here, seen)
 end
 local function renderAtt()
   win.noteList:Hide(); win.noteBody:Hide(); win.table:Show()
+  win.instBtn:Hide(); win.status:Hide(); win.ftHint:Hide(); win.instMenu:Hide()
   local cur = todayEvent()
   local here = {}
   for _, m in ipairs(roster()) do here[lower(short(m.name))] = true; here[lower(first(m.name))] = true end

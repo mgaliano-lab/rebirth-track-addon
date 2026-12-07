@@ -2529,6 +2529,30 @@ do
   -- La ventana abre en todas las pestañas sin errores (dentro de una banda).
   R.open("note"); R.refresh()
   for _, t in ipairs({ "check", "cds", "groups", "att", "note" }) do R.open(t) end
+  -- Nota rediseñada (0.19.11): la instancia en la cabecera, sin nota se explica qué hacer y el pie
+  -- tiene una sola acción principal, que sin nota no se puede usar (y dice por qué).
+  do
+    local w = R.win()
+    R.rememberBoss("Zahúrda Rajacieno", "Glotón")
+    local saveGII = GetInstanceInfo
+    GetInstanceInfo = function() return "Zahúrda Rajacieno", "raid" end
+    R.open("note"); R.refresh()
+    w.instBtn.scripts.OnClick(w.instBtn) -- abre el menú de instancias
+    assert(w.instMenu:IsShown(), "menú de instancias")
+    for _, b in ipairs(w.instItems) do if b:IsShown() and b.text == "Zahúrda Rajacieno" then b.scripts.OnClick(b) end end
+    assert(not w.instMenu:IsShown(), "elegir cierra el menú")
+    assert(w.instBtn:IsShown() and w.instBtn.text:find("Zahúrda Rajacieno", 1, true), "instancia en la cabecera: " .. tostring(w.instBtn.text))
+    assert(w.empty:IsShown() and not w.noteScroll:IsShown(), "sin nota: el panel explica")
+    local show
+    for _, b in ipairs(w.ftKids) do if b.text == "Mostrar a la banda" then show = b end end
+    assert(show and show.tip and show.tip:find("tiene que haber nota", 1, true), "dice por qué no se puede mostrar")
+    local glo
+    for _, b in ipairs(w.bossBtns) do if b:IsShown() and b.text:find("Glotón", 1, true) then glo = b end end
+    assert(glo, "el jefe en la lista")
+    R.open("check")
+    assert(not w.instBtn:IsShown(), "el selector de instancia es solo de las notas")
+    GetInstanceInfo = saveGII
+  end
   -- El cartel aparece al empezar el jefe si hay líneas mías.
   GetInstanceInfo = function() return "Guarida de Onyxia", "raid" end
   ns.shared.put("bn", "Guarida de Onyxia|Onyxia", "Tanque: Roguebash\nResto: lejos")

@@ -186,6 +186,7 @@ local KIND = {
   dng = { bg = { 0.118, 0.078, 0.086 }, line = { 0.353, 0.165, 0.176 }, text = C.red },
   on = { bg = { 0.10, 0.20, 0.16 }, line = { 0.18, 0.42, 0.29 }, text = C.green },
   off = { bg = C.strip, line = C.btnLine, text = C.muted },
+  sel = { bg = { 0.17, 0.20, 0.27 }, line = C.gold, text = { 1, 1, 1 } }, -- elegido en una lista (no es «activado»)
 }
 function U.button(parent, text, kind, onClick, opts)
   opts = opts or {}
