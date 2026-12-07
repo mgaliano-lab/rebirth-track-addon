@@ -53,7 +53,7 @@ local TX = {
     histBtn = "Historial", histClick = "Clic: ver su historial",
     title = "Consejo de botín", item = "Ítem %d de %d", noItem = "Sin ítems.", none = "No hay un consejo abierto.",
     bis = "BiS", upgrade = "Mejora menor", offspec = "Off-spec", transmog = "Transmog", pass = "Paso",
-    note = "Por qué (opcional):", youHave = "Tenés: %s", nothing = "nada en esa ranura", answered = "Mandaste: %s",
+    note = "Por qué (opcional):", youHave = "Tenés: %s", nothing = "nada en esa ranura", inBags = "en las bolsas: %s", answered = "Mandaste: %s",
     lift = "Levantar todo (%d)", add = "al consejo: %s", noLink = "pegá el link del ítem: /rt loot agregar [ítem]",
     notML = "solo el master looter pide intenciones.",
     ask = "Pedir intenciones", askAll = "Pedir todos (%d)", asked = "Pedidas", notAsked = "sin pedir",
@@ -139,7 +139,7 @@ local TX = {
     histBtn = "History", histClick = "Click: see their history",
     title = "Loot council", item = "Item %d of %d", noItem = "No items.", none = "No council is open.",
     bis = "BiS", upgrade = "Minor upgrade", offspec = "Off-spec", transmog = "Transmog", pass = "Pass",
-    note = "Why (optional):", youHave = "You have: %s", nothing = "nothing in that slot", answered = "You sent: %s",
+    note = "Why (optional):", youHave = "You have: %s", nothing = "nothing in that slot", inBags = "in your bags: %s", answered = "You sent: %s",
     lift = "Loot all (%d)", add = "to the council: %s", noLink = "paste the item link: /rt loot add [item]",
     notML = "only the master looter asks for intentions.",
     ask = "Ask intentions", askAll = "Ask all (%d)", asked = "Asked", notAsked = "not asked",
@@ -265,6 +265,14 @@ local function itemInfo(s)
     classID = classID, subclassID = subclassID }
 end
 local function linkOf(s) local i = itemInfo(s); return i and i.link or s or "?" end
+local function equipLocOf(s)
+  local i = itemInfo(s)
+  if i and i.equipLoc ~= "" then return i.equipLoc end
+  local inst = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local id = itemId(s)
+  if inst and id then local ok, _, _, _, loc = pcall(inst, id); if ok and loc then return loc end end
+  return ""
+end
 
 local function classOf(name)
   if not UnitClass then return nil end
@@ -755,7 +763,7 @@ local function addItems(items)
   for _, it in ipairs(items) do
     n = n + 1
     local info = itemInfo(it.item) or {}
-    local row = { item = it.item, ilvl = info.ilvl or 0, equipLoc = info.equipLoc or "", looter = it.looter or meFull(), dest = it.dest or "council" }
+    local row = { item = it.item, ilvl = info.ilvl or 0, equipLoc = equipLocOf(it.item), looter = it.looter or meFull(), dest = it.dest or "council" }
     local p = ld1(s, n, row)
     record("ld1", guid, p); send("I;" .. p)
     nums[#nums + 1] = n
@@ -1181,6 +1189,27 @@ local function equippedFor(equipLoc, ilvl)
   return table.concat(parts, ","), math.floor(ilvl - (worst or 0))
 end
 ns._councilEquipped = equippedFor
+-- Lo mejor que tengo en las bolsas para esa ranura (por nivel de objeto).
+local function bagBest(equipLoc)
+  local want = SLOTS[equipLoc or ""]
+  local numSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+  local getLink = (C_Container and C_Container.GetContainerItemLink) or GetContainerItemLink
+  if not want or not numSlots or not getLink then return nil end
+  local hit = {}
+  for _, sl in ipairs(want) do hit[sl] = true end
+  local best, bestLvl
+  for bag = 0, 4 do
+    for slot = 1, numSlots(bag) or 0 do
+      local link = getLink(bag, slot)
+      local i = link and itemInfo(link)
+      local slots = i and SLOTS[i.equipLoc]
+      local match = false
+      for _, sl in ipairs(slots or {}) do if hit[sl] then match = true end end
+      if match and (i.ilvl or 0) > (bestLvl or -1) then best, bestLvl = i.link, i.ilvl or 0 end
+    end
+  end
+  return best, bestLvl
+end
 
 -- ── Botín maestro: el cadáver ────────────────────────────────────────────────────────────
 local function masterLoot()
@@ -1261,16 +1290,21 @@ end
 -- «demo» = sos el botín maestro; «demo consejo» = sos del consejo; «demo jugador» = te piden intenciones.
 -- Usa gente de tu guild (para que salgan con su clase) y no manda ni guarda nada.
 local DEMO_ITEMS = {
-  -- ítem, destino, estado
-  { 18814, "c", "fresh" },     -- Gargantilla del Señor del Fuego: sin pedir
-  { 17076, "c", "asked" },     -- Filo de Robahuesos: pedido, con respuestas (BiS con nota, mejora, paso, cambio de idea)
-  { 16921, "c", "asked" },     -- Halo de trascendencia: pedido, todavía nadie respondió… salvo uno
-  { 18832, "c", "pending" },   -- Hoja brutal: elegido, entrega pendiente (fuera de rango)
-  { 16863, "c", "delivered" }, -- Guanteletes de poderío: elegido y entregado
-  { 17069, "c", "open" },      -- Marca del golpeador: abierto a todos (cualquiera puede pedir BiS)
-  { 16797, "c", "self" },      -- Manto de arcanista: se lo quedó el botín maestro
-  { 18264, "b", "bank" },      -- Plano (receta): al banco
-  { 17010, "d", "de" },        -- Núcleo ígneo: a desencantar
+  -- Ítems que ya cayeron en WoW Forever (el juego los tiene, así salen con su nombre). Para un
+  -- sacerdote: tela, daga, maza de una mano y bastón sí; placas, malla, cuero, espada, arco y arma de
+  -- asta no.
+  { 12583, "c", "fresh" },     -- Sierra de fatalidad de Puño Negro (arma de asta): sin pedir
+  { 18048, "c", "asked" },     -- Martillo de maestro forjador (maza 1 mano): pedido, con respuestas
+  { 16733, "c", "asked" },     -- Bufas de valor (placas): pedido, respuestas cerradas
+  { 22267, "c", "pending" },   -- Spellweaver's Turban (tela): elegido, entrega pendiente
+  { 18047, "c", "delivered" }, -- Botos de llamas (malla): elegido y entregado
+  { 12940, "c", "open" },      -- Carga sacra de Dal'Rend (espada 1 mano): liberado a todos
+  { 12966, "c", "self" },      -- Guardabrazos de bruma negra (cuero): se lo quedó el looter
+  { 14506, "b", "bank" },      -- Patrón: toga de tela vil: al banco
+  { 10226, "d", "de" },        -- Tiara Sombranoche (verde): a desencantar
+  { 12582, "c", "asked" },     -- Kris de Zul'Serak (daga): pedido
+  { 22318, "c", "asked" },     -- Malgen's Long Bow (arco): pedido
+  { 13047, "c", "asked" },     -- Ramita del Árbol del Mundo (bastón): pedido
 }
 local function demoPeople()
   local out, cls, me = {}, {}, meFull()
@@ -1297,27 +1331,29 @@ local function startDemo(role)
   local ml, mlName = iAmML and UnitGUID("player") or "demo-ml", iAmML and me or p[8]
   local sid = "demo"
   local council = iAmML and { p[1], p[2], p[3] } or (role == "council" and { me, p[1], p[2] } or { p[1], p[2], p[3] })
-  apply("lc1", ml, now - 600, { sid, mlName, 0, 0, 0, "Ragnaros", "Núcleo de Magma" })
+  apply("lc1", ml, now - 600, { sid, mlName, 0, 0, 0, "General Drakkisath", "Cumbre de Roca Negra" })
   apply("lm1", ml, now - 600, { sid, table.concat(council, ",") })
   for n, d in ipairs(DEMO_ITEMS) do
     local is = "item:" .. d[1]
     local info = itemInfo(is) or {}
-    apply("ld1", ml, now - 590, { sid, n, is, info.ilvl or 0, info.equipLoc or "", mlName, d[2] })
+    apply("ld1", ml, now - 590, { sid, n, is, info.ilvl or 0, equipLocOf(is), mlName, d[2] })
     local st, t = d[3], now - 580 + n
     local function r(who, kind, delta, eq, nt, at) apply("lr1", ml, at or t + 5, { sid, n, who, kind, delta or "", eq or "", nt or "" }) end
     if st ~= "fresh" and st ~= "bank" and st ~= "de" and st ~= "self" then apply("lp1", ml, t, { sid, n }) end
     if st == "asked" and n == 2 then
-      r(p[1], "upgrade", 6, "item:18822", "", t + 4)
-      r(p[1], "bis", 12, "item:18822", "Es mi BiS de fase 1 y no tengo nada en esa mano desde Molten Core.", t + 30) -- cambió de idea
-      r(p[2], "upgrade", 3, "item:18203")
+      r(p[1], "upgrade", 6, "", "", t + 4)
+      r(p[1], "bis", 12, "", "Es mi BiS de esta fase y sigo con la maza verde de nivel 50.", t + 30) -- cambió de idea
+      r(p[2], "upgrade", 3, "")
       r(p[3], "pass", nil, "", "")
       r(p[4], "bis", 15, "", "Nunca me cayó en 6 semanas.")
       if not iAmML then r(me, "upgrade", 4, "") end
-    elseif st == "asked" then
-      r(p[5], "upgrade", 2, "item:16813")
+    elseif st == "asked" and n == 3 then
+      r(p[5], "upgrade", 2, "")
       apply("lz1", ml, t + 40, { sid, n }) -- respuestas cerradas: los que faltan salen «sin respuesta»
+    elseif st == "asked" then
+      r(p[(n % 8) + 1], "upgrade", 3, ""); r(p[((n + 3) % 8) + 1], "pass")
     elseif st == "pending" then
-      r(p[1], "bis", 9, "", "Para tanquear Ragnaros."); r(p[6], "upgrade", 3, "")
+      r(p[1], "bis", 9, "", "Es lo que me falta del set de tela."); r(p[6], "upgrade", 3, "")
       if iAmML then apply("la1", ml, t + 60, { sid, n, p[1], "bis", "trade", mlName })
       else
         -- Para mí: a los segundos sale «¡Es tuyo!», como en una noche de verdad.
@@ -1451,14 +1487,18 @@ local function candidates(s, it)
 end
 
 -- Botón de intención: el color en el texto y el borde; el elegido, con fondo.
+-- Botón de intención: el elegido, con fondo, borde y texto de su color; los otros, neutros (borde gris,
+-- texto claro). Así se ve uno solo marcado, o ninguno si todavía no respondiste.
+local RESP_ICON = { bis = "star", upgrade = "up", pass = "cross" }
 local function respStyle(self)
   local c, on = self.col, self.active
+  local C = ns.ui.C
   if self.bgT.SetVertexColor then
-    if on then self.bgT:SetVertexColor(c[1], c[2], c[3], 0.18) else self.bgT:SetVertexColor(0.078, 0.090, 0.118, 1) end
+    if on then self.bgT:SetVertexColor(c[1] * 0.35, c[2] * 0.35, c[3] * 0.35, 1) else self.bgT:SetVertexColor(C.btn[1], C.btn[2], C.btn[3], 1) end
   end
-  local k = on and 1 or 0.5
-  self.edgeT:SetColor(c[1] * k, c[2] * k, c[3] * k, 1)
-  if self.fs.SetTextColor then self.fs:SetTextColor(c[1], c[2], c[3]) end
+  if on then self.edgeT:SetColor(c[1], c[2], c[3], 1) else self.edgeT:SetColor(C.btnLine[1], C.btnLine[2], C.btnLine[3], 1) end
+  local t = on and c or C.text
+  if self.fs.SetTextColor then self.fs:SetTextColor(t[1], t[2], t[3]) end
 end
 
 local WIN_W = 640
@@ -1531,6 +1571,7 @@ local function createWindow()
     end, { h = RESP_H, min = 96, font = "GameFontNormal" })
     b.resp, b.col = k, rgb(KIND_COLOR[k])
     b.tip = T("tip_" .. k)
+    b.SetKind = function(self) respStyle(self) end -- al sacar el mouse vuelve a su estado (no al de un botón común)
     if i == 1 then b:SetPoint("TOPLEFT", 12, Y_RESP) end
     win.kinds[i] = b
   end
@@ -1708,14 +1749,18 @@ function refresh(open, focusN)
   if has then local info = itemInfo(it.item); win.bigIcon:SetItem(itemId(it.item), nil, info and info.icon) end
   win.itemText:SetText(has and (linkOf(it.item) .. (it.ilvl and it.ilvl > 0 and (" (" .. it.ilvl .. ")") or "")) or "")
   local eq, delta = "", nil
-  if has then eq, delta = equippedFor(it.equipLoc, it.ilvl) end
+  local loc = has and ((it.equipLoc or "") ~= "" and it.equipLoc or equipLocOf(it.item)) or ""
+  if has then eq, delta = equippedFor(loc, it.ilvl) end
   local mineTxt = {}
   for part in eq:gmatch("[^,]+") do
     local id, lvl = part:match("^(%d+)@(%d+)$")
     if id then mineTxt[#mineTxt + 1] = linkOf("item:" .. id) .. " " .. lvl end
   end
+  local bagLink, bagLvl = nil, nil
+  if has then bagLink, bagLvl = bagBest(loc) end
   win.mine:SetText(has and (T("youHave"):format(#mineTxt > 0 and table.concat(mineTxt, ", ") or T("nothing"))
-    .. (delta and delta ~= 0 and ((delta > 0 and "  |cff5fd49b+" or "  |cffff7a7e") .. delta .. "|r") or "")) or "")
+    .. (delta and delta ~= 0 and ((delta > 0 and "  |cff5fd49b+" or "  |cffff7a7e") .. delta .. "|r") or "")
+    .. (bagLink and ("  ·  " .. T("inBags"):format(bagLink .. " " .. bagLvl)) or "")) or "")
 
   -- Responder (lo pedido y sin resolver).
   local mine = has and it.responses[meFull()]
@@ -1724,7 +1769,7 @@ function refresh(open, focusN)
   if has then v, why = verdict(it.item, classOf(meFull()), true) end
   if has and it.open then v = nil end
   for _, b in ipairs(win.kinds) do
-    b:SetText(T(b.resp)); b:SetShown(canAnswer)
+    b:SetText(U.ICON[RESP_ICON[b.resp]] .. " " .. T(b.resp)); b:SetShown(canAnswer)
     b.active = mine and mine.kind == b.resp or false
     respStyle(b)
     local ok = b.resp == "pass" or v == nil or v == 2 or (v == 1 and b.resp == "upgrade")

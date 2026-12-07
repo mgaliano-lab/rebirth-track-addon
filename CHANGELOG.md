@@ -13,6 +13,20 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.21.1] - 2026-12-07
+
+### Para todos
+
+- **Botones BiS / Mejora menor / Paso**: ahora tienen ícono (estrella, flecha y cruz), y solo se marca el que elegiste. Si todavía no respondiste, no se marca ninguno.
+- **«Tenés»** encuentra la ranura aunque el juego todavía no haya cargado el ítem, y muestra también lo mejor que tenés en las bolsas para esa ranura.
+- **Demo del consejo**: usa ítems que ya cayeron en WoW Forever, así salen con su nombre y no como «item:número». Trae de todo para probar las reglas: placas, malla, cuero y tela; armas que un sacerdote puede usar (daga, maza de una mano, bastón) y armas que no (espada, arco, arma de asta).
+
+### Técnico
+
+- `respStyle`: los botones que no están elegidos usan `C.btn`/`C.btnLine` y texto claro. Los botones de intención pisan `SetKind`, porque si no el `OnLeave` de `U.button` les devolvía el estilo de botón común.
+- `equipLocOf(item)`: si el ítem no está en cache, toma la ranura de `GetItemInfoInstant`. Se usa al anotar `ld1` y al comparar. `bagBest(equipLoc)` busca en las bolsas 0–4.
+- `DEMO_ITEMS` sale de `raid_loot` de Forever (12 ítems, tres pedidos más).
+
 ## [0.21.0] - 2026-12-07
 
 ### Para todos
