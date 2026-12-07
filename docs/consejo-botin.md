@@ -7,10 +7,10 @@ Desde addon 0.20.0 / sitio 0.11.0 (lo que faltaba del diseño, en addon 0.21.0 /
 - **Sin dados, votos ni tiempo límite.** Cada uno dice lo que quiere y el consejo decide, en general hablándolo por voz.
 - **Respuestas:** **BiS**, con una nota opcional de hasta 300 caracteres que explica por qué; **Mejora menor**; **Paso**. Las respuestas viejas `offspec` y `transmog` se siguen leyendo.
 - **Quién lleva el consejo:** con botín maestro, el botín maestro; sin botín maestro, el líder del grupo o de la banda. A esa persona le aparece el botón «Consejo de botín» en la ventana principal, que abre la herramienta.
-- **Solo quien lleva el consejo pide intenciones.** Lo hace con Alt+clic sobre cualquier ítem (bolsas, cadáver o un link del chat), o desde la ventana del consejo: «Pedir intenciones» en cada fila o «Pedir todos». Al pedir o recordar se le abre la ventana a toda la banda: a los integrantes del consejo, la del consejo; al resto, la lista de lo que le piden («Mi botín», esta noche). El botón «Consejo de botín» de la ventana principal lo tienen todos y abre lo mismo.
+- **Solo quien lleva el consejo pide intenciones.** Lo hace con Alt+clic sobre cualquier ítem (bolsas, cadáver o un link del chat), o desde la ventana del consejo: «Pedir intenciones» en cada fila o «Pedir todos». Al pedir o recordar se le abre la ventana a toda la banda: a los integrantes del consejo, la del consejo; al resto, la lista de lo que le piden («Mi botín», esta instancia). El botón «Consejo de botín» de la ventana principal lo tienen todos y abre lo mismo.
 - **Brillo en las bolsas:** lo que quien lleva el consejo lootea en una instancia (verde o mejor) brilla en sus bolsas durante las 2 h de intercambio o hasta que lo suma al consejo. Es una ayuda: con Alt+clic se puede sumar cualquier ítem.
 - **Integrantes del consejo:** el botín maestro aparece primero en la lista, marcado y fijo. Los integrantes ven las intenciones de todos, con sus notas, y pueden elegir al ganador; el resto de la banda solo ve y responde lo suyo.
-- **El consejo lo arma el botín maestro.** Tiene la opción «Recordar para las próximas noches».
+- **El consejo lo arma el botín maestro.** Tiene la opción «Recordar para las próximas instancias».
 - **Entrega:**
   - Al elegir al ganador, si está en rango se abre el intercambio con el ítem ya puesto. Si no está en rango, queda anotado y la entrega queda pendiente.
   - El botín maestro puede quedarse el ítem: se registra al instante.
@@ -87,7 +87,7 @@ Fuera del juego: `lua tests/run.lua` prueba la lógica con las funciones del jue
 Desde la 0.21 está todo lo del lienzo, salvo lo que se aclara abajo.
 
 - **Para el jugador:**
-  - El aviso previo «qué te sirve» (`LootLevantarJug`) y «Mis pedidos» (`LootDeliberarJug`) están en la pestaña «Esta noche» de **Mi botín** (`/rt loot mio`). Se abre sola la primera vez que el looter suma ítems.
+  - El aviso previo «qué te sirve» (`LootLevantarJug`) y «Mis pedidos» (`LootDeliberarJug`) están en la pestaña «Esta instancia» de **Mi botín** (`/rt loot mio`). Se abre sola la primera vez que el looter suma ítems.
   - El mosaico «Consejo en curso» es el contador del mosaico «Reparto» de la ventana principal.
   - **¡Es tuyo!** (`LootAdjudicarJug`) muestra quién te lo pasa y si está en rango.
   - **Mi botín**, pestaña «Historial» (`LootCerrarJug`): recibidos en 30 días contra el promedio de la banda, asistencia y pedidos sin suerte. Además, la línea «Tuyo desde…» en el tooltip.
@@ -96,7 +96,7 @@ Desde la 0.21 está todo lo del lienzo, salvo lo que se aclara abajo.
   - Casillas para pedir solo algunos ítems (`LootLevantar`).
   - Ajustes de la sesión en la ventana del consejo, debajo de la lista de integrantes (`LootLevantar`).
   - Aviso 10 minutos antes de que venzan las 2 h para intercambiar (`LootAdjudicar`, `RaidBotinWeb`).
-  - Resumen de la noche con «Copiar resumen», entregas pendientes y «Terminar la noche» (`LootCerrar`). El resumen también se abre con `/rt loot pendientes`.
+  - Resumen del consejo con «Copiar resumen», entregas pendientes y «Terminar el consejo» (`LootCerrar`). El resumen también se abre con `/rt loot pendientes`.
 - **Reglas:** la regla «Único» (`LootReglas`). En la web, «Últimos cambios», el indicador «Al día con N addons» y buscadores para el encantador y los ítems «siempre al consejo» (`LootReglasWeb`, sitio 0.12).
 
 **Lo que quedó afuera, a propósito:**

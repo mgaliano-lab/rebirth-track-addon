@@ -884,7 +884,7 @@ assert(LC.summaryText(s):find("Healz", 1, true) and LC.summaryText(s):find("\n",
 -- Cerrar (desde el resumen de la noche), y tras un /reload el estado se arma de nuevo con lo anotado.
 click("Cerrar consejo")
 assert(LC.current(), "el botón abre el resumen; todavía no cierra")
-click("Terminar la noche")
+click("Terminar el consejo")
 assert(not LC.current(), "cerrado")
 assert(pendN(3), "lo pendiente sigue después de cerrar")
 LC.rebuild()

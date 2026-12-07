@@ -79,12 +79,12 @@ local TX = {
     demoGot = "%s te abre una prueba del consejo de botín: respondé como en una raid (no se guarda nada).",
     demoTest = "Prueba",
     -- Resumen y cierre (looter)
-    sTitle = "Resumen de la noche", sCopy = "Copiar resumen", sEnd = "Terminar la noche", sPending = "Entregas pendientes",
+    sTitle = "Resumen del consejo", sCopy = "Copiar resumen", sEnd = "Terminar el consejo", sPending = "Entregas pendientes",
     sNone = "Nada pendiente.", sMore = "… y %d más", sCopyHint = "Ctrl+C para copiar, Esc para cerrar.",
     sAfter = "Lo pendiente sigue acá (/rt loot pendientes) hasta que se entrega. La app sube todo a la web al cerrar sesión.",
     sNobody = "nadie", sHead = "Consejo de botín · %s · %s",
     -- Mi botín (jugador)
-    myTitle = "Mi botín", myTonight = "Esta noche", myHistory = "Historial", myNoSession = "No hay un consejo en curso.",
+    myTitle = "Mi botín", myTonight = "Esta instancia", myHistory = "Historial", myNoSession = "No hay un consejo en curso.",
     myHead = "%s · %d ítems al consejo · %d sin responder", vFor = "Para vos", vLimited = "Solo Mejora menor", vNo = "No podés usarlo",
     stNotAsked = "todavía no se pidió", stAnswer = "falta tu respuesta", stDeciding = "el consejo está decidiendo",
     stYours = "¡Es tuyo! · esperá el intercambio", stGot = "¡Es tuyo! · recibido", stOther = "para %s (%s)", stNoAns = "sin respuesta",
@@ -117,8 +117,8 @@ local TX = {
     prev = "<", next = ">", whisperOk = "Anotado: %s para el ítem %d.",
     blockedFor = "No te sirve (%s): solo podés pasar, salvo que el looter lo libere a todos.",
     limitedFor = "%s: solo Mejora menor o Paso.", freed = "Liberado a todos", free = "Liberar a todos", remove = "Quitar", remindYes2 = "Quitar",
-    tipRemove = "Lo saca del consejo: deja de pedirse y no queda en el registro de la noche.",
-    removeAsk = "¿Quitar %s del consejo?\n\nDeja de pedirse, se descarta lo que respondieron y no queda en el registro de la noche.",
+    tipRemove = "Lo saca del consejo: deja de pedirse y no queda en el registro del consejo.",
+    removeAsk = "¿Quitar %s del consejo?\n\nDeja de pedirse, se descarta lo que respondieron y no queda en el registro del consejo.",
     rsnArmor = "armadura de otra clase", rsnLight = "armadura más liviana que la tuya", rsnWeapon = "tu clase no lo usa",
     rsnClasses = "es de otras clases", rsnStats = "estadísticas que no te sirven",
     colPlayer = "Jugador", colResp = "Intención", colIlvl = "ilvl", colHas = "Tiene", colRecv = "Recib.",
@@ -130,10 +130,10 @@ local TX = {
     tipKeep = "Te lo quedás vos: queda registrado al instante.", tipFree = "Deja que lo pida cualquiera, aunque no le toque.",
     tipDe = "Va al encantador (se le comercia).", tipBank = "Va al banco de la guild.", tipAsk = "Pide a la banda qué quiere hacer cada uno con este ítem.",
     tipAskAll = "Pide intenciones por todos los ítems del consejo que no pediste.",
-    tipClose = "Abre el resumen de la noche: copiarlo, ver lo pendiente de entregar y terminar el consejo para todos.", tipHist = "Lo que recibió cada uno en las últimas 8 semanas.",
+    tipClose = "Abre el resumen del consejo: copiarlo, ver lo pendiente de entregar y terminar el consejo para todos.", tipHist = "Lo que recibió cada uno en las últimas 8 semanas.",
     tipMembers = "Quiénes deciden con vos.", tipRules = "Quién puede llevar qué y a dónde va cada rareza.",
     -- Consejo (quiénes)
-    mTitle = "Consejo de esta noche", mRemember = "Recordar para las próximas noches", mSave = "Guardar", mNone = "No estás en una banda.",
+    mTitle = "Consejo de esta instancia", mRemember = "Recordar para las próximas instancias", mSave = "Guardar", mNone = "No estás en una banda.",
     -- Reglas
     rTitle = "Reglas de botín", rArmor = "Armadura", rWeapons = "Armas", rEdit = "Tocá una casilla para cambiarla",
     rOnly = "Editan: oficiales y GM", rReset = "Restablecer", rSave = "Guardar", rSaved = "reglas guardadas y compartidas con la guild.",
@@ -175,11 +175,11 @@ local TX = {
     demoAlone = "test: you're not in a group, so there's no one to send the window to.",
     demoGot = "%s opens a loot council test for you: answer like in a raid (nothing is saved).",
     demoTest = "Test",
-    sTitle = "Tonight's summary", sCopy = "Copy summary", sEnd = "End the night", sPending = "Pending deliveries",
+    sTitle = "Council summary", sCopy = "Copy summary", sEnd = "End the council", sPending = "Pending deliveries",
     sNone = "Nothing pending.", sMore = "… and %d more", sCopyHint = "Ctrl+C to copy, Esc to close.",
     sAfter = "Pending items stay here (/rt loot pending) until delivered. The app uploads everything to the web on logout.",
     sNobody = "nobody", sHead = "Loot council · %s · %s",
-    myTitle = "My loot", myTonight = "Tonight", myHistory = "History", myNoSession = "No council going on.",
+    myTitle = "My loot", myTonight = "This instance", myHistory = "History", myNoSession = "No council going on.",
     myHead = "%s · %d council items · %d unanswered", vFor = "For you", vLimited = "Minor upgrade only", vNo = "You can't use it",
     stNotAsked = "not asked yet", stAnswer = "your answer is missing", stDeciding = "the council is deciding",
     stYours = "It's yours! · wait for the trade", stGot = "It's yours! · received", stOther = "to %s (%s)", stNoAns = "no answer",
@@ -211,8 +211,8 @@ local TX = {
     prev = "<", next = ">", whisperOk = "Noted: %s for item %d.",
     blockedFor = "Not for you (%s): you can only pass, unless the looter frees it to everyone.",
     limitedFor = "%s: only Minor upgrade or Pass.", freed = "Freed to everyone", free = "Free to all", remove = "Remove", remindYes2 = "Remove",
-    tipRemove = "Takes it out of the council: no longer asked and not kept in the night's record.",
-    removeAsk = "Remove %s from the council?\n\nIt is no longer asked, the answers are dropped and it is not kept in the night's record.",
+    tipRemove = "Takes it out of the council: no longer asked and not kept in the council record.",
+    removeAsk = "Remove %s from the council?\n\nIt is no longer asked, the answers are dropped and it is not kept in the council record.",
     rsnArmor = "another class's armor", rsnLight = "lighter armor than yours", rsnWeapon = "your class can't use it",
     rsnClasses = "it's for other classes", rsnStats = "stats you don't use",
     colPlayer = "Player", colResp = "Intention", colIlvl = "ilvl", colHas = "Has", colRecv = "Recv.",
@@ -224,9 +224,9 @@ local TX = {
     tipKeep = "You keep it: recorded right away.", tipFree = "Lets anyone ask for it.",
     tipDe = "Goes to the enchanter (traded).", tipBank = "Goes to the guild bank.", tipAsk = "Asks the raid what each one wants to do with this item.",
     tipAskAll = "Asks for intentions on every council item not asked yet.",
-    tipClose = "Opens tonight's summary: copy it, see what's left to deliver and end the council for everyone.", tipHist = "What everyone received in the last 8 weeks.",
+    tipClose = "Opens the council summary: copy it, see what's left to deliver and end the council for everyone.", tipHist = "What everyone received in the last 8 weeks.",
     tipMembers = "Who decides with you.", tipRules = "Who can take what, and where each rarity goes.",
-    mTitle = "Tonight's council", mRemember = "Remember for the next nights", mSave = "Save", mNone = "You're not in a raid.",
+    mTitle = "This instance's council", mRemember = "Remember for the next instances", mSave = "Save", mNone = "You're not in a raid.",
     rTitle = "Loot rules", rArmor = "Armor", rWeapons = "Weapons", rEdit = "Click a cell to change it",
     rOnly = "Editable by officers and GM", rReset = "Reset", rSave = "Save", rSaved = "rules saved and shared with the guild.",
     rLegend = "green: can ask · amber: only Minor upgrade or Pass · grey: only Pass",
@@ -2187,11 +2187,13 @@ function ns.openCouncilMembers()
   if not s or not isML(s) then say(T("notML")); return end
   local U, C = ns.ui, ns.ui.C
   if not mwin then
-    mwin = U.window("RebirthTrackCouncilMembersFrame", 380, 560, T("mTitle"), { point = { "CENTER", 120, 40 } })
+    mwin = U.window("RebirthTrackCouncilMembersFrame", 470, 600, T("mTitle"), { point = { "CENTER", 120, 40 } })
     mwin.checks = {}
-    for i = 1, 40 do
+    -- El botín maestro solo en la primera fila (su etiqueta es larga); el resto en dos columnas.
+    for i = 1, 41 do
       local c = U.check(mwin, "", nil)
-      c:SetPoint("TOPLEFT", 14 + ((i - 1) % 2) * 180, -44 - math.floor((i - 1) / 2) * 18)
+      if i == 1 then c:SetPoint("TOPLEFT", 14, -44)
+      else c:SetPoint("TOPLEFT", 14 + ((i - 2) % 2) * 225, -44 - (1 + math.floor((i - 2) / 2)) * 18) end
       mwin.checks[i] = c
     end
     mwin.remember = U.check(mwin, T("mRemember"), nil)
@@ -2227,7 +2229,11 @@ function ns.openCouncilMembers()
     c:SetShown(who and true or false)
     if who then
       local label = short(who) .. (isMl and ("  " .. hexText(U.HEX.muted, T("mMl"))) or "")
-      if not c.fs then c.fs = U.font(c, "GameFontHighlightSmall", C.text, "LEFT"); c.fs:SetPoint("LEFT", c, "LEFT", 20, 0) end
+      if not c.fs then
+        c.fs = U.font(c, "GameFontHighlightSmall", C.text, "LEFT"); c.fs:SetPoint("LEFT", c, "LEFT", 20, 0)
+        if c.fs.SetWidth then c.fs:SetWidth(isMl and 400 or 195) end
+        if c.fs.SetWordWrap then c.fs:SetWordWrap(false) end
+      end
       c.fs:SetText(label)
       c.text = short(who)
       local cc = U.classColor(classOf(who) or U.classOf(who))
@@ -2378,7 +2384,7 @@ end
 local X = {} -- lo de este bloque que usan las pruebas
 -- (en una función aparte: el archivo ya roza el tope de 200 variables locales)
 ;(function()
--- ── Resumen de la noche y entregas pendientes (looter) ────────────────────────────────────
+-- ── Resumen del consejo y entregas pendientes (looter) ────────────────────────────────────
 -- Lo pendiente de entregar de todos mis consejos (también los cerrados), mientras se pueda intercambiar.
 local function allPending()
   local out = {}
