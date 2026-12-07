@@ -26,7 +26,7 @@ local function newObj()
     end
   end })
 end
-function CreateFrame(kind, name, parent, tmpl) local f = newObj(); f.SetBackdrop = function() end; f.StartMoving = function() end; table.insert(frames, f); return f end
+function CreateFrame(kind, name, parent, tmpl) local f = newObj(); f.SetBackdrop = function() end; f.StartMoving = function() end; table.insert(frames, f); if name then _G[name] = f end; return f end
 UIParent = newObj(); CharacterFrame = newObj(); GameTooltip = newObj(); Minimap = newObj()
 function GetCursorPosition() return 1050, 760 end
 BackdropTemplateMixin = {}

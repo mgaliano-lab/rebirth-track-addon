@@ -1095,8 +1095,11 @@ do
     end
     assert(opened == "tonight", "a quien no decide se le abre «Mi botín»: " .. tostring(opened))
     opened = nil
+    local cw = _G.RebirthTrackCouncilFrame
+    if cw then cw:Hide() end
     LC.onMessage("RTLC", "W;fc3;1", "RAID", "Lootero-Nightslayer")
-    assert(opened == "tonight", "el recordatorio también")
+    cw = _G.RebirthTrackCouncilFrame
+    assert(opened == nil and cw and cw.shown, "el recordatorio abre directo la ventana para responder")
     opened = nil
     ns.openCouncil("")
     assert(opened == "tonight", "/rt loot a quien no decide le abre su lista, no la vista del consejo")

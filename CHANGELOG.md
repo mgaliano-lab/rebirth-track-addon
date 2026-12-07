@@ -17,14 +17,14 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
 ### Para todos
 - La vista del consejo es solo para quienes deciden (quien lo lleva y los integrantes). En la ventana principal ellos tienen el botón «Consejo de botín»; el resto tiene «Mi botín», con la lista de los ítems por los que le piden la intención. Quien no decide tampoco llega a la vista del consejo con `/rt loot`, y al responder ve la ventana «Tu intención», solo con lo suyo y sin el botón «Reglas».
-- Cuando el botín maestro pide intenciones o recuerda a los que faltan, a quien no es del consejo se le abre esa misma lista para responder.
+- Cuando el botín maestro pide intenciones, a quien no es del consejo se le abre esa misma lista para responder. El recordatorio, en cambio, abre directo la ventana para responder ese ítem, así no queda solo en el chat.
 - En la ventana del consejo, quien lo lleva tiene el botón «Quitar» para sacar un ítem que se sumó por error. Pide confirmación, a los demás también se les quita y no queda en el registro del consejo.
 - El consejo ya no habla de «la noche» sino de la instancia: «Consejo de esta instancia», «Resumen del consejo», «Terminar el consejo», la pestaña «Esta instancia» de Mi botín y «Recordar para las próximas instancias».
 - La lista de integrantes del consejo muestra a todos uno debajo del otro, con la rueda del mouse para ver más, y la ventana se puede agrandar desde la esquina. El nombre del botín maestro ya no se encima con el de al lado.
 
 ### Técnico
 - Nueva línea `lk1` (reparto; n) y mensaje `K`: el ítem queda con `removed` y sin `item`/`award`, así el número no se reusa y todo lo que recorre ítems lo saltea. Lo que llegue después para ese número se ignora. También va en la respuesta a `Q` y a los de fuera del grupo. La web lo entiende desde la 0.12.0.
-- `ns._councilOpenFor(s, n)` (para `P`, `W` y la prueba en grupo) y `ns.openCouncilTool()`: si decide (`councilCanRun`, botín maestro o integrante) abre la ventana del consejo; si no, `ns.openMyLoot("tonight")`. `ns.councilDecides()` elige la etiqueta («Consejo de botín» o «Mi botín», `chipMine`) y el tooltip del botón `ui.council`. `/rt loot` sin argumentos pasa por `ns.openCouncilTool()`. En `refresh()`, quien no decide ve el título `titleMine` y no ve `rulesBtn`.
+- `W` abre siempre `refresh(true, n)` (la ventana de responder ese ítem). `ns._councilOpenFor(s, n)` (para `P` y la prueba en grupo) y `ns.openCouncilTool()`: si decide (`councilCanRun`, botín maestro o integrante) abre la ventana del consejo; si no, `ns.openMyLoot("tonight")`. `ns.councilDecides()` elige la etiqueta («Consejo de botín» o «Mi botín», `chipMine`) y el tooltip del botón `ui.council`. `/rt loot` sin argumentos pasa por `ns.openCouncilTool()`. En `refresh()`, quien no decide ve el título `titleMine` y no ve `rulesBtn`.
 - Lista de integrantes (`mwin`): una columna virtual (60 filas reusadas, `mwin.off` con `OnMouseWheel`, `mwin.fill()` según el alto) y lo marcado en `mwin.sel` por nombre, así no se pierde al desplazar; «Guardar» toma `mwin.sel`. `U.resizable(mwin, "councilMembers", 340, 360)`; texto `mMore` con el rango visible.
 - `P.remove`/`P.confirmRemove` (StaticPopup `RT_COUNCIL_REMOVE`); botón `win.removeBtn` a la izquierda de «Historial».
 

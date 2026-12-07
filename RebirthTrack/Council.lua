@@ -1374,7 +1374,8 @@ local function onMessage(prefix, msg, chan, sender)
     local it = s.items[n]
     if it and it.asked and not it.award and not it.stopped and not it.responses[meFull()] then
       say(T("remindYou"):format(short(s.mlName), linkOf(it.item)))
-      ns._councilOpenFor(s, n)
+      -- El recordatorio abre directo la ventana para responder ese ítem (que no quede solo en el chat).
+      if refresh then refresh(true, n) end
     end
   elseif kind == "V" and fromML then
     local it = s.items[tonumber(f[2]) or 0]
