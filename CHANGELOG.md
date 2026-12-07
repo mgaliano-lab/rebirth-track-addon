@@ -13,6 +13,16 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.8] - 2026-12-06
+
+### Para todos
+
+- **Tiradas en lista**: en la ventana de Tiradas, las tiradas de cada ítem ahora van una debajo de la otra (hora, nombre, número y si cuenta), en vez de un solo renglón que se cortaba de costado. Cada ítem ocupa lo que necesita y la rueda del mouse pasa de ítem en ítem.
+
+### Técnico
+
+- `Rolls.lua`: cada ítem es una tarjeta de alto variable (título + renglón de info opcional + un renglón de 14 px por tirada, hasta 25 con «… y N más»); se apilan hasta llenar el alto de la ventana. `summary()` devuelve la lista de renglones en vez de un texto unido con « · ».
+
 ## [0.19.7] - 2026-12-06
 
 ### Para todos

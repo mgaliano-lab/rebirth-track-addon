@@ -2301,7 +2301,10 @@ do
   RandomRoll = function(a, b) rolled = a .. "-" .. b end
   rt("tiradas")
   local w = R.win()
-  assert(w:IsShown() and w.rows[1].shown and w.rows[1].t2:GetText():find("Ana", 1, true), "lo más nuevo arriba")
+  assert(w:IsShown() and w.rows[1].shown and w.rows[1].win:GetText():find("Ana", 1, true), "lo más nuevo arriba")
+  assert(w.rows[1].lines[1].shown and w.rows[1].lines[1]:GetText():find("Ana", 1, true), "las tiradas, una por renglón")
+  assert(w.rows[2].lines[2].shown and not w.rows[2].lines[#e.ch + 1].shown, "un renglón por tirada, ni uno más")
+  assert(w.rows[2].y == w.rows[1].y + w.rows[1].h and w.rows[2].h > w.rows[1].h, "la de abajo empieza donde termina la de arriba y crece con sus tiradas")
   assert(w.rows[2].roll.shown, "el ítem que se está tirando tiene «Tirar»")
   w.rows[2].roll.scripts.OnClick(w.rows[2].roll)
   assert(rolled == "1-100", "tira 1-100")
@@ -2685,7 +2688,9 @@ do
   R.open()
   local t = R.log()[#R.log()]
   assert(t.ch[1].at and t.ch[3].at, "cada tirada con su hora")
-  local s = R.summary(t)
+  local lines = R.summary(t)
+  assert(#lines == 3, "una tirada por renglón")
+  local s = table.concat(lines, "\n")
   local a, b, c = s:find("Ana", 1, true), s:find("Beto", 1, true), s:find("Ceci", 1, true)
   assert(a and b and c and a < b and b < c, "orden cronológico: " .. s)
   assert(s:find("ChatFrameExpandArrow", 1, true) > b, "la última (Ceci) va resaltada")
