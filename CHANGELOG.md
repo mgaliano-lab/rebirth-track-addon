@@ -13,6 +13,20 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.20.1] - 2026-12-07
+
+### Para todos
+
+- **Íconos arreglados**: en Banda (notas por jefe y su leyenda) y en el historial salían cuadraditos en lugar de los puntos verde/gris y la cruz roja; ahora son íconos del juego.
+- **Historial de botín**: la ventana que antes se llamaba «Historial del consejo» ahora se llama así, porque muestra todo el botín, no solo el del consejo. Y la primera vez que se abre ya no salen ítems como `[item:12345]`: se completan solos apenas el juego los carga.
+- **Modo demo del consejo** (`/rt loot demo`): abre un consejo de mentira, solo en tu pantalla, con ítems en todos los estados (sin pedir, pedidos con respuestas y notas, entrega pendiente, entregado, abierto a todos, al banco, a desencantar) para ver cómo funciona sin estar en raid. `/rt loot demo consejo` lo muestra como miembro del consejo, `/rt loot demo jugador` como alguien a quien le piden intenciones, `/rt loot demo off` lo cierra.
+
+### Técnico
+
+- `U.ICON.dotOn/dotOff/dotRed/cross` (texturas `Interface\\COMMON\\Indicator-*` y `ReadyCheck-NotReady`): `●` y `✕` no existen en Friz Quadrata (sí la puntuación de cp1252 como `…`, `—`, `•`).
+- `Loot.lua`: `GET_ITEM_INFO_RECEIVED` redibuja el historial (una vez cada 0,2 s como mucho).
+- Modo demo: `apply` directo sobre una sesión `demo`; mientras está prendido `record` no escribe en `RebirthTrackDB.council`, `send`/`chat` no mandan y `deliver` no abre intercambios. Usa hasta 8 miembros de la guild para que salgan con su clase. Test en `tests/run.lua`.
+
 ## [0.20.0] - 2026-12-07
 
 ### Para todos

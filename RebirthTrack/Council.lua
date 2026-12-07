@@ -67,6 +67,8 @@ local TX = {
     askedYou = "%s pide intenciones: %s", tradeIt = "abro el intercambio con %s para %s.",
     notInRange = "%s no está en rango: queda anotado y la entrega pendiente.",
     deliveredMsg = "Entregado: %s a %s.", noEnchanter = "no hay encantador elegido en las reglas.",
+    demoOn = "modo demo: consejo de mentira solo en tu pantalla, no se manda ni se guarda nada. /rt loot demo off para salir.",
+    demoOff = "modo demo apagado.",
     blocked = "el juego no deja mandar mensajes de addon acá: anuncio los ítems en el chat de banda y se responde por susurro.",
     chatItems = "[Rebirth Track] Consejo: %s · susurrame «número respuesta nota» (bis, mejora, paso).",
     chatAward = "[Rebirth Track] %s para %s (%s)", chatDE = "[Rebirth Track] %s: al encantador (%s)", chatBank = "[Rebirth Track] %s: al banco de la guild",
@@ -118,6 +120,8 @@ local TX = {
     askedYou = "%s asks for intentions: %s", tradeIt = "opening a trade with %s for %s.",
     notInRange = "%s is out of range: noted, delivery pending.",
     deliveredMsg = "Delivered: %s to %s.", noEnchanter = "no enchanter picked in the rules.",
+    demoOn = "demo mode: a fake council only on your screen, nothing is sent or saved. /rt loot demo off to leave.",
+    demoOff = "demo mode off.",
     blocked = "the game blocks addon messages here: announcing the items in raid chat, answers by whisper.",
     chatItems = "[Rebirth Track] Council: %s · whisper me «number answer note» (bis, upgrade, pass).",
     chatAward = "[Rebirth Track] %s to %s (%s)", chatDE = "[Rebirth Track] %s: to the enchanter (%s)", chatBank = "[Rebirth Track] %s: guild bank",
@@ -434,6 +438,7 @@ end
 ns.councilPriorityLess = priorityLess
 
 -- ── Estado: se arma con las líneas anotadas ──────────────────────────────────────────────
+local demo = nil -- modo demo (/rt loot demo): nada se manda por el canal ni se guarda
 local state = { sessions = {}, order = {} } -- reparto → { ml, mlName, items = { [n] = {…} }, council, closed }
 local seen = {}
 
@@ -498,6 +503,7 @@ local function record(kind, owner, payload, at)
   if seen[key] then return false end
   seen[key] = true
   local t = math.floor(at or time())
+  if demo then apply(kind, owner, t, split(payload)); return true end
   local L = lines()
   L[#L + 1] = kind .. ";" .. owner .. ";" .. t .. ";" .. payload
   while #L > MAX_LINES do table.remove(L, 1) end
@@ -575,13 +581,13 @@ function pump()
   C_Timer.After(0.25, pump)
 end
 local function send(msg)
-  if not channel() or #queue >= 600 then return end
+  if demo or not channel() or #queue >= 600 then return end
   queue[#queue + 1] = { msg = msg }
   if not pumping then pumping = true; C_Timer.After(0, pump) end
 end
 
 local function chat(msg)
-  if not channel() or not SendChatMessage then return end
+  if demo or not channel() or not SendChatMessage then return end
   pcall(SendChatMessage, msg, channel())
 end
 
@@ -775,7 +781,7 @@ local function deliver(s, n)
   local it = s and s.items[n]
   if not it or not it.award or it.delivered or not isML(s) then return false end
   local to = it.award.to
-  if not inRange(to) then say(T("notInRange"):format(short(to))); return false end
+  if demo or not inRange(to) then say(T("notInRange"):format(short(to))); return false end
   local list = {}
   for _, k in ipairs(pendingFor(s, to)) do if #list < 6 then list[#list + 1] = { s = s, n = k } end end
   trade = { to = to, list = list }
@@ -1064,6 +1070,87 @@ if hooksecurefunc and HandleModifiedItemClick then
   pcall(hooksecurefunc, "HandleModifiedItemClick", function(link) pcall(shiftClick, link) end)
 end
 
+-- ── Modo demo: un consejo de mentira con todos los estados, para ver las pantallas sin raid ─────
+-- «demo» = sos el botín maestro; «demo consejo» = sos del consejo; «demo jugador» = te piden intenciones.
+-- Usa gente de tu guild (para que salgan con su clase) y no manda ni guarda nada.
+local DEMO_ITEMS = {
+  -- ítem, destino, estado
+  { 18814, "c", "fresh" },     -- Gargantilla del Señor del Fuego: sin pedir
+  { 17076, "c", "asked" },     -- Filo de Robahuesos: pedido, con respuestas (BiS con nota, mejora, paso, cambio de idea)
+  { 16921, "c", "asked" },     -- Halo de trascendencia: pedido, todavía nadie respondió… salvo uno
+  { 18832, "c", "pending" },   -- Hoja brutal: elegido, entrega pendiente (fuera de rango)
+  { 16863, "c", "delivered" }, -- Guanteletes de poderío: elegido y entregado
+  { 17069, "c", "open" },      -- Marca del golpeador: abierto a todos (cualquiera puede pedir BiS)
+  { 16797, "c", "self" },      -- Manto de arcanista: se lo quedó el botín maestro
+  { 18264, "b", "bank" },      -- Plano (receta): al banco
+  { 17010, "d", "de" },        -- Núcleo ígneo: a desencantar
+}
+local function demoPeople()
+  local out, me = {}, meFull()
+  if IsInGuild and IsInGuild() and GetGuildRosterInfo then
+    for i = 1, math.min((GetNumGuildMembers and GetNumGuildMembers()) or 0, 200) do
+      local n = GetGuildRosterInfo(i)
+      if n and not same(n, me) then out[#out + 1] = full(n) end
+      if #out >= 8 then break end
+    end
+  end
+  local fake = { "Demo-Guerrero", "Demo-Paladín", "Demo-Cazador", "Demo-Pícaro", "Demo-Sacerdote", "Demo-Mago", "Demo-Brujo", "Demo-Druida" }
+  for i = #out + 1, 8 do out[i] = full(fake[i]) end
+  return out
+end
+local function startDemo(role)
+  demo = role
+  rebuild() -- saca un demo anterior
+  local p, me, now = demoPeople(), meFull(), time()
+  local iAmML = role == "ml"
+  local ml, mlName = iAmML and UnitGUID("player") or "demo-ml", iAmML and me or p[8]
+  local sid = "demo"
+  local council = iAmML and { p[1], p[2], p[3] } or (role == "council" and { me, p[1], p[2] } or { p[1], p[2], p[3] })
+  apply("lc1", ml, now - 600, { sid, mlName, 0, 0, 0, "Ragnaros", "Núcleo de Magma" })
+  apply("lm1", ml, now - 600, { sid, table.concat(council, ",") })
+  for n, d in ipairs(DEMO_ITEMS) do
+    local is = "item:" .. d[1]
+    local info = itemInfo(is) or {}
+    apply("ld1", ml, now - 590, { sid, n, is, info.ilvl or 0, info.equipLoc or "", mlName, d[2] })
+    local st, t = d[3], now - 580 + n
+    local function r(who, kind, delta, eq, nt, at) apply("lr1", ml, at or t + 5, { sid, n, who, kind, delta or "", eq or "", nt or "" }) end
+    if st ~= "fresh" and st ~= "bank" and st ~= "de" and st ~= "self" then apply("lp1", ml, t, { sid, n }) end
+    if st == "asked" and n == 2 then
+      r(p[1], "upgrade", 6, "item:18822", "", t + 4)
+      r(p[1], "bis", 12, "item:18822", "Es mi BiS de fase 1 y no tengo nada en esa mano desde Molten Core.", t + 30) -- cambió de idea
+      r(p[2], "upgrade", 3, "item:18203")
+      r(p[3], "pass", nil, "", "")
+      r(p[4], "bis", 15, "", "Nunca me cayó en 6 semanas.")
+      if not iAmML then r(me, "upgrade", 4, "") end
+    elseif st == "asked" then
+      r(p[5], "upgrade", 2, "item:16813")
+    elseif st == "pending" then
+      r(p[1], "bis", 9, "", "Para tanquear Ragnaros."); r(p[6], "upgrade", 3, "")
+      apply("la1", ml, t + 60, { sid, n, p[1], "bis", "trade", mlName })
+    elseif st == "delivered" then
+      r(p[2], "bis", 7, ""); r(p[7], "pass")
+      apply("la1", ml, t + 60, { sid, n, p[2], "bis", "trade", mlName })
+      apply("lg1", ml, t + 90, { sid, n, p[2] })
+    elseif st == "open" then
+      apply("lo1", ml, t + 2, { sid, n })
+      r(p[3], "bis", 5, "", "Nadie de mi clase lo necesita.")
+    elseif st == "self" then
+      apply("la1", ml, t + 10, { sid, n, mlName, "", "self", mlName })
+    elseif st == "bank" then
+      apply("la1", ml, t + 1, { sid, n, mlName, "", "bank", mlName })
+    elseif st == "de" then
+      apply("la1", ml, t + 1, { sid, n, p[5], "", "de", mlName })
+    end
+  end
+  say(T("demoOn"))
+end
+local function stopDemo()
+  if not demo then return end
+  demo = nil
+  rebuild()
+  say(T("demoOff"))
+end
+
 -- ── Comando /rt loot ──────────────────────────────────────────────────────────────────────
 function ns.councilCommand(rest)
   rest = rest or ""
@@ -1082,6 +1169,10 @@ function ns.councilCommand(rest)
   elseif sub == "cerrar" or sub == "close" then
     local s = current()
     if s and isML(s) then closeSession(s) else say(T("none")) end
+  elseif sub == "demo" then
+    local arg = rest:lower():match("^%s*%S+%s+(%S+)") or ""
+    if arg == "off" or arg == "salir" then stopDemo()
+    else startDemo((arg == "consejo" or arg == "council") and "council" or ((arg == "jugador" or arg == "player") and "player" or "ml")) end
   elseif sub == "reglas" or sub == "rules" then
     if ns.openLootRules then ns.openLootRules() end
     return

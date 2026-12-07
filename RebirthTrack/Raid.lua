@@ -785,7 +785,7 @@ local function colored(name, class)
   local cc = U.classColor(class or U.classOf(name))
   return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), name)
 end
-local dot = { [true] = hex(U.HEX.green, "●"), [false] = hex(U.HEX.red, "✕") }
+local dot = { [true] = U.ICON.dotOn, [false] = U.ICON.cross }
 
 local function raidStatus()
   local n = #roster()
@@ -808,7 +808,7 @@ local function renderNote()
   local function place(i, boss, y)
     local b = win.bossBtns[i] or U.button(win.noteList, "", nil, nil, { w = 170 })
     win.bossBtns[i] = b
-    local mark = hasNote(boss) and hex(U.HEX.green, "●") or hex(U.HEX.muted, "●")
+    local mark = hasNote(boss) and U.ICON.dotOn or U.ICON.dotOff
     b:SetLabel(mark .. "  " .. (boss == "" and T("nGeneral") or boss))
     b:SetKind(boss == selBoss and "sel" or nil)
     b:SetScript("OnClick", function() selBoss = boss; editing = false; refresh() end)
@@ -827,7 +827,7 @@ local function renderNote()
   win.newBoss:ClearAllPoints(); win.newBoss:SetPoint("TOPLEFT", 10, y - 4)
   if not canAdd then win.newBoss:Hide() end
   win.addBoss:SetShown(canAdd and not win.newBoss:IsShown())
-  win.legend:SetText(hex(U.HEX.green, "●") .. " " .. T("hasNote") .. "   " .. hex(U.HEX.muted, "●") .. " " .. T("noNoteL"))
+  win.legend:SetText(U.ICON.dotOn .. " " .. T("hasNote") .. "   " .. U.ICON.dotOff .. " " .. T("noNoteL"))
 
   local key = noteKey(selInstance, selBoss)
   local r = selInstance and S.get("bn", key)

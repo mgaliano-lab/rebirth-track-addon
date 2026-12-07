@@ -33,6 +33,11 @@ U.ICON = {
   down = glyph("Interface\\Buttons\\Arrow-Down-Up", 14),
   star = glyph("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", 12),
   play = glyph("Interface\\ChatFrame\\ChatFrameExpandArrow", 12),
+  -- ● y ✕ tampoco están: puntos de estado (verde/gris/rojo) y cruz de «no».
+  dotOn = glyph("Interface\\COMMON\\Indicator-Green", 12),
+  dotOff = glyph("Interface\\COMMON\\Indicator-Gray", 12),
+  dotRed = glyph("Interface\\COMMON\\Indicator-Red", 12),
+  cross = glyph("Interface\\RaidFrame\\ReadyCheck-NotReady", 12),
 }
 -- «→» tampoco está en la fuente: los textos lo escriben y se cambia por esta flecha al mostrarlo.
 U.ICON.arrow = U.ICON.play

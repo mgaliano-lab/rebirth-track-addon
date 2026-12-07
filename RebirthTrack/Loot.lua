@@ -20,7 +20,7 @@ local TX = {
     have = "Ya lo tienen: %s", asked = "Lo pidieron: %s", plusOne = "+1 esta semana: %s", remove = "Sacar", none = "—",
     hint = "Pegá el link o el número del ítem y Enter", free = "Libre: Mayús+clic en un ítem para reservarlo", howTo = "También desde el chat, una guía de botín o la web.", noEvent = "No hay eventos para reservar.", full = "Ya reservaste %d ítems: sacá uno.",
     added = "Reservaste %s para %s.", needGuid = "Todavía no se sabe tu personaje.", slots = "%d de %d", event = "Evento",
-    history = "Historial del consejo", player = "Jugador", items = "ítems · asist.", date = "Fecha", item = "Ítem", resp = "Respuesta", votes = "Votos", how = "Cómo",
+    history = "Historial de botín", player = "Jugador", items = "ítems · asist.", date = "Fecha", item = "Ítem", resp = "Respuesta", votes = "Votos", how = "Cómo",
     search = "Buscar jugador o ítem…", fromSite = "Viene del sitio (8 semanas) y se suma lo de esta noche", lost = "Pidió y no le tocó: %s",
     tonight = "esta noche", roll = "tirada", att = "asistencia %d/%d", plus = "+1 esta semana", empty = "Todavía no hay historial.",
   },
@@ -29,7 +29,7 @@ local TX = {
     have = "Already have it: %s", asked = "Asked for it: %s", plusOne = "+1 this week: %s", remove = "Remove", none = "—",
     hint = "Paste the item link or number and press Enter", free = "Free: Shift+click an item to reserve it", howTo = "Also from chat, a loot guide or the website.", noEvent = "No events to reserve for.", full = "You already reserved %d items: remove one.",
     added = "You reserved %s for %s.", needGuid = "Your character isn't known yet.", slots = "%d of %d", event = "Event",
-    history = "Council history", player = "Player", items = "items · att.", date = "Date", item = "Item", resp = "Response", votes = "Votes", how = "How",
+    history = "Loot history", player = "Player", items = "items · att.", date = "Date", item = "Item", resp = "Response", votes = "Votes", how = "How",
     search = "Search player or item…", fromSite = "From the site (8 weeks) plus tonight", lost = "Asked and didn't get it: %s",
     tonight = "tonight", roll = "roll", att = "attendance %d/%d", plus = "+1 this week", empty = "No history yet.",
   },
@@ -334,7 +334,7 @@ function refreshHist()
     if i > 14 then break end
     local r = line(hwin.right, hwin.drow, i, y, 22)
     r.a:SetPoint("LEFT", 10, 0); r.a:SetWidth(300)
-    r.a:SetText(hex(U.HEX.muted, date("%d/%m", x.at)) .. "  " .. itemLink(x.item) .. (x.won and "" or (" " .. hex(U.HEX.red, "✕"))))
+    r.a:SetText(hex(U.HEX.muted, date("%d/%m", x.at)) .. "  " .. itemLink(x.item) .. (x.won and "" or (" " .. U.ICON.cross)))
     r.b:SetPoint("RIGHT", -10, 0); r.b:SetText(table.concat({ x.resp, x.votes, x.how }, " · "):gsub("^ · ", ""):gsub(" ·  · ", " · "):gsub(" · $", ""))
     if not x.won then lost[#lost + 1] = itemLink(x.item) end
     y = y - 22
@@ -366,7 +366,16 @@ ns.loot = {
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
-f:SetScript("OnEvent", function() pcall(hookTooltips); pcall(hookShiftClick) end)
+f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+-- La primera vez el juego no tiene los ítems en cache y salen como [item:N]: cuando llegan, se redibuja
+-- (una vez por tanda, no por cada ítem).
+local pendingRedraw = false
+f:SetScript("OnEvent", function(_, ev)
+  if ev == "PLAYER_LOGIN" then pcall(hookTooltips); pcall(hookShiftClick); return end
+  if pendingRedraw or not (hwin and hwin:IsShown()) then return end
+  pendingRedraw = true
+  C_Timer.After(0.2, function() pendingRedraw = false; if refreshHist then pcall(refreshHist) end end)
+end)
 S.on("rs", function() if refreshRes then refreshRes() end end)
 
 ns._loot = { reservesOf = reservesOf, myReserves = myReserves, reserve = reserve, unreserve = unreserve, history = history, wonThisWeek = wonThisWeek,

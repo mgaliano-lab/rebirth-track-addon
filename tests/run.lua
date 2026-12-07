@@ -857,6 +857,19 @@ assert(s2 and s2.sid ~= sid and s2.council[1] == "Healz-Nightslayer" and s2.item
 ns.openLootRules(); click("Guardar")
 ns.openCouncilMembers()
 UnitName = realUnitName; GetNumGroupMembers = function() return 0 end
+-- Modo demo: un consejo de mentira con todos los estados; no se guarda ni se manda nada.
+local before, sentBefore = #RebirthTrackDB.council, #(sentAddon or {})
+ns.councilCommand("demo")
+local ds = LC.current()
+assert(ds and ds.sid == "demo" and LC.state.sessions.demo, "demo abierto")
+local nAw, nDel = 0, 0
+for _, it in pairs(ds.items) do if it.award then nAw = nAw + 1 end; if it.delivered then nDel = nDel + 1 end end
+assert(#LC.unasked(ds) == 1 and nAw == 5 and nDel == 3, "demo: sin pedir, elegidos, entregados y pendiente")
+assert(ds.items[2].responses and next(ds.items[2].responses), "demo: respuestas")
+LC.ask(ds, LC.unasked(ds))
+assert(#RebirthTrackDB.council == before and #(sentAddon or {}) == sentBefore, "demo no guarda ni manda")
+ns.councilCommand("demo off")
+assert(not LC.state.sessions.demo, "demo apagado")
 print("consejo de botín OK")
 
 -- Posición: el mapa de la zona y el del continente, compartida por el canal; dentro de una instancia
