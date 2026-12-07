@@ -285,11 +285,16 @@ local function newest() local n = 0; for _, e in ipairs(events(0)) do n = math.m
 local changed
 local function reply(since)
   local asked = nowT()
+  -- Por la cola de atrás y, cuando le toca, solo si nadie lo mandó mientras tanto.
+  local function later(msg, k)
+    if not ns.sendBulk then send(msg); return end
+    ns.sendBulk(function() if not (heard[k] and heard[k] >= asked) then return { msg } end end)
+  end
   C_Timer.After(1 + math.random() * 5, function()
     local n = 0
     for _, e in ipairs(events()) do
       if e.changed > since and not (heard["A" .. e.id] and heard["A" .. e.id] >= asked) then
-        send("A;" .. e.line); n = n + 1
+        later("A;" .. e.line, "A" .. e.id); n = n + 1
         if n >= MAX_REPLY_DEFS then break end
       end
     end
@@ -300,7 +305,7 @@ local function reply(since)
     for key, line in pairs(store().signups) do
       local r = parseSu(line)
       if r and open[r.ev] and not (heard[key] and heard[key] >= asked) then
-        send("S;" .. r.line); m = m + 1
+        later("S;" .. r.line, key); m = m + 1
         if m >= MAX_REPLY_SIGNUPS then break end
       end
     end
@@ -308,7 +313,7 @@ local function reply(since)
     local k = 0
     for _, e in ipairs(events()) do
       for _, r in ipairs(pendingDecisions(e)) do
-        if k < MAX_REPLY_SIGNUPS and not (heard[edKey(r)] and heard[edKey(r)] >= asked) then send("O;" .. r.line); k = k + 1 end
+        if k < MAX_REPLY_SIGNUPS and not (heard[edKey(r)] and heard[edKey(r)] >= asked) then later("O;" .. r.line, edKey(r)); k = k + 1 end
       end
     end
   end)

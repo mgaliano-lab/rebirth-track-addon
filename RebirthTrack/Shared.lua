@@ -108,13 +108,15 @@ S.accept = accept
 
 -- ── Canal ─────────────────────────────────────────────────────────────────────────────────────
 local function send(msg) if ns.send then ns.send(msg) end end
-local function broadcast(line)
+local function messages(line)
   local body = line:sub(5) -- sin "sx1;"
-  if #body + 2 <= MAX_LINE then send("Z;" .. body); return end
-  local tag = ("%06x"):format(math.random(0, 0xffffff))
+  if #body + 2 <= MAX_LINE then return { "Z;" .. body } end
+  local tag, out = ("%06x"):format(math.random(0, 0xffffff)), {}
   local n = math.ceil(#body / CHUNK)
-  for i = 1, n do send(("U;%s;%d;%d;%s"):format(tag, i, n, body:sub((i - 1) * CHUNK + 1, i * CHUNK))) end
+  for i = 1, n do out[i] = ("U;%s;%d;%d;%s"):format(tag, i, n, body:sub((i - 1) * CHUNK + 1, i * CHUNK)) end
+  return out
 end
+local function broadcast(line) for _, m in ipairs(messages(line)) do send(m) end end
 S.broadcast = broadcast
 
 local parts = {}
@@ -151,7 +153,14 @@ local function reply(since)
       if r and r.at > since and not (heard[id] and heard[id] >= asked) then list[#list + 1] = r end
     end
     table.sort(list, function(a, b) return a.at > b.at end)
-    for i = 1, math.min(#list, MAX_REPLY) do broadcast(list[i].line) end
+    -- Por la cola de atrás (lo que cambia en vivo sale primero) y, cuando le toca, solo si nadie la mandó.
+    for i = 1, math.min(#list, MAX_REPLY) do
+      local r = list[i]
+      local id = idOf(r.kind, r.ekey)
+      local function still() return not (heard[id] and heard[id] >= asked) and db()[id] == r.line end
+      if ns.sendBulk then ns.sendBulk(function() if still() then return messages(r.line) end end)
+      else broadcast(r.line) end
+    end
   end)
 end
 ns.onComm.N = function(rest) local since = tonumber(rest); if since and newest() > since then reply(since) end end

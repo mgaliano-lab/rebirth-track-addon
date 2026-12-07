@@ -168,12 +168,23 @@ end
 
 -- ── Canal de addons ────────────────────────────────────────────────────────────────────
 local seq = 0
+local function chunks(line)
+  seq = seq % 4095 + 1
+  local id, out = string.format("%x", seq), {}
+  local n = math.ceil(#line / CHUNK)
+  for i = 1, n do out[i] = ("D;%s;%d;%d;%s"):format(id, i, n, line:sub((i - 1) * CHUNK + 1, i * CHUNK)) end
+  return out
+end
 function share(line)
   if not ns.send then return end
-  seq = seq % 4095 + 1
-  local id = string.format("%x", seq)
-  local n = math.ceil(#line / CHUNK)
-  for i = 1, n do ns.send(("D;%s;%d;%d;%s"):format(id, i, n, line:sub((i - 1) * CHUNK + 1, i * CHUNK))) end
+  for _, m in ipairs(chunks(line)) do ns.send(m) end
+end
+-- Las respuestas a quien entra van a la cola de atrás (ns.sendBulk): lo que cambia en vivo sale primero.
+-- `still()` se mira recién cuando le toca salir: si otro ya lo mandó, no se repite.
+local function shareLater(line, still)
+  if ns.sendBulk then
+    ns.sendBulk(function() if still() then return chunks(line) end end)
+  elseif still() then share(line) end
 end
 
 -- Si son demasiados, se olvida el que hace más tiempo que no cambia (lo propio nunca).
@@ -195,13 +206,17 @@ local function putPeer(line, sender)
   local t, owner, at, payload = split4(line)
   if t and RELAY[t] then return putRelay(line, sender) end
   at = tonumber(at)
-  if not t or not SHARED[t] or not at or not owner:match("^Player%-[%w%-]+$") or owner == me() then return nil end
+  if not t or not SHARED[t] or not at or not owner:match("^Player%-[%w%-]+$") then return nil end
   local d = store()
+  local key = keyOf(t, payload)
+  -- La misma línea que ya se tiene (también la propia, si la manda otro) no se guarda, pero cuenta
+  -- como oída: así quien entra no la recibe repetida de cada addon.
+  local function same(old) return old and (tonumber((select(3, split4(old)))) or 0) == at and owner .. "/" .. key or nil end
+  if owner == me() then return same((d.data[owner] or {})[key]) end
   local c = d.data[owner] or {}
   d.data[owner] = c
-  local key = keyOf(t, payload)
   local old = c[key]
-  if old and (tonumber((select(3, split4(old)))) or 0) >= at then return nil end
+  if old and (tonumber((select(3, split4(old)))) or 0) >= at then return same(old) end
   c[key] = "@" .. tok(sender) .. ";" .. line
   trimPeers()
   if t == "pos1" and ns.onPeerPosition then ns.onPeerPosition(owner) end
@@ -230,31 +245,42 @@ end
 
 -- Alguien entró y pidió lo que cambió desde «since»: tras una espera al azar se le manda (por el
 -- canal, así lo ven todos), salvo lo que ya mandó otro mientras tanto.
+-- Primero lo chico y lo que más cambia (cooldowns, posición, personaje…); las recetas y sus
+-- definiciones, que son largas, al final. Dentro de cada grupo, lo más nuevo primero.
+local REPLY_ORDER = { cd1 = 1, pos1 = 2, p1 = 3, sk1 = 4, t1 = 5, eq1 = 6, tt1 = 7, r1 = 8, rd1 = 9 }
 local function onHello(rest)
   local since = tonumber(rest)
   if not since then return end
   local asked = GetTime()
+  local function fresh(k) return not ((heardAt[k] or -1) >= asked) end
   C_Timer.After(2 + math.random() * 6, function()
     -- Tiradas y botín conocidos después de su última salida (de a pocos, sin repetir lo que ya mandó otro).
     local relayed = 0
     for line, known in pairs(relayIndex()) do
       if relayed >= MAX_RELAY_REPLY then break end
-      if known > since and not ((heardAt["ev/" .. line] or -1) >= asked) then
-        share(line)
+      if known > since and fresh("ev/" .. line) then
+        shareLater(line, function() return fresh("ev/" .. line) end)
         relayed = relayed + 1
       end
     end
-    local sent = 0
+    local list = {}
     for owner, c in pairs(store().data) do
       for key, line in pairs(c) do
         local t, _, at = split4(line)
-        if SHARED[t] and (tonumber(at) or 0) > since and not ((heardAt[owner .. "/" .. key] or -1) >= asked)
-          and (owner == me() or line:sub(1, 1) == "@") then
-          share(body(line))
-          sent = sent + 1
-          if sent >= MAX_REPLY then return end
+        at = tonumber(at) or 0
+        if SHARED[t] and at > since and fresh(owner .. "/" .. key) and (owner == me() or line:sub(1, 1) == "@") then
+          list[#list + 1] = { owner = owner, key = key, line = body(line), at = at, o = REPLY_ORDER[t] or 5 }
         end
       end
+    end
+    table.sort(list, function(a, b) if a.o ~= b.o then return a.o < b.o end return a.at > b.at end)
+    for i = 1, math.min(#list, MAX_REPLY) do
+      local e = list[i]
+      shareLater(e.line, function()
+        -- Que siga siendo la misma línea (si cambió, ya salió en vivo) y que nadie la haya mandado.
+        local c = store().data[e.owner]
+        return c and c[e.key] and body(c[e.key]) == e.line and fresh(e.owner .. "/" .. e.key)
+      end)
     end
   end)
 end
