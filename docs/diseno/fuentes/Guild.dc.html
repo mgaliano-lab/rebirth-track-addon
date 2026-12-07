@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Guild · Miembros</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Marcellus&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#e6e8ec}
+.scr{width:1080px;height:620px;box-sizing:border-box;background:#22252b;padding:30px;display:flex;gap:28px;align-items:flex-start;position:relative;overflow:hidden}
+.win{background:#0d0f14;border:1px solid #6b5527;box-shadow:0 10px 28px rgba(0,0,0,.55);display:flex;flex-direction:column;flex:none}
+.hd{height:32px;background:#161a22;border-bottom:1px solid #2a2f3a;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 12px;flex:none}
+.tt{font-family:Marcellus,Georgia,serif;color:#f2c14e;font-size:14px;margin:0;font-weight:400}
+.btn{height:22px;padding:0 10px;border:1px solid #3a404d;background:#1c2029;color:#e6e8ec;font:11px Arial,sans-serif;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;box-sizing:border-box}
+.pri{background:#c9962e;border-color:#e0b04a;color:#17130a}.dng{background:#1e1416;border-color:#5a2a2d;color:#ff7a7e}
+.on{background:#1a3329;border-color:#2e6b4a;color:#5fd49b}.off{background:#161a22;color:#8a909d}.sq{width:22px;padding:0;justify-content:center;font-size:14px}
+.lbl{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#8a909d}
+.tabs{display:flex;gap:18px;padding:0 12px;border-bottom:1px solid #2a2f3a;height:30px;align-items:flex-end;flex:none}
+.tab{padding-bottom:7px;color:#8a909d}.tab.a{color:#f2c14e;border-bottom:2px solid #f2c14e;padding-bottom:5px}
+.row{display:flex;align-items:center;gap:8px;padding:0 12px;min-height:24px;border-bottom:1px solid #191d26}.alt{background:#11141b}.sel{background:#1b2030}
+.ft{height:36px;background:#12151c;border-top:1px solid #2a2f3a;display:flex;align-items:center;gap:6px;padding:0 10px;margin-top:auto;flex:none}
+.mut{color:#8a909d}.gr{color:#5fd49b}.am{color:#f0b64f}.rd{color:#ff7a7e}.gd{color:#f2c14e}.me{background:#3a2f12;color:#f2c14e;padding:0 3px}
+.wa{color:#C69B6D}.pa{color:#F48CBA}.hu{color:#AAD372}.ro{color:#FFF468}.pr{color:#fff}.sh{color:#2f8ef0}.ma{color:#3FC7EB}.wl{color:#8788EE}.dr{color:#FF7C0A}
+.ic{width:26px;height:26px;border:1px solid #a335ee;background:#262033;flex:none;box-sizing:border-box}.rare{border-color:#0070dd;background:#1a2433}
+.pill{font-size:10px;padding:1px 6px;border-radius:2px}
+</style>
+</helmet>
+<div class="scr">
+<div class="win" style="width:600px;height:550px">
+<div class="hd"><h1 class="tt">Guild · Rebirth Knights</h1><span class="btn sq" aria-label="Cerrar">×</span></div>
+<div class="tabs"><span class="tab a">Miembros</span><span class="tab">Registro</span><span class="tab">Inactivos <span class="am">6</span></span><span class="tab">Ascensos <span class="am">3</span></span></div>
+<div style="display:flex;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid #2a2f3a"><span class="btn off" style="width:180px">Buscar nombre, alt o nota…</span><span class="btn">Todos los rangos ▾</span><span class="btn on">✓ Juntar alts</span><span class="mut" style="margin-left:auto">142 · 31 conectados</span></div>
+<div class="row" style="gap:0"><span class="lbl" style="width:150px">Nombre</span><span class="lbl" style="width:34px">Niv.</span><span class="lbl" style="width:84px">Rango</span><span class="lbl" style="width:90px">Alts</span><span class="lbl" style="width:74px">Entró</span><span class="lbl" style="width:84px">Última vez</span><span class="lbl" style="width:50px">Asist.</span></div>
+<div class="row sel" style="gap:0"><span class="wl" style="width:150px">Baldor Dwimorberg</span><span style="width:34px">60</span><span style="width:84px">Caballero</span><span class="mut" style="width:90px">Healz Brightmoon</span><span style="width:74px">12/03</span><span style="width:84px"><span class="gr">conectado</span></span><span style="width:50px"><span class="gr">100%</span></span></div>
+<div class="row " style="gap:0"><span class="wa" style="width:150px">Ghordran Ironguard</span><span style="width:34px">60</span><span style="width:84px">Oficial</span><span class="mut" style="width:90px">2 alts</span><span style="width:74px">02/01</span><span style="width:84px"><span class="gr">conectado</span></span><span style="width:50px"><span class="gr">100%</span></span></div>
+<div class="row alt" style="gap:0"><span class="pa" style="width:150px">Majuhl Ravencrest</span><span style="width:34px">60</span><span style="width:84px">Oficial</span><span class="mut" style="width:90px">—</span><span style="width:74px">02/01</span><span style="width:84px">hace 3 h</span><span style="width:50px"><span class="gr">88%</span></span></div>
+<div class="row " style="gap:0"><span class="ro" style="width:150px">Dnorx Psychofuu</span><span style="width:34px">60</span><span style="width:84px">Caballero</span><span class="mut" style="width:90px">—</span><span style="width:74px">20/05</span><span style="width:84px">hace 1 día</span><span style="width:50px"><span class="am">62%</span></span></div>
+<div class="row alt" style="gap:0"><span class="hu" style="width:150px">Hashtag Doomshot</span><span style="width:34px">60</span><span style="width:84px">Caballero</span><span class="mut" style="width:90px">Tag</span><span style="width:74px">14/06</span><span style="width:84px">hace 2 días</span><span style="width:50px"><span class="gr">75%</span></span></div>
+<div class="row " style="gap:0"><span class="ma" style="width:150px">Cj Bearg</span><span style="width:34px">60</span><span style="width:84px">Recluta</span><span class="mut" style="width:90px">—</span><span style="width:74px">28/11</span><span style="width:84px"><span class="gr">conectado</span></span><span style="width:50px"><span class="mut">2/2</span></span></div>
+<div class="row alt" style="gap:0"><span class="dr" style="width:150px">Dupremo Oo</span><span style="width:34px">60</span><span style="width:84px">Caballero</span><span class="mut" style="width:90px">—</span><span style="width:74px">11/02</span><span style="width:84px">hace 5 h</span><span style="width:50px"><span class="gr">100%</span></span></div>
+<div class="row " style="gap:0"><span class="sh" style="width:150px">Ventolin Stormhide</span><span style="width:34px">43</span><span style="width:84px">Recluta</span><span class="mut" style="width:90px">—</span><span style="width:74px">01/10</span><span style="width:84px"><span class="rd">hace 41 días</span></span><span style="width:50px"><span class="mut">—</span></span></div>
+<div class="row alt" style="gap:0"><span class="pr" style="width:150px">Ziiko Piko</span><span style="width:34px">60</span><span style="width:84px">Caballero</span><span class="mut" style="width:90px">Ziikolock Piko</span><span style="width:74px">07/04</span><span style="width:84px">hace 12 h</span><span style="width:50px"><span class="gr">90%</span></span></div>
+<div class="ft"><span class="mut">Clic: ficha · clic derecho: susurrar, invitar, ascender, notas</span></div>
+</div>
+<div class="win" style="width:330px;height:550px">
+<div class="hd"><h2 class="tt">Baldor Dwimorberg</h2><span class="btn sq" aria-label="Cerrar">×</span></div>
+<div style="padding:10px 12px;display:flex;flex-direction:column;gap:9px;line-height:17px">
+<div><span class="wl">Brujo 60</span> · <span class="gd">Caballero</span> <span class="mut">desde 01/06</span></div>
+<div><div class="lbl">En la guild</div><div>Entró el 12/03/2026 · invitado por <span class="pa">Majuhl Ravencrest</span></div><div class="mut">Volvió una vez (se fue el 20/04, volvió el 25/04)</div></div>
+<div><div class="lbl">Alts (misma cuenta en el sitio)</div><div><span class="pr">Healz Brightmoon</span> <span class="mut">Sacerdote 58 · Miembro</span></div></div>
+<div><div class="lbl">Bandas · 8 semanas</div><div><span class="gr">8 de 8</span> · banca 1 · ítems 3</div></div>
+<div><div class="lbl">Rangos</div><div class="mut">Recluta → Caballero (01/06, por Ghordran Ironguard)</div></div>
+<div><div class="lbl">Nota pública</div><div>Brujo de banda · Sastre 300</div></div>
+<div><div class="lbl">Nota de oficial</div><div>Raider confiable. Pide Nemesis.</div></div>
+<div><div class="lbl">Profesiones</div><div>Sastrería 300 · Encantamiento 285</div></div>
+<div><div class="lbl">Discord</div><div>@MatiGaliano</div></div>
+</div>
+<div class="ft"><span class="btn">Susurrar</span><span class="btn">Invitar</span><span class="btn pri">Ascender</span><span class="btn">Notas</span></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1080,"height":620}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

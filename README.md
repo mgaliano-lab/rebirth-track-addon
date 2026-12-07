@@ -129,3 +129,10 @@ Release y Discord como siempre, y `latest.json` pasa a apuntar al mismo zip que 
 ## Pruebas
 
 `lua tests/run.lua` corre el addon con una simulación mínima de la API de WoW (ventana, botones, comandos y que `/rt` quede registrado).
+
+## Documentación
+
+- [docs/consejo-botin.md](docs/consejo-botin.md): consejo de botín (botín maestro). Decisiones, reglas, protocolo, modo demo y lo que falta del diseño.
+- [docs/diseno/](docs/diseno/README.md): pantallas del diseño de Banda, Botín y Guild, en imagen y en HTML.
+- [docs/shared-sync.md](docs/shared-sync.md): datos compartidos (sx1) entre el addon, la red de la guild, la app y la web.
+- [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md): versiones anteriores a la 0.2.0.

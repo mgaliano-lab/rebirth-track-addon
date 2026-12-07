@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Guild · Registro, inactivos y ascensos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Marcellus&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#e6e8ec}
+.scr{width:1080px;height:620px;box-sizing:border-box;background:#22252b;padding:30px;display:flex;gap:28px;align-items:flex-start;position:relative;overflow:hidden}
+.win{background:#0d0f14;border:1px solid #6b5527;box-shadow:0 10px 28px rgba(0,0,0,.55);display:flex;flex-direction:column;flex:none}
+.hd{height:32px;background:#161a22;border-bottom:1px solid #2a2f3a;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 12px;flex:none}
+.tt{font-family:Marcellus,Georgia,serif;color:#f2c14e;font-size:14px;margin:0;font-weight:400}
+.btn{height:22px;padding:0 10px;border:1px solid #3a404d;background:#1c2029;color:#e6e8ec;font:11px Arial,sans-serif;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;box-sizing:border-box}
+.pri{background:#c9962e;border-color:#e0b04a;color:#17130a}.dng{background:#1e1416;border-color:#5a2a2d;color:#ff7a7e}
+.on{background:#1a3329;border-color:#2e6b4a;color:#5fd49b}.off{background:#161a22;color:#8a909d}.sq{width:22px;padding:0;justify-content:center;font-size:14px}
+.lbl{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#8a909d}
+.tabs{display:flex;gap:18px;padding:0 12px;border-bottom:1px solid #2a2f3a;height:30px;align-items:flex-end;flex:none}
+.tab{padding-bottom:7px;color:#8a909d}.tab.a{color:#f2c14e;border-bottom:2px solid #f2c14e;padding-bottom:5px}
+.row{display:flex;align-items:center;gap:8px;padding:0 12px;min-height:24px;border-bottom:1px solid #191d26}.alt{background:#11141b}.sel{background:#1b2030}
+.ft{height:36px;background:#12151c;border-top:1px solid #2a2f3a;display:flex;align-items:center;gap:6px;padding:0 10px;margin-top:auto;flex:none}
+.mut{color:#8a909d}.gr{color:#5fd49b}.am{color:#f0b64f}.rd{color:#ff7a7e}.gd{color:#f2c14e}.me{background:#3a2f12;color:#f2c14e;padding:0 3px}
+.wa{color:#C69B6D}.pa{color:#F48CBA}.hu{color:#AAD372}.ro{color:#FFF468}.pr{color:#fff}.sh{color:#2f8ef0}.ma{color:#3FC7EB}.wl{color:#8788EE}.dr{color:#FF7C0A}
+.ic{width:26px;height:26px;border:1px solid #a335ee;background:#262033;flex:none;box-sizing:border-box}.rare{border-color:#0070dd;background:#1a2433}
+.pill{font-size:10px;padding:1px 6px;border-radius:2px}
+</style>
+</helmet>
+<div class="scr">
+<div class="win" style="width:520px;height:550px">
+<div class="hd"><h1 class="tt">Guild · Rebirth Knights</h1><span class="btn sq" aria-label="Cerrar">×</span></div>
+<div class="tabs"><span class="tab">Miembros</span><span class="tab a">Registro</span><span class="tab">Inactivos <span class="am">6</span></span><span class="tab">Ascensos <span class="am">3</span></span></div>
+<div style="display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid #2a2f3a"><span class="btn on">Entradas</span><span class="btn on">Salidas</span><span class="btn on">Rangos</span><span class="btn off">Notas</span><span class="btn off">Niveles</span></div>
+<div class="row alt"><span class="mut" style="width:84px">hoy 18:02</span><span class="gr" style="width:80px">Entró</span><span><span class="ma">Cj Bearg</span> <span class="mut">invitado por</span> <span class="pa">Majuhl Ravencrest</span></span></div>
+<div class="row "><span class="mut" style="width:84px">hoy 14:40</span><span class="gd" style="width:80px">Ascendido</span><span><span class="hu">Hashtag Doomshot</span> <span class="mut">Recluta → Caballero, por</span> <span class="wa">Ghordran Ironguard</span></span></div>
+<div class="row alt"><span class="mut" style="width:84px">ayer 23:10</span><span class="rd" style="width:80px">Se fue</span><span><span class="sh">Tormentita Nubegris</span> <span class="mut">(Recluta, 12 días en la guild)</span></span></div>
+<div class="row "><span class="mut" style="width:84px">ayer 21:55</span><span class="rd" style="width:80px">Expulsado</span><span><span class="ro">Rapidin Pasofirme</span> <span class="mut">por</span> <span class="wa">Ghordran Ironguard</span></span></div>
+<div class="row alt"><span class="mut" style="width:84px">03/12 20:15</span><span class="gr" style="width:80px">Volvió</span><span><span class="wl">Gul</span> <span class="mut">se había ido el 20/11 · alt de</span> <span class="pr">Ziiko Piko</span></span></div>
+<div class="row "><span class="mut" style="width:84px">02/12 19:30</span><span class="mut" style="width:80px">Nota</span><span><span class="dr">Dupremo Oo</span> <span class="mut">nota de oficial cambiada por</span> <span class="pa">Majuhl Ravencrest</span></span></div>
+<div class="row alt"><span class="mut" style="width:84px">01/12 22:00</span><span class="gd" style="width:80px">Nivel 60</span><span><span class="pr">Healz Brightmoon</span> <span class="mut">(alt de Baldor Dwimorberg)</span></span></div>
+<div class="ft"><span class="mut">Lo anota cualquiera con el addon y se junta en el sitio · 90 días</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:14px;width:440px">
+<div class="win" style="width:440px">
+<div class="hd"><h2 class="tt" style="font-size:13px">Ascensos sugeridos</h2><span class="mut">reglas del GM</span></div>
+<div class="row alt"><span class="lbl">Recluta → Caballero: 21 días y 75% de asistencia</span></div>
+<div class="row"><span class="ma" style="width:110px">Cj Bearg</span><span class="mut" style="flex:1">9 días · 2/2 bandas</span><span class="btn off">falta tiempo</span></div>
+<div class="row alt"><span class="dr" style="width:110px">Ferroso</span><span class="mut" style="flex:1">34 días · 6/7 bandas</span><span class="btn pri">Ascender</span></div>
+<div class="row"><span class="hu" style="width:110px">Lunaria Vientoalba</span><span class="mut" style="flex:1">28 días · 5/6 bandas</span><span class="btn pri">Ascender</span></div>
+</div>
+<div class="win" style="width:440px">
+<div class="hd"><h2 class="tt" style="font-size:13px">Inactivos</h2><span class="btn">Más de 30 días ▾</span></div>
+<div class="row alt"><span class="sh" style="width:110px">Ventolin Stormhide</span><span class="mut" style="width:120px">Recluta · nivel 43</span><span class="rd" style="flex:1">41 días</span><span class="btn">Nota</span><span class="btn dng">Expulsar</span></div>
+<div class="row"><span class="wa" style="width:110px">Brutus</span><span class="mut" style="width:120px">Miembro · alt de Mcrouge Forsaken</span><span class="am" style="flex:1">35 días</span><span class="btn">Nota</span><span class="btn dng">Expulsar</span></div>
+<div class="row alt"><span class="mut">Los alts de alguien activo no cuentan como inactivos</span></div>
+</div>
+<div class="mut" style="line-height:17px">Las reglas de ascenso las define el GM en la web; el addon solo sugiere y el que puede ascender toca el botón (el juego no deja hacerlo solo).</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1080,"height":620}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Botín · Consejo con dados</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Marcellus&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#e6e8ec}
+.scr{width:1080px;height:620px;box-sizing:border-box;background:#22252b;padding:30px;display:flex;gap:28px;align-items:flex-start;position:relative;overflow:hidden}
+.win{background:#0d0f14;border:1px solid #6b5527;box-shadow:0 10px 28px rgba(0,0,0,.55);display:flex;flex-direction:column;flex:none}
+.hd{height:32px;background:#161a22;border-bottom:1px solid #2a2f3a;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 12px;flex:none}
+.tt{font-family:Marcellus,Georgia,serif;color:#f2c14e;font-size:14px;margin:0;font-weight:400}
+.btn{height:22px;padding:0 10px;border:1px solid #3a404d;background:#1c2029;color:#e6e8ec;font:11px Arial,sans-serif;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;box-sizing:border-box}
+.pri{background:#c9962e;border-color:#e0b04a;color:#17130a}.dng{background:#1e1416;border-color:#5a2a2d;color:#ff7a7e}
+.on{background:#1a3329;border-color:#2e6b4a;color:#5fd49b}.off{background:#161a22;color:#8a909d}.sq{width:22px;padding:0;justify-content:center;font-size:14px}
+.lbl{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#8a909d}
+.tabs{display:flex;gap:18px;padding:0 12px;border-bottom:1px solid #2a2f3a;height:30px;align-items:flex-end;flex:none}
+.tab{padding-bottom:7px;color:#8a909d}.tab.a{color:#f2c14e;border-bottom:2px solid #f2c14e;padding-bottom:5px}
+.row{display:flex;align-items:center;gap:8px;padding:0 12px;min-height:24px;border-bottom:1px solid #191d26}.alt{background:#11141b}.sel{background:#1b2030}
+.ft{height:36px;background:#12151c;border-top:1px solid #2a2f3a;display:flex;align-items:center;gap:6px;padding:0 10px;margin-top:auto;flex:none}
+.mut{color:#8a909d}.gr{color:#5fd49b}.am{color:#f0b64f}.rd{color:#ff7a7e}.gd{color:#f2c14e}.me{background:#3a2f12;color:#f2c14e;padding:0 3px}
+.wa{color:#C69B6D}.pa{color:#F48CBA}.hu{color:#AAD372}.ro{color:#FFF468}.pr{color:#fff}.sh{color:#2f8ef0}.ma{color:#3FC7EB}.wl{color:#8788EE}.dr{color:#FF7C0A}
+.ic{width:26px;height:26px;border:1px solid #a335ee;background:#262033;flex:none;box-sizing:border-box}.rare{border-color:#0070dd;background:#1a2433}
+.pill{font-size:10px;padding:1px 6px;border-radius:2px}
+</style>
+<style>
+.chk{display:inline-block;width:12px;height:12px;border:1px solid #3a404d;background:#0a0c10;position:relative;flex:none}
+.x{text-decoration:line-through;color:#5c6270}
+.badge{font-size:10px;padding:1px 6px;border:1px solid #2e6b4a;color:#5fd49b;background:#12251d}
+.bwait{border-color:#6b5527;color:#f0b64f;background:#241d0e}.bclose{border-color:#3a404d;color:#8a909d;background:#161a22}
+.dis{opacity:.45}
+.card{background:#0d0f14;border:1px solid #3a404d;padding:8px 10px;line-height:17px}
+.rule{line-height:17px;color:#c7cbd3}
+.ico{width:22px;height:22px;border:1px solid #3a404d;background:#161a22;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none;box-sizing:border-box;position:relative}
+.ico.need{color:#ff9a3c}.ico.greed{color:#f2c14e}.ico.pass{color:#ff7a7e}.ico.dice{color:#e6e8ec}
+.grip{position:absolute;right:3px;bottom:3px;width:12px;height:12px;background:linear-gradient(135deg,transparent 50%,#8a909d 50%,#8a909d 58%,transparent 58%,transparent 70%,#8a909d 70%,#8a909d 78%,transparent 78%)}
+.tipbox{background:#0d0f14;border:1px solid #3a404d;padding:6px 8px;line-height:16px;width:250px}
+</style>
+</helmet>
+<div class="scr">
+<div class="win" style="width:640px;height:560px">
+<div class="hd"><h1 class="tt">Reparto de botín · Guarida de Onyxia</h1><span class="btn sq" aria-label="Cerrar">×</span></div>
+<div class="tabs"><span class="tab a">Reparto</span><span class="tab">Historial</span><span class="tab">Respuestas</span></div>
+<div class="row" style="height:46px;gap:10px;border-bottom:1px solid #2a2f3a"><span class="btn sq">&lt;</span><span class="ic"></span><div style="flex:1;line-height:17px"><div><span style="color:#c35cf0">[Guantes de Nemesis]</span> <span class="mut">ilvl 76 · manos</span></div><div class="mut">Ítem 2 de 4 · sin entregar</div></div><span class="badge">Tirada 2 abierta · 0:41</span><span class="btn sq">&gt;</span></div>
+<div class="row" style="gap:0;background:#12151c"><span class="lbl" style="width:170px">Jugador</span><span class="lbl" style="width:80px">Respuesta</span><span class="lbl" style="width:50px">ilvl</span><span class="lbl" style="width:60px">Recib.</span><span class="lbl" style="width:60px">Votos</span><span class="lbl" style="width:150px">Dados</span></div>
+<div class="row sel" style="gap:0"><span class="wl" style="width:170px">Baldor Dwimorberg</span><span class="gd" style="width:80px">BiS</span><span style="width:50px">+11</span><span class="mut" style="width:60px">3</span><span style="width:60px">2</span><span style="width:150px">1ª <span class="mut">88</span> · 2ª <b class="gd">94</b></span></div>
+<div class="row alt" style="gap:0"><span class="wa" style="width:170px">Ghordran Ironguard</span><span class="gd" style="width:80px">BiS</span><span style="width:50px">+8</span><span class="mut" style="width:60px">4</span><span style="width:60px">2</span><span style="width:150px">1ª <span class="mut">88</span> · 2ª <span class="am">esperando…</span></span></div>
+<div class="row" style="gap:0"><span class="pa" style="width:170px">Majuhl Ravencrest</span><span class="gr" style="width:80px">Mejora</span><span style="width:50px">+5</span><span class="mut" style="width:60px">2</span><span style="width:60px">1</span><span style="width:150px">1ª 61 <span class="mut">· fuera</span></span></div>
+<div class="row alt" style="gap:0"><span class="hu" style="width:170px">Hashtag Doomshot</span><span class="mut" style="width:80px">Off-spec</span><span style="width:50px">+2</span><span class="mut" style="width:60px">2</span><span style="width:60px">0</span><span style="width:150px">1ª 40 <span class="x">77</span> <span class="rd">· repetida</span></span></div>
+<div class="row" style="gap:0"><span class="ro" style="width:170px">Dnorx Psychofuu</span><span class="mut" style="width:80px">Pasar</span><span style="width:50px">—</span><span class="mut" style="width:60px">0</span><span style="width:60px">0</span><span class="mut" style="width:150px">—</span></div>
+<div style="padding:10px 12px;line-height:18px;border-top:1px solid #2a2f3a">
+<div class="lbl" style="margin-bottom:4px">Tiradas de este ítem</div>
+<div><span class="badge bclose">Tirada 1 · cerrada</span> <span class="mut">a los que pidieron (4) · empate 88:</span> <span class="wl">Baldor Dwimorberg</span>, <span class="wa">Ghordran Ironguard</span></div>
+<div><span class="badge">Tirada 2 · abierta</span> <span class="mut">desempate, solo</span> <span class="wl">Baldor Dwimorberg</span> <span class="mut">y</span> <span class="wa">Ghordran Ironguard</span> <span class="mut">· 1 de 2 tiraron</span></div>
+</div>
+<div class="ft" style="position:relative"><span class="btn pri">Dar a Baldor Dwimorberg</span><span class="btn">Cerrar tirada</span><span class="btn dis">Habilitar otra tirada ▾</span><span class="btn" style="margin-left:auto;margin-right:14px">Al banco</span><span class="grip"></span></div>
+</div>
+<div style="width:330px;display:flex;flex-direction:column;gap:10px">
+<div class="lbl" style="color:#c7cbd3">«Habilitar tirada» (solo el master looter)</div>
+<div class="card" style="width:230px"><div class="mut" style="margin-bottom:4px">¿Quiénes tiran?</div>
+<div>Los que pidieron (4)</div><div>Solo BiS (2)</div><div>Los empatados (2)</div><div>Toda la banda</div></div>
+<div class="lbl" style="color:#c7cbd3">Lo que ve cada jugador habilitado</div>
+<div class="win" style="width:330px">
+<div class="hd" style="height:28px"><h1 class="tt" style="font-size:13px">Tirada habilitada</h1><span class="btn sq">×</span></div>
+<div class="row" style="height:44px;gap:10px"><span class="ic"></span><div style="flex:1;line-height:17px"><div><span style="color:#c35cf0">[Guantes de Nemesis]</span></div><div class="mut"><span class="wa">Ghordran Ironguard</span> habilitó la tirada 2 · 0:41</div></div><span class="ico dice" title="Tirar">⚄</span></div>
+</div>
+<div class="win" style="width:330px">
+<div class="row" style="height:40px;gap:10px"><span class="ic"></span><div style="flex:1;line-height:17px"><div>Tiraste <b class="gd">94</b></div><div class="mut">Ya tiraste: otra vez no cuenta hasta que el master looter habilite otra tirada</div></div><span class="ico dice dis">⚄</span></div>
+</div>
+<div class="tipbox"><div>Habilitar tirada</div><div class="mut">Habilita una tirada de dados para este ítem: elegís quiénes tiran y cuenta la primera de cada uno.</div></div>
+<div class="rule mut">En WoW Forever no existe desencantar: lo que nadie quiere va al banco. La ventana se agranda desde la esquina. En la banda sale «[Rebirth Track] Tirada 2 por [Guantes de Nemesis]: Baldor Dwimorberg y Ghordran Ironguard (60 s)», para quien no tenga el addon.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1080,"height":620}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

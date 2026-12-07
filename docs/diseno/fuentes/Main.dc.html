@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Banda · Nota por jefe</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Marcellus&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#e6e8ec}
+.scr{width:1080px;height:620px;box-sizing:border-box;background:#22252b;padding:30px;display:flex;gap:28px;align-items:flex-start;position:relative;overflow:hidden}
+.win{background:#0d0f14;border:1px solid #6b5527;box-shadow:0 10px 28px rgba(0,0,0,.55);display:flex;flex-direction:column;flex:none}
+.hd{height:32px;background:#161a22;border-bottom:1px solid #2a2f3a;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 12px;flex:none}
+.tt{font-family:Marcellus,Georgia,serif;color:#f2c14e;font-size:14px;margin:0;font-weight:400}
+.btn{height:22px;padding:0 10px;border:1px solid #3a404d;background:#1c2029;color:#e6e8ec;font:11px Arial,sans-serif;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;box-sizing:border-box}
+.pri{background:#c9962e;border-color:#e0b04a;color:#17130a}.dng{background:#1e1416;border-color:#5a2a2d;color:#ff7a7e}
+.on{background:#1a3329;border-color:#2e6b4a;color:#5fd49b}.off{background:#161a22;color:#8a909d}.sq{width:22px;padding:0;justify-content:center;font-size:14px}
+.lbl{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#8a909d}
+.tabs{display:flex;gap:18px;padding:0 12px;border-bottom:1px solid #2a2f3a;height:30px;align-items:flex-end;flex:none}
+.tab{padding-bottom:7px;color:#8a909d}.tab.a{color:#f2c14e;border-bottom:2px solid #f2c14e;padding-bottom:5px}
+.row{display:flex;align-items:center;gap:8px;padding:0 12px;min-height:24px;border-bottom:1px solid #191d26}.alt{background:#11141b}.sel{background:#1b2030}
+.ft{height:36px;background:#12151c;border-top:1px solid #2a2f3a;display:flex;align-items:center;gap:6px;padding:0 10px;margin-top:auto;flex:none}
+.mut{color:#8a909d}.gr{color:#5fd49b}.am{color:#f0b64f}.rd{color:#ff7a7e}.gd{color:#f2c14e}.me{background:#3a2f12;color:#f2c14e;padding:0 3px}
+.wa{color:#C69B6D}.pa{color:#F48CBA}.hu{color:#AAD372}.ro{color:#FFF468}.pr{color:#fff}.sh{color:#2f8ef0}.ma{color:#3FC7EB}.wl{color:#8788EE}.dr{color:#FF7C0A}
+.ic{width:26px;height:26px;border:1px solid #a335ee;background:#262033;flex:none;box-sizing:border-box}.rare{border-color:#0070dd;background:#1a2433}
+.pill{font-size:10px;padding:1px 6px;border-radius:2px}
+</style>
+</helmet>
+<div class="scr">
+<div class="win" style="width:640px;height:520px">
+<div class="hd"><h1 class="tt">Banda · Guarida de Onyxia</h1><span class="btn sq" aria-label="Cerrar">×</span></div>
+<div class="tabs"><span class="tab a">Nota</span><span class="tab">Revisión</span><span class="tab">Enfriamientos</span><span class="tab">Grupos</span><span class="tab">Asistencia</span></div>
+<div style="display:flex;flex:1;min-height:0">
+<div style="width:160px;border-right:1px solid #2a2f3a;padding-top:6px">
+<div class="lbl" style="padding:4px 12px 6px">Jefes</div>
+<div class="row sel"><span class="gd">Onyxia</span></div>
+<div class="row"><span>General</span><span class="mut" style="margin-left:auto">toda la noche</span></div>
+<div class="row alt"><span class="mut">Lucifron</span></div>
+<div class="row"><span class="mut">Magmadar</span></div>
+<div class="row alt"><span class="mut">Gehennas</span></div>
+<div class="row"><span class="mut">Garr</span></div>
+</div>
+<div style="flex:1;padding:10px 14px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px"><span class="lbl">Nota de Onyxia</span><span class="pill on" style="border:1px solid #2e6b4a">de la web</span><span class="mut" style="margin-left:auto">editada por Majuhl Ravencrest · hace 2 h</span></div>
+<div style="background:#0a0c10;border:1px solid #2a2f3a;padding:10px 12px;line-height:19px;flex:1">
+<div class="gd">FASE 1 (100–65%)</div>
+<div>Tanque: <span class="wa">Ghordran Ironguard</span> · respaldo <span class="pa">Majuhl Ravencrest</span></div>
+<div>Sanan al tanque: <span class="dr">Dupremo Oo</span>, <span class="sh">Avja Rokkr</span> · banda: <span class="pr">Ziiko Piko</span></div>
+<div>DPS a los costados, nunca adelante ni atrás (aliento y cola)</div>
+<div class="gd" style="margin-top:6px">FASE 2 (65–40%) — vuela</div>
+<div>Rango a la izquierda · melee matan las crías del lado derecho</div>
+<div><span class="me">Maldición de los elementos: <span class="wl">Baldor Dwimorberg</span></span></div>
+<div class="gd" style="margin-top:6px">FASE 3 (40%) — miedo</div>
+<div>Tótem de temblor: <span class="sh">Earthbreaker Akuma</span> · Grito de desafío si se suelta: <span class="wa">Ghordran Ironguard</span></div>
+<div>Nadie parado sobre las grietas de lava</div>
+</div>
+<div class="mut">Tu parte va resaltada. Al empezar el jefe aparece arriba de la pantalla.</div>
+</div>
+</div>
+<div class="ft"><span class="btn pri">Mostrar a la banda</span><span class="btn">Editar</span><span class="btn off">Editar en la web</span><span class="mut" style="margin-left:auto">Solo el líder y los oficiales editan</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px;width:330px">
+<div class="lbl" style="color:#c7cbd3">En pantalla, al empezar el jefe</div>
+<div style="background:rgba(13,15,20,.82);border:1px solid #6b5527;padding:8px 10px;line-height:18px">
+<div style="display:flex;justify-content:space-between"><span class="gd" style="font-family:Marcellus,serif">Onyxia · tu parte</span><span class="mut">mover · ocultar</span></div>
+<div><span class="gd">F2</span> Maldición de los elementos en Onyxia</div>
+<div><span class="gd">F2</span> Rango a la izquierda</div>
+<div><span class="gd">F3</span> Nadie sobre las grietas de lava</div>
+</div>
+<div class="mut" style="line-height:17px">La nota viene de la web (Planificador de la banda) o la escribe el líder acá. Viaja a toda la banda por el canal del addon, aunque no tengan la app.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1080,"height":620}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
