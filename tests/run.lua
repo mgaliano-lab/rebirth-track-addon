@@ -664,14 +664,18 @@ assert(not g.shown, "otra pestaña: sin árbol")
 click("Borrar pegados"); assert(not next(RebirthTrackDB.plans))
 print("plan OK")
 
--- Reparto por consejo: el master looter abre el reparto al lootear, cada uno responde con lo que
--- tiene puesto, el consejo vota, el ML adjudica y lo entrega con botín maestro; todo queda anotado.
+-- Consejo de botín con botín maestro: el looter levanta todo (cada rareza a su destino), pide
+-- intenciones, cada uno responde BiS (con nota), Mejora menor o Paso según las reglas de la guild, el
+-- consejo elige y el looter entrega por intercambio (en rango) o queda pendiente; todo queda anotado.
 local LC = ns._council; ns.debug = true
 local ITEMS = {
   [19019] = { "Furia de los vientos", "|cffff8000|Hitem:19019::::::::60:::::|h[Furia de los vientos]|h|r", 5, 80, "", "", "", 1, "INVTYPE_WEAPON", 1, 0, 2, 7 },
   [16866] = { "Yelmo de ira", "|cffa335ee|Hitem:16866::::::::60:::::|h[Yelmo de ira]|h|r", 4, 76, "", "", "", 1, "INVTYPE_HEAD", 1, 0, 4, 4 },
   [16800] = { "Botas arcanas", "|cffa335ee|Hitem:16800::::::::60:::::|h[Botas arcanas]|h|r", 4, 66, "", "", "", 1, "INVTYPE_FEET", 1, 0, 4, 1 },
+  [16830] = { "Brazales de cuero", "|cffa335ee|Hitem:16830::::::::60:::::|h[Brazales de cuero]|h|r", 4, 66, "", "", "", 1, "INVTYPE_WRIST", 1, 0, 4, 2 },
   [12345] = { "Espada vieja", "|cff0070dd|Hitem:12345|h[Espada vieja]|h|r", 3, 60, "", "", "", 1, "INVTYPE_WEAPON", 1, 0, 2, 7 },
+  [18256] = { "Receta rara", "|cff0070dd|Hitem:18256|h[Receta rara]|h|r", 3, 60, "", "", "", 1, "", 1, 0, 9, 0 },
+  [7076] = { "Esencia de tierra", "|cff1eff00|Hitem:7076|h[Esencia de tierra]|h|r", 2, 55, "", "", "", 1, "", 1, 0, 7, 0 },
 }
 function GetItemInfo(s) local d = ITEMS[tonumber(tostring(s):match("item:(%d+)"))]; if d then return table.unpack(d) end end
 function GetInventoryItemLink(_, slot) if slot == 16 or slot == 17 then return ITEMS[12345][2] end end
@@ -681,138 +685,179 @@ function UnitIsGroupLeader() return true end
 function GetLootMethod() return "master" end
 function IsInInstance() return true, "raid" end
 function GetInstanceInfo() return "Núcleo de Magma", "raid", 9, "40 jugadores", 40, 0, false, 409 end
-local loot = { 19019, 16866, 16800 }
+local loot = { 19019, 16866, 16800, 12345, 18256, 7076 }
 function GetNumLootItems() return #loot end
 function GetLootSlotLink(i) return ITEMS[loot[i]][2] end
-function GetLootSlotInfo(i) return "", ITEMS[loot[i]][1], 1, nil, ITEMS[loot[i]][3] end
-function GetLootThreshold() return 4 end
+function GetLootThreshold() return 2 end
 function GetLootSourceInfo() return "Creature-0-1-409-1-12056-1" end
 given = {}
 function GiveMasterLoot(slot, i) table.insert(given, { slot, i }) end
-function GetMasterLootCandidate(slot, i) return ({ "Roguebash", "Healz", "Tanque" })[i] end
+function GetMasterLootCandidate(slot, i) return ({ "Tanque", "Roguebash", "Healz" })[i] end
 said = {}
 function SendChatMessage(msg, chan) table.insert(said, { msg, chan }) end
-local classes = { Roguebash = "ROGUE", Healz = "PRIEST", Tanque = "WARRIOR" }
+local classes = { Roguebash = "ROGUE", Healz = "PRIEST", Tanque = "WARRIOR", Druidito = "DRUID" }
 function UnitClass(u) local n = (u == "player" or not u) and "Roguebash" or tostring(u):gsub("%-.*", ""); return "x", classes[n] end
+local raid = { "Roguebash", "Healz", "Tanque", "Druidito" }
+function GetNumGroupMembers() return #raid end
+function GetRaidRosterInfo(i) return raid[i] end
+local realUnitName = UnitName
+function UnitName(u) local i = tostring(u or ""):match("^raid(%d+)$"); if i then return raid[tonumber(i)] end; if u == "NPC" then return tradeWith end; return realUnitName(u) end
+local near = { Tanque = true }
+function CheckInteractDistance(u, d) local i = tostring(u):match("^raid(%d+)$"); return d == 2 and i and near[raid[tonumber(i)]] or false end
+traded = {}
+function InitiateTrade(u) table.insert(traded, u) end
+local bags = { [0] = { [3] = ITEMS[19019][2], [4] = ITEMS[16866][2], [5] = ITEMS[16800][2] } }
+C_Container = { GetContainerNumSlots = function(b) return b == 0 and 16 or 0 end, GetContainerItemLink = function(b, s) return bags[b] and bags[b][s] end,
+  PickupContainerItem = function(b, s) picked = { b, s } end }
+tradeSlots = {}
+function ClickTradeButton(i) table.insert(tradeSlots, { i, picked }) end
+ERR_TRADE_COMPLETE = "Intercambio completo."
 local function lc(prefix) local out = {}; for _, l in ipairs(RebirthTrackDB.council) do if l:match(prefix) then out[#out + 1] = l end end; return out end
 local function sentLC(kind) local out = {}; for _, m in ipairs(sentAddon) do if m[1] == "RTLC" and m[2]:sub(1, 2) == kind .. ";" then out[#out + 1] = m end end; return out end
 
+-- Reglas por defecto: armadura principal, la más liviana con límite, la más pesada no; armas de la clase.
+local R0 = LC.rules()
+assert(R0.council == 4 and R0.de == 2 and R0.rest == "bank", "umbrales por defecto: épico al consejo, poco común a desencantar")
+assert(LC.verdict("item:16866", "WARRIOR") == 2 and LC.verdict("item:16866", "ROGUE") == 0, "placas: guerrero sí, pícaro no")
+assert(LC.verdict("item:16800", "ROGUE") == 1 and LC.verdict("item:16800", "PRIEST") == 2, "tela para un pícaro: solo Mejora menor")
+assert(LC.verdict("item:19019", "PRIEST") == 0 and LC.verdict("item:19019", "ROGUE") == 2, "espada de una mano: sacerdote no")
+local enc = LC.encodeRules(R0)
+local back = LC.decodeRules(enc)
+assert(LC.encodeRules(back) == enc and enc:match("^v1\tWARRIOR=1112"), enc)
+-- Destino por rareza (las reglas compartidas, sx1 lr): legendario/épico al consejo, raro y poco común a desencantar,
+-- salvo recetas y materiales (al banco).
+assert(LC.destination("item:19019") == "council" and LC.destination("item:12345") == "de", "raro: desencantar")
+assert(LC.destination("item:18256") == "bank" and LC.destination("item:7076") == "bank", "recetas y materiales nunca se desencantan")
+local r2 = LC.decodeRules(enc); r2.ov[3] = "looter"; r2.enchanter = "Druidito-Nightslayer"; r2.always[12345] = true
+ns.shared.put("lr", "rules", LC.encodeRules(r2), { force = true })
+assert(LC.rules().enchanter == "Druidito-Nightslayer" and LC.destination("item:12345") == "council", "siempre al consejo gana")
+assert(#ns.shared.list("lr") == 1, "las reglas van por los datos compartidos (sx1 lr)")
+
 fire("ENCOUNTER_END", 663, "Lucifron", 9, 40, 1)
 fire("LOOT_OPENED")
-assert(#LC.pending() == 3, "los 3 épicos quedan para repartir")
-fire("LOOT_OPENED"); assert(#LC.pending() == 3, "el mismo cadáver no se suma dos veces")
-click("Repartir (3)")
+assert(#LC.pending() == 6, "lo que salió, a levantar")
+click("Levantar todo (6)")
+assert(#given == 6 and given[1][2] == 2, "el looter se da todo a sí mismo")
 local s = LC.current()
-assert(s and s.mlName == "Roguebash-Nightslayer" and s.boss == "Lucifron" and s.encounterId == 663, "abre el reparto con el jefe")
-assert(#lc("^lc1;Player%-6065%-044C2423;%d+;") == 1 and #lc("^ld1;") == 3, "anota el reparto y los ítems")
-assert(lc("^ld1;")[1]:match(";1;item:19019::::::::60;80;INVTYPE_WEAPON;Roguebash%-Nightslayer$"), lc("^ld1;")[1])
-assert(#sentLC("S") == 1 and sentLC("S")[1][3] == "RAID" and #sentLC("I") == 3, "lo manda a la banda")
+assert(s and s.mlName == "Roguebash-Nightslayer" and s.boss == "Lucifron", "abre el consejo con el jefe")
+assert(#lc("^ld1;") == 6 and lc("^ld1;")[1]:match(";1;item:19019::::::::60;80;INVTYPE_WEAPON;Roguebash%-Nightslayer;c$"), lc("^ld1;")[1])
+-- La receta (rara: «al looter» por rareza) y el material (no se desencanta: al banco), al instante; la espada
+-- rara, «siempre al consejo».
+assert(s.items[5].award.how == "self" and s.items[5].delivered and s.items[6].award.how == "bank" and s.items[6].delivered, "al looter y al banco, entregado")
+assert(not s.items[4].award and s.items[4].dest == "council", "siempre al consejo")
+assert(#LC.unasked(s) == 4 and not s.items[1].asked, "nada pedido todavía")
 
--- Lo propio: lo que tengo puesto y cuánto gano.
+-- Pedir intenciones: Shift+clic sobre el ítem (bolsas o cadáver) o desde la ventana.
+function IsShiftKeyDown() return true end
+LC.shiftClick(ITEMS[19019][2])
+assert(s.items[1].asked and #lc("^lp1;") == 1 and #sentLC("P") == 1, "Shift+clic pide por ese ítem")
+LC.shiftClick("|cffa335ee|Hitem:16830::::::::60:::::|h[Brazales de cuero]|h|r") -- de las bolsas: se suma y se pide
+assert(s.items[7] and s.items[7].asked and s.items[7].dest == "council", "lo de las bolsas también")
+IsShiftKeyDown = nil
+LC.refresh(true, 2)
+click("Pedir todos (3)")
+assert(s.items[2].asked and s.items[3].asked and s.items[4].asked, "pedir todos")
+
+-- Lo propio: lo que tengo puesto, y BiS con la nota (hasta 300 letras).
 local eq, delta = LC.equippedFor("INVTYPE_WEAPON", 80)
 assert(eq == "12345@60,12345@60" and delta == 20, eq .. " " .. tostring(delta))
 LC.respond(s, 1, "bis", "para; mi | main")
-local mine = lc("^lr1;")[1]
-assert(mine:match(";1;Roguebash%-Nightslayer;bis;20;12345@60,12345@60;para  mi   main$"), mine)
-
--- Lo de otros por el canal: respuestas, votos (solo del consejo) y la placa que no es para un sacerdote.
-local sid = s.sid
-fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";1;Healz-Nightslayer;upgrade;5;;", "RAID", "Healz-Nightslayer")
-fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";1;Tanque-Nightslayer;upgrade;30;;", "RAID", "Tanque-Nightslayer")
-fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";1;Otro-Nightslayer;bis;;;", "RAID", "Healz-Nightslayer") -- se hace pasar por otro: no
-fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";2;Healz-Nightslayer;bis;10;;", "RAID", "Healz-Nightslayer") -- placa: no
-fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";3;Healz-Nightslayer;bis;10;;", "RAID", "Healz-Nightslayer") -- tela: sí
-fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";2;Tanque-Nightslayer;bis;8;;", "RAID", "Tanque-Nightslayer")
-assert(not s.items[2].responses["Healz-Nightslayer"] and s.items[2].responses["Tanque-Nightslayer"], "la placa solo la pide quien usa placa")
-assert(s.items[3].responses["Healz-Nightslayer"] and not s.items[1].responses["Otro-Nightslayer"])
-LC.respond(s, 2, "bis", ""); assert(not s.items[2].responses["Roguebash-Nightslayer"], "un pícaro no pide placa")
+assert(lc("^lr1;")[1]:match(";1;Roguebash%-Nightslayer;bis;20;12345@60,12345@60;para  mi   main$"), lc("^lr1;")[1])
+LC.respond(s, 2, "bis", ""); assert(not s.items[2].responses["Roguebash-Nightslayer"], "un pícaro no pide placas")
+LC.respond(s, 2, "upgrade", ""); assert(not s.items[2].responses["Roguebash-Nightslayer"], "ni Mejora menor")
 LC.respond(s, 2, "pass", ""); assert(s.items[2].responses["Roguebash-Nightslayer"].kind == "pass", "pasar se puede siempre")
-LC.openToAll(s, 3) -- el ML decide abrirlo
-assert(s.items[3].open and #lc("^lo1;") == 1)
-fire("CHAT_MSG_ADDON", "RTLC", "V;" .. sid .. ";1;Healz-Nightslayer;Tanque-Nightslayer;1", "RAID", "Healz-Nightslayer") -- Healz no es del consejo
-assert(not s.items[1].votes["Healz-Nightslayer"], "solo vota el consejo")
-LC.vote(s, 1, "Tanque-Nightslayer", true)
-assert(s.items[1].votes["Roguebash-Nightslayer"]["Tanque-Nightslayer"], "el ML vota")
+LC.respond(s, 3, "bis", ""); assert(not s.items[3].responses["Roguebash-Nightslayer"], "tela: un pícaro no pide BiS")
+LC.respond(s, 3, "upgrade", "no va"); assert(s.items[3].responses["Roguebash-Nightslayer"].note == "", "Mejora menor sí, sin nota")
+local long = string.rep("á", 320)
+assert(LC.letters(LC.note(long)) == 300, "la nota se corta en 300 letras (no bytes)")
+local before = #sentLC("C")
+LC.respond(s, 7, "bis", long)
+assert(#sentLC("C") - before >= 3, "una nota larga va en trozos")
+for _, m in ipairs(sentAddon) do if m[1] == "RTLC" then assert(#m[2] <= 255, "cada mensaje entra en 255: " .. #m[2]) end end
+
+-- Lo de otros por el canal (con la nota larga en trozos), y lo que no les toca no entra.
+local sid = s.sid
+fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";1;Tanque-Nightslayer;upgrade;30;;", "RAID", "Tanque-Nightslayer")
+fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";1;Otro-Nightslayer;bis;;;", "RAID", "Healz-Nightslayer") -- se hace pasar por otro
+fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";2;Healz-Nightslayer;bis;10;;", "RAID", "Healz-Nightslayer") -- placa: no
+fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";3;Healz-Nightslayer;bis;10;;;2", "RAID", "Healz-Nightslayer") -- con nota en 2 trozos
+assert(not s.items[3].responses["Healz-Nightslayer"], "espera los trozos de la nota")
+fire("CHAT_MSG_ADDON", "RTLC", "C;" .. sid .. ";3;Healz-Nightslayer;2;2;del BiS.", "RAID", "Healz-Nightslayer")
+fire("CHAT_MSG_ADDON", "RTLC", "C;" .. sid .. ";3;Healz-Nightslayer;1;2;Son las últimas ", "RAID", "Healz-Nightslayer")
+assert(s.items[3].responses["Healz-Nightslayer"].note == "Son las últimas del BiS.", tostring(s.items[3].responses["Healz-Nightslayer"] and s.items[3].responses["Healz-Nightslayer"].note))
+fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";2;Tanque-Nightslayer;bis;8;;", "RAID", "Tanque-Nightslayer")
+assert(not s.items[2].responses["Healz-Nightslayer"] and s.items[2].responses["Tanque-Nightslayer"], "la placa solo la pide quien usa placas")
+assert(not s.items[1].responses["Otro-Nightslayer"])
+LC.openToAll(s, 2) -- el looter la libera a todos
+fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";2;Healz-Nightslayer;upgrade;10;;", "RAID", "Healz-Nightslayer")
+assert(s.items[2].open and s.items[2].responses["Healz-Nightslayer"], "liberado: cualquiera pide")
+
+-- El consejo lo arma el looter (y se recuerda para la próxima noche).
+LC.setCouncil(s, { "Healz-Nightslayer" }, true)
+assert(#lc("^lm1;") == 1 and RebirthTrackDB.councilMembers[1] == "Healz-Nightslayer", "consejo anotado y recordado")
+fire("CHAT_MSG_ADDON", "RTLC", "A;" .. sid .. ";1;Tanque-Nightslayer;upgrade;trade;Tanque-Nightslayer", "RAID", "Tanque-Nightslayer")
+assert(not s.items[1].award, "elige solo el consejo")
 
 -- Lo que sabe la web (Plans.lua) y el orden: BiS primero, después la prioridad del sitio.
-RebirthTrackCouncil = { at = 1, ranks = { 0, 1 }, players = { anniversary = { "Tanque-Nightslayer;knight;4;0", "Healz-Night slayer;recruit;4;3" }, era = { "Healz-Nightslayer;renegade;0;9" } } }
+RebirthTrackCouncil = { at = 1, ranks = { 0, 1 }, players = { anniversary = { "Tanque-Nightslayer;knight;4;0", "Healz-Night slayer;recruit;4;3" } } }
 local c = LC.candidates(s, s.items[1])
-assert(c[1].name == "Roguebash-Nightslayer" and c[2].name == "Tanque-Nightslayer" and c[3].name == "Healz-Nightslayer", c[1].name .. c[2].name)
-assert(c[2].rank == "knight" and c[2].attended == 4 and c[2].votes == 1)
-assert(c[3].rank == "recruit" and c[3].received == 3, "los datos de su versión (Anniversary), con el reino normalizado")
--- La prioridad es la del sitio (shared/lootPriority.ts).
+assert(c[1].name == "Roguebash-Nightslayer" and c[2].name == "Tanque-Nightslayer" and c[2].rank == "knight", c[1].name .. c[2].name)
 local P = ns.councilPriorityLess
 assert(P({ rank = "knight", delta = 5, today = 0, received = 0, attended = 1 }, { rank = "renegade", delta = 50, today = 0, received = 0, attended = 1 }), "el Renegado último")
-assert(P({ rank = "recruit", delta = nil, today = 0, received = 9, attended = 1 }, { rank = "knight", delta = 0, today = 0, received = 0, attended = 1 }), "a quien le sirve antes")
-assert(P({ rank = "knight", delta = 1, today = 0, received = 9, attended = 1 }, { rank = "recruit", delta = 9, today = 0, received = 0, attended = 1 }), "Caballero antes que Recluta")
-assert(P({ rank = "knight", delta = 1, today = 0, received = 2, attended = 4 }, { rank = "knight", delta = 9, today = 0, received = 2, attended = 2 }), "menos botín por raid asistida")
-LC.refresh(true)
 
--- Adjudicar: con el cadáver abierto lo entrega con botín maestro y lo anuncia.
-click("Dar")
-assert(s.items[1].award and s.items[1].award.to == "Roguebash-Nightslayer" and s.items[1].award.how == "ml", "adjudica al primero")
-assert(given[1] and given[1][1] == 1 and given[1][2] == 1, "lo entrega con GiveMasterLoot")
-assert(said[#said][2] == "RAID" and said[#said][1]:find("Roguebash"), said[#said][1])
-LC.award(s, 2, "", "", "de")
-assert(lc("^la1;")[2]:match(";2;;;de;Roguebash%-Nightslayer$"), lc("^la1;")[2])
-loot = {}
+-- Elegir: alguien del consejo elige; si el ganador está en rango, el looter abre el intercambio con el ítem puesto.
+fire("CHAT_MSG_ADDON", "RTLC", "A;" .. sid .. ";1;Tanque-Nightslayer;upgrade;trade;Healz-Nightslayer", "RAID", "Healz-Nightslayer")
+assert(s.items[1].award.to == "Tanque-Nightslayer" and s.items[1].award.by == "Healz-Nightslayer" and not s.items[1].delivered, "eligió el consejo")
+LC.refresh(true, 1)
+click("Entregar")
+assert(traded[#traded] == "raid3", "abre el intercambio con Tanque")
+tradeWith = "Tanque"
+fire("TRADE_SHOW")
+assert(tradeSlots[1][1] == 1 and tradeSlots[1][2][2] == 3, "pone el ítem en el intercambio")
+fire("UI_INFO_MESSAGE", 0, ERR_TRADE_COMPLETE)
+assert(s.items[1].delivered and #lc("^lg1;") == 1, "entregado")
+-- Fuera de rango: queda anotado y la entrega pendiente.
 LC.award(s, 3, "Healz-Nightslayer", "bis")
-fire("LOOT_OPENED") -- sin el ítem en el cadáver no se puede entregar todavía
-assert(#given == 1)
+assert(s.items[3].award.how == "trade" and not s.items[3].delivered and #traded == 1, "Healz lejos: pendiente")
+near.Healz = true
+assert(LC.deliver(s, 3) and #traded == 2, "cuando entra en rango, se entrega")
+-- El looter se lo queda: registrado al instante, sin intercambio.
+LC.award(s, 7, "Roguebash-Nightslayer", "bis")
+assert(s.items[7].award.how == "self" and s.items[7].delivered, "se lo queda el looter")
+-- Desencantar: al encantador de las reglas.
+LC.refresh(true, 4)
+click("Desencantar")
+assert(s.items[4].award.how == "de" and s.items[4].award.to == "Druidito-Nightslayer", "al encantador")
+
+-- Con botín maestro, las tiradas no cuentan (el consejo decide).
+assert(ns.councilRoll("Tanque", 50, 1, 100).none)
 
 -- Si el juego rechaza los mensajes de addon: anuncia en el chat y se responde por susurro.
-C_ChatInfo.SendAddonMessage = function() return 3 end -- Enum.SendAddonMessageResult distinto de 0
+C_ChatInfo.SendAddonMessage = function() return 3 end
 fire("CHAT_MSG_ADDON", "RTLC", "Q;" .. sid, "RAID", "Healz-Nightslayer")
-assert(said[#said][1]:find("Reparto", 1, true), "anuncia los ítems en la banda: " .. said[#said][1])
-LC.state.sessions[sid].items[4] = { n = 4, item = "item:12345", ilvl = 60, equipLoc = "INVTYPE_WEAPON", responses = {}, votes = {} }
-fire("CHAT_MSG_WHISPER", "4 mejora la quiero", "Tanque-Nightslayer")
-assert(s.items[4].responses["Tanque-Nightslayer"].kind == "upgrade" and s.items[4].responses["Tanque-Nightslayer"].note == "la quiero")
+assert(said[#said][1]:find("Consejo", 1, true), "anuncia los ítems en la banda: " .. said[#said][1])
+fire("CHAT_MSG_WHISPER", "2 mejora la quiero", "Druidito-Nightslayer")
+assert(s.items[2].responses["Druidito-Nightslayer"].kind == "upgrade", "por susurro")
 C_ChatInfo.SendAddonMessage = function(p, msg, chan) table.insert(sentAddon, { p, msg, chan }) end
-
--- Tiradas de dados que habilita el master looter: una por vez, para quienes elige; cuenta la primera.
-do
-  local R = ns._rolls
-  RebirthTrackDB.rollsLog = nil
-  local opts = LC.roundChoices(s, 4)
-  assert(opts[1][2][1] == "tanque" and opts[#opts][2] == nil, "los que pidieron y toda la banda")
-  local r1 = LC.startRound(s, 4, { "tanque", "roguebash" })
-  assert(r1 and r1.r == 1 and #lc("^ln1;") == 1 and lc("^ln1;")[1]:match(";4;1;tanque,roguebash;60$"), lc("^ln1;")[1])
-  assert(said[#said][1]:find("Tirada 1", 1, true), said[#said][1])
-  for _, m in ipairs({ "Tanque rolls 50 (1-100)", "Tanque rolls 99 (1-100)", "Healz rolls 80 (1-100)", "Roguebash rolls 30 (1-50)" }) do fire("CHAT_MSG_SYSTEM", m) end
-  local by, top = LC.roundResult(r1)
-  assert(by.tanque == 50 and by.healz == nil and by.roguebash == nil and not r1.closed, "solo la primera de los habilitados: " .. tostring(by.tanque) .. " " .. #r1.rolls .. " " .. tostring(r1.closed))
-  local e = R.log()[#R.log()]
-  assert(e.k == "ml" and e.round == 1 and e.ch[2].nc == "rep" and e.ch[3].nc == "out" and e.ch[4].nc == "rng", "las demás no cuentan, con el motivo")
-  fire("CHAT_MSG_SYSTEM", "Roguebash rolls 70 (1-100)")
-  assert(r1.closed, "tiraron todos: se cierra sola")
-  by, top = LC.roundResult(r1)
-  assert(top[1] == "roguebash" and by.roguebash == 70)
-  fire("CHAT_MSG_SYSTEM", "Tanque rolls 100 (1-100)")
-  assert(R.log()[#R.log()].ch[#R.log()[#R.log()].ch].nc == "late", "después del cierre no cuenta")
-  assert(LC.roundResult(r1).tanque == 50)
-  -- Para volver a tirar, el master looter habilita otra.
-  local r2 = LC.startRound(s, 4, nil)
-  assert(r2.r == 2 and s.items[4].rounds[2] == r2)
-  fire("CHAT_MSG_SYSTEM", "Tanque rolls 12 (1-100)")
-  assert(LC.roundResult(r2).tanque == 12, "la tirada 2 cuenta de nuevo")
-  LC.closeRound(s, 4, r2)
-  -- Lo de otro master looter llega por el canal.
-  fire("CHAT_MSG_ADDON", "RTLC", "D;" .. sid .. ";4;3;healz;60", "RAID", "Healz-Nightslayer") -- no es el ML: no
-  assert(not s.items[4].rounds[3], "solo el master looter habilita")
-  R.refresh(); LC.refresh(true)
-  print("tiradas del master looter OK")
-end
+LC.setBlocked(false)
 
 -- Cerrar, y tras un /reload el estado se arma de nuevo con lo anotado.
-click("Cerrar reparto")
+click("Cerrar consejo")
 assert(not LC.current(), "cerrado")
 LC.rebuild()
 local again = LC.state.sessions[sid]
-assert(again and again.closed and again.items[1].award.to == "Roguebash-Nightslayer" and again.items[3].open, "se rearma igual")
+assert(again and again.closed and again.items[1].delivered and again.items[3].award.to == "Healz-Nightslayer" and again.items[2].open, "se rearma igual")
+assert(again.council[1] == "Healz-Nightslayer" and again.items[3].responses["Healz-Nightslayer"].note == "Son las últimas del BiS.")
 for _, l in ipairs(RebirthTrackDB.council) do assert(not l:find("|", 1, true), l) end
-rt("reparto agregar |cffa335ee|Hitem:16866::::::::60:::::|h[Yelmo de ira]|h|r")
-assert(#LC.pending() == 1, "/rt reparto agregar suma el ítem (Retail: desde las bolsas)")
-print("reparto OK")
+-- La próxima noche, el consejo recordado.
+rt("loot pedir |cffa335ee|Hitem:16866::::::::60:::::|h[Yelmo de ira]|h|r")
+local s2 = LC.current()
+assert(s2 and s2.sid ~= sid and s2.council[1] == "Healz-Nightslayer" and s2.items[1].asked, "/rt loot pedir abre otro con el consejo recordado")
+-- Ventanas de reglas y del consejo.
+ns.openLootRules(); click("Guardar")
+ns.openCouncilMembers()
+UnitName = realUnitName; GetNumGroupMembers = function() return 0 end
+print("consejo de botín OK")
 
 -- Posición: el mapa de la zona y el del continente, compartida por el canal; dentro de una instancia
 -- va solo la instancia. Se comparte siempre.

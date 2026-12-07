@@ -13,6 +13,23 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.20.0] - 2026-12-07
+
+### Para todos
+
+- **Consejo de botín nuevo (botín maestro)**: sin votos ni dados. El looter levanta todo lo del jefe y el addon lo reparte según la rareza: lo épico va al consejo, lo poco común y raro al encantador para desencantar, el resto al banco (lo configuran los oficiales). Por lo del consejo, el looter pide intenciones con Shift+clic sobre el ítem (en las bolsas o en el cadáver) o desde la ventana, y cada uno responde **BiS** (con una nota de hasta 300 letras para contar por qué), **Mejora menor** o **Paso**, sin apuro: no hay tiempo límite.
+- **Lo que podés pedir sale de las reglas de la guild**: si es armadura de otra clase o un arma que tu clase no usa, solo podés pasar; si es una armadura más liviana que la tuya (o con estadísticas que no te sirven), solo Mejora menor o Paso. El looter puede liberar un ítem a todos. Las reglas las editan oficiales y GM en el juego (botón «Reglas») y los administradores en la web, y quedan iguales en todos lados.
+- **El consejo decide y el looter entrega**: el looter elige quién integra el consejo (y puede recordarlo para las próximas noches). Al elegir, si el ganador está cerca se abre el intercambio con el ítem ya puesto; si no, queda anotado y la entrega pendiente hasta que esté en rango. Si el looter se lo queda, se registra al instante.
+- **Todo queda en la web**: en la raid, pestaña Botín, se ve que fue por consejo, a quién fue cada ítem, por qué y quién lo eligió, lo que pidió cada uno (con sus notas) y si la entrega se completó.
+- La ventana de Tiradas queda solo para el botín de grupo (Necesidad/Codicia y /roll); con botín maestro, las tiradas no cuentan.
+
+### Técnico
+
+- `Council.lua` reescrito: respuestas `bis|upgrade|pass` (las viejas `offspec|transmog` se leen igual); líneas nuevas `lp1` (pedido), `lg1` (entregado), `lm1` (consejo); `ld1` suma el destino (`c|d|b|l`) y `la1` el `cómo` `trade|self|de|bank` (`trade`/`de` quedan pendientes hasta `lg1`). Se ignoran `lv1/ln1/le1/lt1` (votos y dados). Canal RTLC: `P`, `G`, `M`; la nota que no entra en 255 bytes va en trozos `C;reparto;n;jugador;i;total;trozo`.
+- Reglas como dato compartido sx1 `lr` (clave `rules`, solo oficiales): matriz clase × 19 columnas (Tela, Cuero, Malla, Placas + 15 armas; 2/1/0) y rareza (consejo desde, desencantar desde, lo demás, por rareza, encantador, ids siempre al consejo). Recetas, materiales y misión nunca a desencantar. «Clases:» del tooltip y estadísticas principales (`GetItemStats`) también restringen.
+- Entrega: `InitiateTrade` + `TRADE_SHOW` (pone hasta 6 ítems pendientes del mismo ganador con `PickupContainerItem`/`ClickTradeButton`) y `UI_INFO_MESSAGE` = `ERR_TRADE_COMPLETE` → `lg1`. Rango con `CheckInteractDistance(unit, 2)`; la ventana revisa cada segundo mientras haya pendientes. Shift+clic: gancho a `HandleModifiedItemClick` (solo el master looter y sin un chat abierto).
+- `ns.councilRoll` solo marca que con botín maestro las tiradas no cuentan; se fueron las tiradas habilitadas por el ML.
+
 ## [0.19.11] - 2026-12-07
 
 ### Para todos
