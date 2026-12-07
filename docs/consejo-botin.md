@@ -1,6 +1,6 @@
 # Consejo de botín (botín maestro) — diseño e implementación
 
-Desde addon 0.20.0 / sitio 0.11.0. Las pantallas del diseño están en [diseno/](diseno/README.md).
+Desde addon 0.20.0 / sitio 0.11.0 (lo que faltaba del diseño, en addon 0.21.0 / sitio 0.12.0). Las pantallas del diseño están en [diseno/](diseno/README.md).
 
 ## Decisiones
 
@@ -48,9 +48,10 @@ Todo viaja por el canal de addon `RTLC` de la banda. Las líneas se anotan en `R
 | `lo1` | liberado a todos | reparto; n |
 | `la1` | elegido (se repite) | reparto; n; para; tipo; cómo `trade\|self\|de\|bank\|ml`; eligió |
 | `lg1` | entregado | reparto; n; para |
+| `lz1` | respuestas cerradas (0.21) | reparto; n |
 | `lx1` | consejo cerrado | reparto |
 
-Los mensajes del canal son `S`, `I`, `P`, `R`, `C`, `O`, `A`, `G`, `M` y `X`. Si una nota no entra en un mensaje de 255 bytes, va en trozos: `C;reparto;n;jugador;i;total;trozo`. La nota nunca contiene `;` porque `tok()` la limpia.
+Los mensajes del canal son `S`, `I`, `P`, `R`, `C`, `O`, `A`, `G`, `M` y `X`, y desde la 0.21 también `Z`, `W` y `V`. Si una nota no entra en un mensaje de 255 bytes, va en trozos: `C;reparto;n;jugador;i;total;trozo`. La nota nunca contiene `;` porque `tok()` la limpia.
 
 Si el juego bloquea los mensajes de addon, los ítems se anuncian en el chat de banda y los jugadores responden por susurro: `bis`, `menor` o `paso`, más el enlace del ítem.
 
@@ -76,23 +77,29 @@ El demo no manda nada por el canal, no guarda nada y no abre intercambios.
 
 Fuera del juego: `lua tests/run.lua` prueba la lógica con las funciones del juego simuladas (`tests/wowstub.lua`).
 
-## Lo que está en el diseño y todavía NO está implementado
+## Pantallas del diseño y en qué versión salieron
 
-En el lienzo de diseño hay más de lo que salió en la 0.20:
+Desde la 0.21 está todo lo del lienzo, salvo lo que se aclara abajo.
 
 - **Para el jugador:**
-  - El aviso previo «qué te sirve», antes de que pidan intenciones (`LootLevantarJug`).
-  - La ventana «Mis pedidos» mientras el consejo decide y el mosaico «Consejo en curso» en la ventana principal (`LootDeliberarJug`).
-  - El aviso «¡Es tuyo!» con «Marcar en el mapa» (`LootAdjudicarJug`).
-  - La ventana «Mi botín», con lo que me falta, recibidos en 30 días y pedidos sin suerte, y la línea «tuyo desde…» en el tooltip (`LootCerrarJug`).
+  - El aviso previo «qué te sirve» (`LootLevantarJug`) y «Mis pedidos» (`LootDeliberarJug`) están en la pestaña «Esta noche» de **Mi botín** (`/rt loot mio`). Se abre sola la primera vez que el looter suma ítems.
+  - El mosaico «Consejo en curso» es el contador del mosaico «Reparto» de la ventana principal.
+  - **¡Es tuyo!** (`LootAdjudicarJug`) muestra quién te lo pasa y si está en rango.
+  - **Mi botín**, pestaña «Historial» (`LootCerrarJug`): recibidos en 30 días contra el promedio de la banda, asistencia y pedidos sin suerte. Además, la línea «Tuyo desde…» en el tooltip.
 - **Para el botín maestro:**
-  - Mientras se esperan respuestas: el conteo «faltan N» y los botones «Recordar a los que faltan» y «Cerrar respuestas ya» (`LootPedir`).
-  - En la ventana para levantar el botín: casillas para elegir qué ítems pedir y los ajustes de la sesión (ocultar a quien no puede usarlo, avisar en el chat, abrir el intercambio solo al dar) (`LootLevantar`). Hoy los ítems se piden de a uno o todos juntos.
-  - El aviso 10 minutos antes de que vencen las 2 h para poder intercambiar el ítem (`LootAdjudicar`, `RaidBotinWeb`).
-  - En el cierre: el resumen con «Copiar resumen» y «Terminar la noche» (`LootCerrar`).
-- **Reglas:**
-  - La regla «Único» que el jugador ya tiene puesto (`LootReglas`).
-  - En la web, el registro «Últimos cambios» y el indicador «Al día con N addons» (`LootReglasWeb`).
-- **Historial:** el historial **del consejo** queda para una ventana aparte. La ventana que existe se llama ahora «Historial de botín» y muestra todo el botín (`Historial`).
+  - Conteo de respuestas, «Recordar a los que faltan» y «Cerrar respuestas» (`LootPedir`).
+  - Casillas para pedir solo algunos ítems (`LootLevantar`).
+  - Ajustes de la sesión en la ventana del consejo, debajo de la lista de integrantes (`LootLevantar`).
+  - Aviso 10 minutos antes de que venzan las 2 h para intercambiar (`LootAdjudicar`, `RaidBotinWeb`).
+  - Resumen de la noche con «Copiar resumen», entregas pendientes y «Terminar la noche» (`LootCerrar`). El resumen también se abre con `/rt loot pendientes`.
+- **Reglas:** la regla «Único» (`LootReglas`). En la web, «Últimos cambios», el indicador «Al día con N addons» y buscadores para el encantador y los ítems «siempre al consejo» (`LootReglasWeb`, sitio 0.12).
+
+**Lo que quedó afuera, a propósito:**
+
+- **«Marcar en el mapa»** en ¡Es tuyo!: un addon no puede poner marcas en el mapa de otro jugador. En su lugar, el aviso dice si el looter está en rango para el intercambio.
+- **«Lo que me falta»** en Mi botín: hace falta una lista de BiS por personaje, y la web todavía no la tiene.
+- **Historial del consejo:** queda para una ventana aparte. La ventana que existe se llama «Historial de botín» y muestra todo el botín (`Historial`).
+
+Protocolo 0.21: línea `lz1` (respuestas cerradas) y mensajes `Z` (cerradas), `W` (recordatorio) y `V` (vence el intercambio).
 
 `Consejo` y `Tiradas` son diseños de la versión anterior, con tiradas que habilitaba el botín maestro. Con el modelo nuevo no se usan; quedan como referencia.

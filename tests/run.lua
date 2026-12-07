@@ -841,9 +841,40 @@ assert(s.items[2].responses["Druidito-Nightslayer"].kind == "upgrade", "por susu
 C_ChatInfo.SendAddonMessage = function(p, msg, chan) table.insert(sentAddon, { p, msg, chan }) end
 LC.setBlocked(false)
 
--- Cerrar, y tras un /reload el estado se arma de nuevo con lo anotado.
+-- Mientras se esperan respuestas: quiénes faltan, recordarles y cerrar las respuestas (lz1 / Z).
+local _, nn = LC.addItems({ { item = "item:16800", looter = "Roguebash-Nightslayer", dest = "council" } })
+local k = nn[1]
+LC.ask(s, { k })
+local _, miss = LC.eligible(s, s.items[k])
+assert(#miss == 3, "faltan 3: " .. #miss)
+local nW = #sentLC("W"); LC.remind(s, k)
+assert(#sentLC("W") == nW + 1, "recordar a los que faltan")
+LC.stopAnswers(s, k)
+assert(s.items[k].stopped and #lc("^lz1;") == 1 and #sentLC("Z") == 1, "cerrar respuestas")
+fire("CHAT_MSG_ADDON", "RTLC", "R;" .. sid .. ";" .. k .. ";Tanque-Nightslayer;upgrade;;;", "RAID", "Tanque-Nightslayer")
+assert(not s.items[k].responses["Tanque-Nightslayer"], "cerradas: no entra nada más")
+local noans = 0
+for _, x in ipairs(LC.candidates(s, s.items[k])) do if x.kind == "noans" then noans = noans + 1 end end
+assert(noans == 3, "los que faltan salen «sin respuesta»")
+-- Ajustes de la sesión (los guarda el looter).
+assert(LC.opt("hide") and LC.opt("chat") and LC.opt("trade"), "ajustes por defecto")
+LC.setOpt("chat", false)
+assert(not LC.opt("chat") and RebirthTrackDB.councilOpts.chat == false, "avisar en el chat: apagado")
+LC.setOpt("chat", true)
+-- Las 2 h para intercambiar: 10 min antes, aviso al looter y al ganador (V).
+local function pendN(n) for _, e in ipairs(LC.allPending()) do if e.n == n then return true end end return false end
+assert(pendN(3) and pendN(4), "lo de Healz (y lo del encantador) sigue pendiente")
+s.items[3].addedAt = time() - 7200 + 300
+LC.checkExpiry(); LC.checkExpiry()
+assert(#sentLC("V") == 1, "avisa una sola vez")
+assert(LC.summaryText(s):find("Healz", 1, true) and LC.summaryText(s):find("\n", 1, true), LC.summaryText(s))
+
+-- Cerrar (desde el resumen de la noche), y tras un /reload el estado se arma de nuevo con lo anotado.
 click("Cerrar consejo")
+assert(LC.current(), "el botón abre el resumen; todavía no cierra")
+click("Terminar la noche")
 assert(not LC.current(), "cerrado")
+assert(pendN(3), "lo pendiente sigue después de cerrar")
 LC.rebuild()
 local again = LC.state.sessions[sid]
 assert(again and again.closed and again.items[1].delivered and again.items[3].award.to == "Healz-Nightslayer" and again.items[2].open, "se rearma igual")
@@ -870,6 +901,14 @@ LC.ask(ds, LC.unasked(ds))
 assert(#RebirthTrackDB.council == before and #(sentAddon or {}) == sentBefore, "demo no guarda ni manda")
 ns.councilCommand("demo off")
 assert(not LC.state.sessions.demo, "demo apagado")
+-- Demo como jugador: lo pendiente es para mí y sale «¡Es tuyo!»; «Mi botín» muestra el estado.
+ns.councilCommand("demo jugador")
+local dj = LC.state.sessions.demo
+assert(dj.items[4].award and dj.items[4].award.to == LC.current().items[4].award.to, "demo jugador")
+assert(LC.myStatus(dj, dj.items[4]):find("tuyo", 1, true), LC.myStatus(dj, dj.items[4]))
+assert(LC.myStatus(dj, dj.items[1]):find("no se pidió", 1, true), "lo no pedido es un adelanto")
+assert(ns.councilBadge() == LC.unansweredCount(dj), "el mosaico cuenta lo que falta responder")
+ns.councilCommand("demo off")
 print("consejo de botín OK")
 
 -- Posición: el mapa de la zona y el del continente, compartida por el canal; dentro de una instancia

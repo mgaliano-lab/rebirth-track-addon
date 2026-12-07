@@ -17,7 +17,7 @@ local MAX_RES = 2
 local TX = {
   es = {
     reserves = "Mis reservas", reservedN = "reservado ×%d", reserved = "reservado", reservedBy = "Reservado por: %s", onlyThey = "solo ellos tiran",
-    have = "Ya lo tienen: %s", asked = "Lo pidieron: %s", plusOne = "+1 esta semana: %s", remove = "Sacar", none = "—",
+    have = "Ya lo tienen: %s", mineSince = "Tuyo desde el %s (%s)", council = "consejo", asked = "Lo pidieron: %s", plusOne = "+1 esta semana: %s", remove = "Sacar", none = "—",
     hint = "Pegá el link o el número del ítem y Enter", free = "Libre: Mayús+clic en un ítem para reservarlo", howTo = "También desde el chat, una guía de botín o la web.", noEvent = "No hay eventos para reservar.", full = "Ya reservaste %d ítems: sacá uno.",
     added = "Reservaste %s para %s.", needGuid = "Todavía no se sabe tu personaje.", slots = "%d de %d", event = "Evento",
     history = "Historial de botín", player = "Jugador", items = "ítems · asist.", date = "Fecha", item = "Ítem", resp = "Respuesta", votes = "Votos", how = "Cómo",
@@ -26,7 +26,7 @@ local TX = {
   },
   en = {
     reserves = "My reserves", reservedN = "reserved ×%d", reserved = "reserved", reservedBy = "Reserved by: %s", onlyThey = "only they roll",
-    have = "Already have it: %s", asked = "Asked for it: %s", plusOne = "+1 this week: %s", remove = "Remove", none = "—",
+    have = "Already have it: %s", mineSince = "Yours since %s (%s)", council = "council", asked = "Asked for it: %s", plusOne = "+1 this week: %s", remove = "Remove", none = "—",
     hint = "Paste the item link or number and press Enter", free = "Free: Shift+click an item to reserve it", howTo = "Also from chat, a loot guide or the website.", noEvent = "No events to reserve for.", full = "You already reserved %d items: remove one.",
     added = "You reserved %s for %s.", needGuid = "Your character isn't known yet.", slots = "%d of %d", event = "Event",
     history = "Loot history", player = "Player", items = "items · att.", date = "Date", item = "Item", resp = "Response", votes = "Votes", how = "How",
@@ -156,6 +156,20 @@ local function tooltipLines(id)
     local names = {}
     for i, r in ipairs(res) do names[i] = colored(r.name) .. (#res > 1 and (" (" .. r.order .. "º)") or "") end
     lines[#lines + 1] = T("reservedBy"):format(table.concat(names, ", "))
+  end
+  -- Desde cuándo es mío: lo de esta noche (consejo) o lo último que trae el historial de la web.
+  local me = lower(short(UnitName and UnitName("player") or ""))
+  local yours = ns.councilYours and ns.councilYours(id)
+  if yours then
+    lines[#lines + 1] = T("mineSince"):format(date("%d/%m", yours.at), yours.kind ~= "" and (T("council") .. ", " .. yours.kind) or T("council"))
+  else
+    for _, x in ipairs(h) do
+      if x.won and x.item == id and lower(short(x.name)) == me then
+        local how = (x.how ~= "" and x.how or T("council")) .. (x.resp ~= "" and (", " .. x.resp) or "")
+        lines[#lines + 1] = T("mineSince"):format(date("%d/%m", x.at), how)
+        break
+      end
+    end
   end
   local have, asked, seen = {}, {}, {}
   for _, x in ipairs(h) do

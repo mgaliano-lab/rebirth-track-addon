@@ -13,6 +13,34 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.21.0] - 2026-12-07
+
+### Para todos
+
+- **Mi botín**: una ventana nueva (`/rt loot mio`) con lo que va al consejo esta noche: si te sirve, si solo podés pedir Mejora menor o si no podés usarlo, y en qué está cada pedido tuyo. Se puede ver antes de que el looter pida intenciones. Se abre sola la primera vez que el looter suma ítems. En otra pestaña, tu historial: lo que recibiste en 30 días contra el promedio de la banda, tu asistencia y lo que pediste sin suerte.
+- **¡Es tuyo!**: cuando el consejo te da un ítem aparece un aviso con lo que te tocó, quién te lo pasa y si ya está en rango para el intercambio. Si pediste algo y fue para otro, te avisa en el chat.
+- **El mosaico «Reparto»** de la ventana principal muestra cuántos ítems te pidieron y todavía no respondiste.
+- **Para el looter**:
+  - Mientras se esperan respuestas, la ventana dice cuántos respondieron y quiénes faltan. Hay dos botones nuevos: «Recordar a los que faltan» y «Cerrar respuestas». Con las respuestas cerradas, los que faltan aparecen como «sin respuesta».
+  - Casillas en la tira de ítems para pedir solo algunos («Pedir seleccionados»).
+  - Ajustes de la sesión en la ventana del consejo: ocultar los «Paso» de quien no puede usar el ítem, avisar en el chat de banda y abrir el intercambio apenas se elige.
+  - Aviso 10 minutos antes de que vencen las 2 h para intercambiar un ítem, al looter y al ganador.
+  - «Cerrar consejo» abre ahora el resumen de la noche: se puede copiar, muestra las entregas pendientes (también de consejos ya cerrados, `/rt loot pendientes`) con su botón «Entregar», y desde ahí se termina la noche.
+- **Regla «Único»**: si el ítem es Único y ya lo tenés puesto, no lo podés pedir.
+- **Tooltip**: los ítems que recibiste dicen «Tuyo desde el D/M» y cómo te llegaron.
+- **Demo**: `/rt loot demo jugador` muestra también «¡Es tuyo!» y «Mi botín», y un ítem con respuestas cerradas.
+
+### Técnico
+
+- Protocolo: línea `lz1;ml;at;sid;n` (respuestas cerradas; las `R`/`lr1` posteriores se descartan) y mensajes `Z;sid;n` (cerradas), `W;sid;n` (recordatorio) y `V;sid;n` (vence el intercambio). La resincronización `Q` reenvía `Z`. Requiere 0.21 en toda la banda para que los recordatorios y avisos lleguen; un addon 0.20 ignora esos mensajes sin romperse.
+- `ld1` guarda `addedAt` (2 h de intercambio). Un ticker de 30 s (`checkExpiry`) avisa una vez por ítem.
+- `record()` llama a `onLive(kind, f)` después de aplicar una línea (no durante `rebuild()`): de ahí salen «¡Es tuyo!» y «fue para otro».
+- Ajustes en `RebirthTrackDB.councilOpts` (`hide`, `chat`, `trade`; por defecto, todos prendidos). `announce()` respeta `chat`; `award()` abre el intercambio solo con `trade`.
+- `verdict(item, cls, mine)`: Único y puesto (`ITEM_UNIQUE` en el tooltip + `IsEquippedItem`) → 0, motivo `rsnUnique`.
+- Resumen, Mi botín y ¡Es tuyo! viven en una función aparte en `Council.lua`: el archivo llegó al tope de 200 locales de Lua 5.1.
+- `ns.councilBadge()` (mosaico `tlLoot`) y `ns.councilYours(id)` (tooltip de `Loot.lua`).
+- Pruebas: recordatorio, respuestas cerradas, «sin respuesta», ajustes, aviso de vencimiento, resumen y cierre desde el resumen, demo como jugador.
+
 ## [0.20.1] - 2026-12-07
 
 ### Para todos

@@ -42,7 +42,7 @@ ns = ns or {}
 
 local PREFIX = "RTLC"
 local KINDS = { "bis", "upgrade", "pass" }
-local KIND_ORDER = { bis = 1, upgrade = 2, offspec = 3, transmog = 4, pass = 5 }
+local KIND_ORDER = { bis = 1, upgrade = 2, offspec = 3, transmog = 4, pass = 5, noans = 6 }
 local NOTE_MAX = 300
 local MAX_LINES, MAX_ROWS, KEEP_OPEN = 6000, 20, 8 * 3600
 local FOREVER = WOW_PROJECT_ID == (WOW_PROJECT_CAMELOT or 18) -- WoW Forever: no existe desencantar
@@ -69,6 +69,39 @@ local TX = {
     deliveredMsg = "Entregado: %s a %s.", noEnchanter = "no hay encantador elegido en las reglas.",
     demoOn = "modo demo: consejo de mentira solo en tu pantalla, no se manda ni se guarda nada. /rt loot demo off para salir.",
     demoOff = "modo demo apagado.",
+    -- Resumen y cierre (looter)
+    sTitle = "Resumen de la noche", sCopy = "Copiar resumen", sEnd = "Terminar la noche", sPending = "Entregas pendientes",
+    sNone = "Nada pendiente.", sMore = "… y %d más", sCopyHint = "Ctrl+C para copiar, Esc para cerrar.",
+    sAfter = "Lo pendiente sigue acá (/rt loot pendientes) hasta que se entrega. La app sube todo a la web al cerrar sesión.",
+    sNobody = "nadie", sHead = "Consejo de botín · %s · %s",
+    -- Mi botín (jugador)
+    myTitle = "Mi botín", myTonight = "Esta noche", myHistory = "Historial", myNoSession = "No hay un consejo en curso.",
+    myHead = "%s · %d ítems al consejo · %d sin responder", vFor = "Para vos", vLimited = "Solo Mejora menor", vNo = "No podés usarlo",
+    stNotAsked = "todavía no se pidió", stAnswer = "falta tu respuesta", stDeciding = "el consejo está decidiendo",
+    stYours = "¡Es tuyo! · esperá el intercambio", stGot = "¡Es tuyo! · recibido", stOther = "para %s (%s)", stNoAns = "sin respuesta",
+    stPassed = "pasaste", stBank = "al banco", stDE = "a desencantar",
+    answerBtn = "Responder", changeBtn = "Cambiar",
+    myRecv = "Recibidos · 30 días", myAvg = "promedio de la banda: %s", myAtt = "Asistencia", myLost = "Pedidos sin suerte",
+    myLostNote = "el consejo lo ve", mySame = "Estos números son los mismos que ve el consejo al decidir.",
+    myNoHist = "Todavía no hay historial (lo trae la app desde la web).", won = "recibido", lost = "no le tocó",
+    previewNote = "Es un adelanto: la ventana para responder aparece cuando el looter pide intenciones.",
+    -- ¡Es tuyo!
+    yTitle = "¡Es tuyo!", yBy = "El consejo te lo dio como %s.", yTrade = "%s te lo pasa por intercambio.",
+    yNear = "Está en rango: aceptá el intercambio cuando se abra (el addon no acepta por vos).", yFar = "Acercate a %s: todavía no está en rango.",
+    yDone = "Recibido. ¡Que lo disfrutes!", yOk = "Listo", yMine = "Mi botín",
+    lostTo = "%s fue para %s (%s). Habías pedido %s.",
+    yoursSince = "tuyo desde el %s (consejo, %s)",
+    rsnUnique = "es Único y ya lo tenés puesto", hiddenN = "ocultos: %d no pueden usarlo",
+    answered2 = "Respondieron %d de %d", missing = "faltan: %s", andMore = "%s y %d más", noAnswer = "Sin respuesta",
+    remind = "Recordar a los que faltan (%d)", stopAns = "Cerrar respuestas", stopped = "Respuestas cerradas",
+    tipRemind = "Les vuelve a abrir la ventana a los que todavía no respondieron (y lo avisa en el chat de banda).",
+    tipStop = "No se aceptan más respuestas para este ítem: quien no respondió queda «Sin respuesta».",
+    remindYou = "%s te recuerda que falta tu respuesta por %s.", chatMissing = "[Rebirth Track] Falta responder por %s: %s",
+    askSel = "Pedir seleccionados (%d)", tipSel = "Marcá ítems en la tira de arriba para pedir solo esos.",
+    oTitle = "Ajustes de la sesión", oHide = "Ocultar a quien no puede usarlo", oChat = "Avisar en el chat de banda",
+    oTrade = "Abrir el intercambio solo al dar",
+    expireSoon = "el intercambio de %s con %s vence en %d min: entregalo antes.", expireYou = "%s: el intercambio vence en %d min. Acercate a %s.",
+    expiresIn = "vence en %d min",
     blocked = "el juego no deja mandar mensajes de addon acá: anuncio los ítems en el chat de banda y se responde por susurro.",
     chatItems = "[Rebirth Track] Consejo: %s · susurrame «número respuesta nota» (bis, mejora, paso).",
     chatAward = "[Rebirth Track] %s para %s (%s)", chatDE = "[Rebirth Track] %s: al encantador (%s)", chatBank = "[Rebirth Track] %s: al banco de la guild",
@@ -86,7 +119,7 @@ local TX = {
     tipKeep = "Te lo quedás vos: queda registrado al instante.", tipFree = "Deja que lo pida cualquiera, aunque no le toque.",
     tipDe = "Va al encantador (se le comercia).", tipBank = "Va al banco de la guild.", tipAsk = "Pide a la banda qué quiere hacer cada uno con este ítem.",
     tipAskAll = "Pide intenciones por todos los ítems del consejo que no pediste.",
-    tipClose = "Termina el consejo para todos.", tipHist = "Lo que recibió cada uno en las últimas 8 semanas.",
+    tipClose = "Abre el resumen de la noche: copiarlo, ver lo pendiente de entregar y terminar el consejo para todos.", tipHist = "Lo que recibió cada uno en las últimas 8 semanas.",
     tipMembers = "Quiénes deciden con vos.", tipRules = "Quién puede llevar qué y a dónde va cada rareza.",
     -- Consejo (quiénes)
     mTitle = "Consejo de esta noche", mRemember = "Recordar para las próximas noches", mSave = "Guardar", mNone = "No estás en una banda.",
@@ -122,6 +155,36 @@ local TX = {
     deliveredMsg = "Delivered: %s to %s.", noEnchanter = "no enchanter picked in the rules.",
     demoOn = "demo mode: a fake council only on your screen, nothing is sent or saved. /rt loot demo off to leave.",
     demoOff = "demo mode off.",
+    sTitle = "Tonight's summary", sCopy = "Copy summary", sEnd = "End the night", sPending = "Pending deliveries",
+    sNone = "Nothing pending.", sMore = "… and %d more", sCopyHint = "Ctrl+C to copy, Esc to close.",
+    sAfter = "Pending items stay here (/rt loot pending) until delivered. The app uploads everything to the web on logout.",
+    sNobody = "nobody", sHead = "Loot council · %s · %s",
+    myTitle = "My loot", myTonight = "Tonight", myHistory = "History", myNoSession = "No council going on.",
+    myHead = "%s · %d council items · %d unanswered", vFor = "For you", vLimited = "Minor upgrade only", vNo = "You can't use it",
+    stNotAsked = "not asked yet", stAnswer = "your answer is missing", stDeciding = "the council is deciding",
+    stYours = "It's yours! · wait for the trade", stGot = "It's yours! · received", stOther = "to %s (%s)", stNoAns = "no answer",
+    stPassed = "you passed", stBank = "to the bank", stDE = "to disenchant",
+    answerBtn = "Answer", changeBtn = "Change",
+    myRecv = "Received · 30 days", myAvg = "raid average: %s", myAtt = "Attendance", myLost = "Asked without luck",
+    myLostNote = "the council sees it", mySame = "These are the same numbers the council sees when deciding.",
+    myNoHist = "No history yet (the app brings it from the web).", won = "received", lost = "didn't get it",
+    previewNote = "Just a preview: the answer window shows up when the looter asks for intentions.",
+    yTitle = "It's yours!", yBy = "The council gave it to you as %s.", yTrade = "%s will trade it to you.",
+    yNear = "In range: accept the trade when it opens (the addon won't accept for you).", yFar = "Get close to %s: not in range yet.",
+    yDone = "Received. Enjoy it!", yOk = "Done", yMine = "My loot",
+    lostTo = "%s went to %s (%s). You had asked %s.",
+    yoursSince = "yours since %s (council, %s)",
+    rsnUnique = "it's Unique and you already wear it", hiddenN = "hidden: %d can't use it",
+    answered2 = "%d of %d answered", missing = "missing: %s", andMore = "%s and %d more", noAnswer = "No answer",
+    remind = "Remind the missing (%d)", stopAns = "Close answers", stopped = "Answers closed",
+    tipRemind = "Reopens the window for whoever hasn't answered yet (and says so in raid chat).",
+    tipStop = "No more answers for this item: whoever didn't answer stays «No answer».",
+    remindYou = "%s reminds you to answer for %s.", chatMissing = "[Rebirth Track] Still missing answers for %s: %s",
+    askSel = "Ask selected (%d)", tipSel = "Tick items in the strip above to ask only for those.",
+    oTitle = "Session settings", oHide = "Hide who can't use it", oChat = "Announce in raid chat",
+    oTrade = "Open the trade right when giving",
+    expireSoon = "the trade of %s with %s ends in %d min: deliver it before.", expireYou = "%s: the trade ends in %d min. Get close to %s.",
+    expiresIn = "ends in %d min",
     blocked = "the game blocks addon messages here: announcing the items in raid chat, answers by whisper.",
     chatItems = "[Rebirth Track] Council: %s · whisper me «number answer note» (bis, upgrade, pass).",
     chatAward = "[Rebirth Track] %s to %s (%s)", chatDE = "[Rebirth Track] %s: to the enchanter (%s)", chatBank = "[Rebirth Track] %s: guild bank",
@@ -139,7 +202,7 @@ local TX = {
     tipKeep = "You keep it: recorded right away.", tipFree = "Lets anyone ask for it.",
     tipDe = "Goes to the enchanter (traded).", tipBank = "Goes to the guild bank.", tipAsk = "Asks the raid what each one wants to do with this item.",
     tipAskAll = "Asks for intentions on every council item not asked yet.",
-    tipClose = "Ends the council for everyone.", tipHist = "What everyone received in the last 8 weeks.",
+    tipClose = "Opens tonight's summary: copy it, see what's left to deliver and end the council for everyone.", tipHist = "What everyone received in the last 8 weeks.",
     tipMembers = "Who decides with you.", tipRules = "Who can take what, and where each rarity goes.",
     mTitle = "Tonight's council", mRemember = "Remember for the next nights", mSave = "Save", mNone = "You're not in a raid.",
     rTitle = "Loot rules", rArmor = "Armor", rWeapons = "Weapons", rEdit = "Click a cell to change it",
@@ -302,9 +365,7 @@ end
 
 -- «Clases: …» del tooltip (ítems de conjunto, fichas): el nombre de la clase tiene que estar.
 local scanTip
-local function tooltipClasses(link)
-  if not link or not ITEM_CLASSES_ALLOWED then return nil end
-  local pattern = "^" .. ITEM_CLASSES_ALLOWED:gsub("([%(%)%.%-%+%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
+local function tooltipText(link)
   local lines = {}
   if C_TooltipInfo and C_TooltipInfo.GetHyperlink then
     local ok, data = pcall(C_TooltipInfo.GetHyperlink, link)
@@ -322,7 +383,12 @@ local function tooltipClasses(link)
       end
     end)
   end
-  for _, l in ipairs(lines) do
+  return lines
+end
+local function tooltipClasses(link)
+  if not link or not ITEM_CLASSES_ALLOWED then return nil end
+  local pattern = "^" .. ITEM_CLASSES_ALLOWED:gsub("([%(%)%.%-%+%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
+  for _, l in ipairs(tooltipText(link)) do
     local list = type(l) == "string" and l:match(pattern)
     if list then
       local set = {}
@@ -359,11 +425,23 @@ local function uselessStats(link, cls)
   return any
 end
 
+-- «Único» y ya lo tengo puesto (solo se sabe del propio personaje).
+local function uniqueWorn(link)
+  if not ITEM_UNIQUE or not IsEquippedItem then return false end
+  local id = itemId(link)
+  if not id or not IsEquippedItem(id) then return false end
+  for _, l in ipairs(tooltipText(link)) do
+    if type(l) == "string" and (l == ITEM_UNIQUE or l:sub(1, #ITEM_UNIQUE + 1) == ITEM_UNIQUE .. " ") then return true end
+  end
+  return false
+end
+
 -- Qué puede pedir esa clase: 2 todo, 1 solo Mejora menor o Paso, 0 solo Paso, nil = no se sabe (todo).
--- Devuelve también el motivo (para mostrarlo).
-local function verdict(item, cls)
+-- Devuelve también el motivo (para mostrarlo). `mine`: es el propio personaje (mira lo que tiene puesto).
+local function verdict(item, cls, mine)
   local info = itemInfo(item)
   if not info or not cls then return nil end
+  if mine and uniqueWorn(info.link) then return 0, "rsnUnique" end
   local allowed = tooltipClasses(info.link)
   if allowed then
     local m, f = className(cls)
@@ -475,6 +553,7 @@ local function apply(kind, owner, at, f)
   if kind == "ld1" then
     it.item, it.ilvl, it.equipLoc, it.looter = f[3], tonumber(f[4]) or 0, f[5], f[6]
     it.dest = CODE_DEST[f[7] or ""] or "council"
+    it.addedAt = it.addedAt or at -- se puede intercambiar 2 h desde que se saqueó
   elseif kind == "lp1" then
     it.asked = it.asked or at
   elseif kind == "lr1" then
@@ -492,28 +571,36 @@ local function apply(kind, owner, at, f)
     if it.award and same(it.award.to, f[3]) then it.delivered = at end
   elseif kind == "lo1" then
     it.open = true
+  elseif kind == "lz1" then
+    it.stopped = it.stopped or at
   end
 end
 
 -- Anota una línea (si no estaba) y la aplica.
 local REPEATS = { lr1 = true, la1 = true }
+local replaying = false -- rebuild(): no avisar lo que ya pasó
+local onLive -- (más abajo) avisos de lo que acaba de pasar: «¡Es tuyo!», «fue para otro»
 local function record(kind, owner, payload, at)
   local key = kind .. ";" .. owner .. ";" .. payload
   if REPEATS[kind] then key = key .. ";" .. (at or time()) end -- respuestas y elecciones se repiten
   if seen[key] then return false end
   seen[key] = true
   local t = math.floor(at or time())
-  if demo then apply(kind, owner, t, split(payload)); return true end
-  local L = lines()
-  L[#L + 1] = kind .. ";" .. owner .. ";" .. t .. ";" .. payload
-  while #L > MAX_LINES do table.remove(L, 1) end
-  apply(kind, owner, t, split(payload))
+  local f = split(payload)
+  if not demo then
+    local L = lines()
+    L[#L + 1] = kind .. ";" .. owner .. ";" .. t .. ";" .. payload
+    while #L > MAX_LINES do table.remove(L, 1) end
+  end
+  apply(kind, owner, t, f)
+  if onLive and not replaying then pcall(onLive, kind, f) end
   return true
 end
 
 -- Al cargar (o tras un /reload) se rearma el estado con lo anotado.
 local function rebuild()
   state.sessions, state.order, seen = {}, {}, {}
+  replaying = true
   for _, line in ipairs(lines()) do
     local kind, owner, at, payload = line:match("^(l%a1);([^;]*);(%d+);(.*)$")
     if kind then
@@ -523,6 +610,7 @@ local function rebuild()
       apply(kind, owner, tonumber(at), split(payload))
     end
   end
+  replaying = false
 end
 
 -- El consejo abierto más nuevo (de hace menos de 8 h).
@@ -604,6 +692,21 @@ local function saved()
   local d = ns.db and ns.db() or {}
   return d
 end
+
+-- Ajustes de la sesión (los guarda el looter): ocultar a quien no puede usarlo, avisar en el chat de
+-- banda y abrir el intercambio apenas se elige (si no, con «Entregar»).
+local OPT_DEFAULT = { hide = true, chat = true, trade = true }
+local function opt(k)
+  local o = saved().councilOpts
+  if type(o) == "table" and o[k] ~= nil then return o[k] and true or false end
+  return OPT_DEFAULT[k]
+end
+local function setOpt(k, v)
+  local d = saved()
+  d.councilOpts = type(d.councilOpts) == "table" and d.councilOpts or {}
+  d.councilOpts[k] = v and true or false
+end
+local function announce(msg) if opt("chat") then chat(msg) end end
 
 local function setCouncil(s, names, remember)
   if not s or not isML(s) then return end
@@ -693,8 +796,9 @@ end
 
 -- Si ese jugador puede mandar esa intención por el ítem.
 local function allowed(it, name, kind)
+  if not KIND_ORDER[kind] or kind == "noans" then return false end
   if kind == "pass" or it.open then return true end
-  local v = verdict(it.item, classOf(name))
+  local v = verdict(it.item, classOf(name), same(name, meFull()))
   if v == 0 then return false end
   if v == 1 then return kind ~= "bis" end
   return true
@@ -708,10 +812,72 @@ local function openToAll(s, n)
   send("O;" .. p)
 end
 
+-- La banda con su clase (en el demo, la gente del demo).
+local demoRoster
+local function raidRoster()
+  if demoRoster then return demoRoster end
+  local out = {}
+  for i = 1, (GetNumGroupMembers and GetNumGroupMembers()) or 0 do
+    local name, _, _, _, _, cls = GetRaidRosterInfo(i)
+    if name then out[#out + 1] = { name = full(name), cls = cls } end
+  end
+  if #out == 0 then out[1] = { name = meFull(), cls = select(2, UnitClass("player")) } end
+  return out
+end
+-- Quiénes pueden pedirlo (no bloqueados) y quiénes de ellos todavía no respondieron.
+local function eligible(s, it)
+  local can, missing = {}, {}
+  for _, p in ipairs(raidRoster()) do
+    local v = it.open and 2 or verdict(it.item, p.cls, same(p.name, meFull()))
+    if v ~= 0 then
+      can[#can + 1] = p.name
+      if not it.responses[p.name] and not same(p.name, s.mlName) then missing[#missing + 1] = p.name end
+    end
+  end
+  return can, missing
+end
+local function remind(s, n)
+  local it = s and s.items[n]
+  if not it or not isML(s) or not it.asked or it.award or it.stopped then return end
+  local _, missing = eligible(s, it)
+  if #missing == 0 then return end
+  send("W;" .. s.sid .. ";" .. n)
+  local names = {}
+  for i, m in ipairs(missing) do if i <= 8 then names[i] = short(m) end end
+  announce(T("chatMissing"):format(linkOf(it.item), table.concat(names, ", ") .. (#missing > 8 and " …" or "")))
+end
+local function stopAnswers(s, n)
+  local it = s and s.items[n]
+  if not it or not isML(s) or not it.asked or it.stopped then return end
+  local p = s.sid .. ";" .. n
+  record("lz1", s.ml, p)
+  send("Z;" .. p)
+end
+
+-- Se puede intercambiar 2 h desde que se saqueó: 10 min antes se avisa al looter y al ganador.
+local TRADE_WINDOW, WARN_BEFORE = 7200, 600
+local warned = {}
+local function minutesLeft(it) return it.addedAt and math.floor((it.addedAt + TRADE_WINDOW - time()) / 60) or nil end
+local function checkExpiry()
+  for _, sid in ipairs(state.order) do
+    local s = state.sessions[sid]
+    for n, it in pairs(s and isML(s) and s.items or {}) do
+      local a = it.award
+      local left = it.addedAt and (it.addedAt + TRADE_WINDOW - time())
+      if a and not it.delivered and (a.how == "trade" or a.how == "de") and left and left > 0 and left <= WARN_BEFORE and not warned[sid .. ":" .. n] then
+        warned[sid .. ":" .. n] = true
+        say(T("expireSoon"):format(linkOf(it.item), short(a.to), math.ceil(left / 60)))
+        if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound, SOUNDKIT.RAID_WARNING) end
+        send("V;" .. sid .. ";" .. n)
+      end
+    end
+  end
+end
+
 local CHUNK = 180
 local function respond(s, n, kind, txt)
   local it = s and s.items[n]
-  if not it or not it.item or it.award or s.closed or not KIND_ORDER[kind] or not allowed(it, meFull(), kind) then return end
+  if not it or not it.item or it.award or it.stopped or s.closed or not allowed(it, meFull(), kind) then return end
   local eq, delta = (ns._councilEquipped or function() return "", nil end)(it.equipLoc, it.ilvl)
   local nt = kind == "bis" and note(txt) or ""
   local p = table.concat({ s.sid, n, meFull(), kind, delta or "", eq, nt }, ";")
@@ -832,13 +998,14 @@ function award(s, n, winner, kind, how)
   send("A;" .. p)
   if not isML(s) then return end
   local link = linkOf(it.item)
-  if how == "de" then chat(T("chatDE"):format(link, short(winner)))
-  elseif how == "bank" then chat(T("chatBank"):format(link))
+  if how == "de" then announce(T("chatDE"):format(link, short(winner)))
+  elseif how == "bank" then announce(T("chatBank"):format(link))
   elseif how == "trade" or how == "self" then
-    chat(T("chatAward"):format(link, short(winner), T(kind ~= "" and kind or "pass")))
+    announce(T("chatAward"):format(link, short(winner), T(kind ~= "" and kind or "pass")))
   end
   if (how == "trade" or how == "de") and winner ~= "" then
-    if inRange(winner) then deliver(s, n) else say(T("notInRange"):format(short(winner))) end
+    if not inRange(winner) then say(T("notInRange"):format(short(winner)))
+    elseif opt("trade") then deliver(s, n) end
   end
 end
 
@@ -860,7 +1027,7 @@ end
 function ns.councilRoundState() return nil end
 
 -- Mensaje de otro addon.
-local requested, notes = {}, {}
+local requested, notes, autoOpened = {}, {}, {}
 local function onMessage(prefix, msg, chan, sender)
   if prefix ~= PREFIX or type(msg) ~= "string" then return end
   sender = full(sender)
@@ -882,7 +1049,12 @@ local function onMessage(prefix, msg, chan, sender)
     return
   end
   local fromML = same(sender, s.mlName)
-  if kind == "I" and fromML then record("ld1", s.ml, rest)
+  if kind == "I" and fromML then
+    local isNew = record("ld1", s.ml, rest)
+    if isNew and not isML(s) and (f[7] or "c") == "c" and not autoOpened[s.sid] and ns.openMyLoot then
+      autoOpened[s.sid] = true
+      C_Timer.After(1, function() pcall(ns.openMyLoot) end)
+    end
   elseif kind == "P" and fromML then
     local n = tonumber(f[2]) or 0
     local it = s.items[n]
@@ -894,7 +1066,7 @@ local function onMessage(prefix, msg, chan, sender)
     end
   elseif kind == "R" and same(f[3], sender) then
     local it = s.items[tonumber(f[2]) or 0]
-    if not it or not allowed(it, sender, f[4]) then return end
+    if not it or it.stopped or not allowed(it, sender, f[4]) then return end
     local chunks = tonumber(f[8])
     if chunks and chunks > 0 and chunks <= 4 then
       local key = f[1] .. ";" .. f[2] .. ";" .. sender:lower()
@@ -917,6 +1089,20 @@ local function onMessage(prefix, msg, chan, sender)
       end
     end
   elseif kind == "O" and fromML then record("lo1", s.ml, s.sid .. ";" .. (tonumber(f[2]) or 0))
+  elseif kind == "Z" and fromML then record("lz1", s.ml, s.sid .. ";" .. (tonumber(f[2]) or 0))
+  elseif kind == "W" and fromML then
+    local n = tonumber(f[2]) or 0
+    local it = s.items[n]
+    if it and it.asked and not it.award and not it.stopped and not it.responses[meFull()] then
+      say(T("remindYou"):format(short(s.mlName), linkOf(it.item)))
+      if refresh then refresh(true, n) end
+    end
+  elseif kind == "V" and fromML then
+    local it = s.items[tonumber(f[2]) or 0]
+    if it and it.award and same(it.award.to, meFull()) and not it.delivered then
+      say(T("expireYou"):format(linkOf(it.item), math.max(1, minutesLeft(it) or 10), short(s.mlName)))
+      if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound, SOUNDKIT.RAID_WARNING) end
+    end
   elseif kind == "A" and same(f[6], sender) and isCouncil(s, sender) then record("la1", s.ml, rest)
   elseif kind == "G" and fromML then record("lg1", s.ml, rest)
   elseif kind == "M" and fromML then record("lm1", s.ml, rest)
@@ -928,6 +1114,7 @@ local function onMessage(prefix, msg, chan, sender)
       if it.item then send("I;" .. ld1(s, n, it)) end
       if it.asked then send("P;" .. s.sid .. ";" .. n) end
       if it.open then send("O;" .. s.sid .. ";" .. n) end
+      if it.stopped then send("Z;" .. s.sid .. ";" .. n) end
       if it.award then send("A;" .. table.concat({ s.sid, n, tok(it.award.to), it.award.kind or "", it.award.how or "", tok(it.award.by) }, ";")) end
       if it.delivered and it.award and (it.award.how == "trade" or it.award.how == "de") then send("G;" .. table.concat({ s.sid, n, tok(it.award.to) }, ";")) end
     end
@@ -944,7 +1131,7 @@ local function onWhisper(msg, sender)
   local n, word, rest = msg:lower():match("^%s*(%d+)%s+(%a+)%s*(.-)%s*$")
   local kind = word and WORDS[word]
   n = tonumber(n)
-  if not kind or not n or not s.items[n] or not s.items[n].item or s.items[n].award then return end
+  if not kind or not n or not s.items[n] or not s.items[n].item or s.items[n].award or s.items[n].stopped then return end
   local who = full(sender)
   if not allowed(s.items[n], who, kind) then return end
   local p = table.concat({ s.sid, n, who, kind, "", "", kind == "bis" and note(rest) or "" }, ";")
@@ -1086,16 +1273,20 @@ local DEMO_ITEMS = {
   { 17010, "d", "de" },        -- Núcleo ígneo: a desencantar
 }
 local function demoPeople()
-  local out, me = {}, meFull()
+  local out, cls, me = {}, {}, meFull()
   if IsInGuild and IsInGuild() and GetGuildRosterInfo then
     for i = 1, math.min((GetNumGuildMembers and GetNumGuildMembers()) or 0, 200) do
       local n = GetGuildRosterInfo(i)
-      if n and not same(n, me) then out[#out + 1] = full(n) end
+      if n and not same(n, me) then out[#out + 1] = full(n); cls[#out] = select(11, GetGuildRosterInfo(i)) end
       if #out >= 8 then break end
     end
   end
   local fake = { "Demo-Guerrero", "Demo-Paladín", "Demo-Cazador", "Demo-Pícaro", "Demo-Sacerdote", "Demo-Mago", "Demo-Brujo", "Demo-Druida" }
-  for i = #out + 1, 8 do out[i] = full(fake[i]) end
+  local fakeCls = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "MAGE", "WARLOCK", "DRUID" }
+  for i = #out + 1, 8 do out[i] = full(fake[i]); cls[i] = fakeCls[i] end
+  -- La banda del demo (para «faltan N»): esa gente y yo.
+  demoRoster = { { name = me, cls = select(2, UnitClass("player")) } }
+  for i, n in ipairs(out) do demoRoster[#demoRoster + 1] = { name = n, cls = cls[i] } end
   return out
 end
 local function startDemo(role)
@@ -1124,9 +1315,16 @@ local function startDemo(role)
       if not iAmML then r(me, "upgrade", 4, "") end
     elseif st == "asked" then
       r(p[5], "upgrade", 2, "item:16813")
+      apply("lz1", ml, t + 40, { sid, n }) -- respuestas cerradas: los que faltan salen «sin respuesta»
     elseif st == "pending" then
       r(p[1], "bis", 9, "", "Para tanquear Ragnaros."); r(p[6], "upgrade", 3, "")
-      apply("la1", ml, t + 60, { sid, n, p[1], "bis", "trade", mlName })
+      if iAmML then apply("la1", ml, t + 60, { sid, n, p[1], "bis", "trade", mlName })
+      else
+        -- Para mí: a los segundos sale «¡Es tuyo!», como en una noche de verdad.
+        r(me, "bis", 9, "", "Me falta para el set.")
+        local mine = table.concat({ sid, n, me, "bis", "trade", mlName }, ";")
+        C_Timer.After(3, function() if demo == role then record("la1", ml, mine); if refresh then pcall(refresh) end end end)
+      end
     elseif st == "delivered" then
       r(p[2], "bis", 7, ""); r(p[7], "pass")
       apply("la1", ml, t + 60, { sid, n, p[2], "bis", "trade", mlName })
@@ -1143,10 +1341,11 @@ local function startDemo(role)
     end
   end
   say(T("demoOn"))
+  if role == "player" and ns.openMyLoot then ns.openMyLoot() end
 end
 local function stopDemo()
   if not demo then return end
-  demo = nil
+  demo, demoRoster = nil, nil
   rebuild()
   say(T("demoOff"))
 end
@@ -1169,6 +1368,12 @@ function ns.councilCommand(rest)
   elseif sub == "cerrar" or sub == "close" then
     local s = current()
     if s and isML(s) then closeSession(s) else say(T("none")) end
+  elseif sub == "pendientes" or sub == "pending" or sub == "resumen" or sub == "summary" then
+    if ns.openCouncilSummary then ns.openCouncilSummary() end
+    return
+  elseif sub == "mio" or sub == "mío" or sub == "mine" or sub == "mi" then
+    if ns.openMyLoot then ns.openMyLoot() end
+    return
   elseif sub == "demo" then
     local arg = rest:lower():match("^%s*%S+%s+(%S+)") or ""
     if arg == "off" or arg == "salir" then stopDemo()
@@ -1182,6 +1387,7 @@ end
 
 -- ── Ventanas ──────────────────────────────────────────────────────────────────────────────
 local win, sel = nil, 1
+local picked = {} -- ítems marcados en la tira para «Pedir seleccionados»
 local function itemTip(frame, getItem)
   frame:SetScript("OnEnter", function(self)
     local is = getItem(self)
@@ -1191,7 +1397,8 @@ local function itemTip(frame, getItem)
   frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local KIND_COLOR = { bis = "ff8000", upgrade = "1eff00", offspec = "0070dd", transmog = "a335ee", pass = "9d9d9d" }
+local KIND_COLOR = { bis = "ff8000", upgrade = "1eff00", offspec = "0070dd", transmog = "a335ee", pass = "9d9d9d", noans = "6b7280" }
+local function kindText(k) return k == "noans" and T("noAnswer") or T(k) end
 local function rgb(hex) return { tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255 } end
 local function hexText(hex, s) return "|cff" .. hex .. s .. "|r" end
 local STRIP_MAX, ROW_H = 12, 20
@@ -1215,10 +1422,23 @@ local function candidates(s, it)
       today[other.award.to:lower()] = (today[other.award.to:lower()] or 0) + 1
     end
   end
+  local hidden = 0
   for name, r in pairs(it.responses) do
     local info = w[playerKey(name)] or {}
-    out[#out + 1] = { name = name, kind = r.kind, delta = r.delta, eq = r.eq, note = r.note, at = r.at,
-      rank = info.rank, attended = info.attended or 0, received = info.received or 0, today = today[name:lower()] or 0 }
+    if r.kind == "pass" and opt("hide") and not it.open and verdict(it.item, classOf(name), same(name, meFull())) == 0 then
+      hidden = hidden + 1
+    else
+      out[#out + 1] = { name = name, kind = r.kind, delta = r.delta, eq = r.eq, note = r.note, at = r.at,
+        rank = info.rank, attended = info.attended or 0, received = info.received or 0, today = today[name:lower()] or 0 }
+    end
+  end
+  if it.stopped then
+    local _, missing = eligible(s, it)
+    for _, name in ipairs(missing) do
+      local info = w[playerKey(name)] or {}
+      out[#out + 1] = { name = name, kind = "noans", eq = "", rank = info.rank, attended = info.attended or 0,
+        received = info.received or 0, today = today[name:lower()] or 0 }
+    end
   end
   table.sort(out, function(a, b)
     local ka, kb = KIND_ORDER[a.kind] or 9, KIND_ORDER[b.kind] or 9
@@ -1227,7 +1447,7 @@ local function candidates(s, it)
     if priorityLess(b, a) then return false end
     return a.name < b.name
   end)
-  return out
+  return out, hidden
 end
 
 -- Botón de intención: el color en el texto y el borde; el elegido, con fondo.
@@ -1280,6 +1500,8 @@ local function createWindow()
     U.edge(ic.ring, C.gold, 1, "OVERLAY")
     ic:SetScript("OnClick", function(self) if self.pos then sel = self.pos; refresh() end end)
     itemTip(ic, function(self) return self.item end)
+    ic.pick = U.check(ic, "", function(on, b) if b.n then picked[b.n] = on or nil; refresh() end end, 10)
+    ic.pick:SetPoint("TOPLEFT", -3, 3); ic.pick:SetFrameLevel((ic:GetFrameLevel() or 1) + 3)
     win.icons[i] = ic
   end
   win.nxt = U.iconButton(strip, 22, T("next"), function() sel = sel + 1; refresh() end)
@@ -1366,7 +1588,16 @@ local function createWindow()
   -- Barra de abajo: lo que decide el looter.
   win.footer = U.footer(win, 36)
   win.askBtn = U.button(win.footer, T("ask"), "pri", function() local s = current(); if s then ask(s, { win.curN }); refresh() end end)
-  win.askAllBtn = U.button(win.footer, "", nil, function() local s = current(); if s then ask(s, unasked(s)); refresh() end end)
+  win.askAllBtn = U.button(win.footer, "", nil, function()
+    local s = current()
+    if not s then return end
+    local list = {}
+    for _, n in ipairs(unasked(s)) do if picked[n] then list[#list + 1] = n end end
+    ask(s, #list > 0 and list or unasked(s)); picked = {}; refresh()
+  end)
+  win.remindBtn = U.button(win.footer, "", nil, function() local s = current(); if s then remind(s, win.curN); refresh() end end)
+  win.stopBtn = U.button(win.footer, T("stopAns"), nil, function() local s = current(); if s then stopAnswers(s, win.curN); refresh() end end)
+  win.remindBtn.tip, win.stopBtn.tip = T("tipRemind"), T("tipStop")
   win.free = U.button(win.footer, T("free"), nil, function() local s = current(); if s then openToAll(s, win.curN); refresh() end end)
   win.keep = U.button(win.footer, T("keep"), nil, function() local s = current(); if s then award(s, win.curN, meFull(), "", "self"); refresh() end end)
   win.de = U.button(win.footer, T("de"), nil, function()
@@ -1376,7 +1607,7 @@ local function createWindow()
     if s then award(s, win.curN, full(ench), "", "de"); refresh() end
   end)
   win.bank = U.button(win.footer, T("bank"), nil, function() local s = current(); if s then award(s, win.curN, meFull(), "", "bank"); refresh() end end)
-  win.closeAll = U.button(win.footer, T("close"), "dng", function() closeSession(current()); refresh() end)
+  win.closeAll = U.button(win.footer, T("close"), "dng", function() ns.openCouncilSummary() end)
   win.closeAll:SetPoint("RIGHT", -24, 0)
   win.histBtn = U.button(win.footer, T("histBtn"), nil, function() if ns.openLootHistory then ns.openLootHistory() end end)
   win.histBtn:SetPoint("RIGHT", win.closeAll, "LEFT", -6, 0)
@@ -1408,7 +1639,11 @@ local function statusText(s, it)
   else txt = T("awardedTo"):format(short(a.to), T(a.kind ~= "" and a.kind or "pass"), short(a.by)) end
   if a.how == "trade" or a.how == "de" or a.how == "ml" then
     if it.delivered then txt = txt .. " · " .. T("delivered")
-    else txt = txt .. " · " .. T("pendingDel") .. (isML(s) and not inRange(a.to) and (" (" .. T("outRange") .. ")") or "") end
+    else
+      txt = txt .. " · " .. T("pendingDel") .. (isML(s) and not inRange(a.to) and (" (" .. T("outRange") .. ")") or "")
+      local left = minutesLeft(it)
+      if left and left >= 0 then txt = txt .. " · " .. T("expiresIn"):format(left) end
+    end
   end
   return txt
 end
@@ -1455,6 +1690,10 @@ function refresh(open, focusN)
       ic:SetItem(itemId(other.item), nil, info and info.icon)
       ic.ring:SetShown(p == sel)
       ic:SetAlpha((other.award and other.delivered) and 0.4 or (other.asked or other.award) and 1 or 0.7)
+      local pickable = ml and not s.closed and not other.asked and not other.award and (other.dest or "council") == "council"
+      ic.pick.n = pickable and items[p] or nil
+      ic.pick:SetShown(pickable and true or false)
+      if pickable then ic.pick:SetChecked(picked[items[p]] or false) end
       ic:Show(); last = ic
     else
       ic.pos, ic.item = nil, nil
@@ -1482,7 +1721,7 @@ function refresh(open, focusN)
   local mine = has and it.responses[meFull()]
   local canAnswer = has and it.asked and not it.award and not s.closed and true or false
   local v, why = nil, nil
-  if has then v, why = verdict(it.item, classOf(meFull())) end
+  if has then v, why = verdict(it.item, classOf(meFull()), true) end
   if has and it.open then v = nil end
   for _, b in ipairs(win.kinds) do
     b:SetText(T(b.resp)); b:SetShown(canAnswer)
@@ -1517,8 +1756,22 @@ function refresh(open, focusN)
   -- Consejo.
   win.councilTitle:SetText(council and T("council"):upper() or ""); win.councilTitle:SetShown(council and true or false)
   win.councilLine:SetShown(council and true or false); win.thead:SetShown(council and has and true or false)
-  local list = (council and has) and candidates(s, it) or {}
-  if council and has and it.asked and #list == 0 then win.councilTitle:SetText(T("council"):upper() .. " · " .. T("noAnswers")) end
+  local list, hidden = {}, 0
+  if council and has then list, hidden = candidates(s, it) end
+  if council and has and it.asked and not it.award then
+    local can, miss = eligible(s, it)
+    local parts = { T("council"):upper(), T("answered2"):format(#can - #miss, #can) }
+    if it.stopped then parts[#parts + 1] = T("stopped")
+    elseif #miss > 0 then
+      local names = {}
+      for i, m in ipairs(miss) do if i <= 4 then names[i] = short(m) end end
+      local txt = table.concat(names, ", ")
+      if #miss > 4 then txt = T("andMore"):format(txt, #miss - 4) end
+      parts[#parts + 1] = T("missing"):format(txt)
+    end
+    if hidden > 0 then parts[#parts + 1] = T("hiddenN"):format(hidden) end
+    win.councilTitle:SetText(table.concat(parts, " · "))
+  elseif council and has and it.asked and #list == 0 then win.councilTitle:SetText(T("council"):upper() .. " · " .. T("noAnswers")) end
   for i, r in ipairs(win.rows) do
     local c = i <= (win.fit or MAX_ROWS) and list[i] or nil
     r.c = c
@@ -1544,7 +1797,7 @@ function refresh(open, focusN)
       end
       r:SetScript("OnClick", function() if ns.openLootHistory then ns.openLootHistory(who) end end)
       local ntxt = (c.note and c.note ~= "") and (" " .. hexText(U.HEX.muted, "«" .. cut(c.note, 34) .. (letters(c.note) > 34 and "…" or "") .. "»")) or ""
-      r.respT:SetText(hexText(KIND_COLOR[c.kind] or "ffffff", T(c.kind)) .. ntxt)
+      r.respT:SetText(hexText(KIND_COLOR[c.kind] or "ffffff", kindText(c.kind)) .. ntxt)
       if c.delta == nil then r.ilvl:SetText(hexText(U.HEX.muted, "·"))
       elseif c.delta > 0 then r.ilvl:SetText(hexText(U.HEX.green, "+" .. c.delta))
       elseif c.delta < 0 then r.ilvl:SetText(hexText(U.HEX.red, tostring(c.delta)))
@@ -1556,7 +1809,7 @@ function refresh(open, focusN)
       local picked = it.award and same(it.award.to, c.name)
       r.choose:SetText(picked and T("chosen") or T("choose"))
       r.choose:SetKind(picked and "on" or "pri")
-      r.choose:SetShown(not it.delivered and not s.closed and c.kind ~= "pass")
+      r.choose:SetShown(not it.delivered and not s.closed and c.kind ~= "pass" and c.kind ~= "noans")
     end
   end
 
@@ -1564,14 +1817,22 @@ function refresh(open, focusN)
   local mlOpen = ml and has and not it.award and not s.closed and true or false
   local un = ml and unasked(s) or {}
   win.askBtn:SetShown(mlOpen and not it.asked and true or false)
-  win.askAllBtn:SetText(T("askAll"):format(#un)); win.askAllBtn:SetShown(ml and not s.closed and #un > 1 and true or false)
+  local npick = 0
+  for _, k in ipairs(un) do if picked[k] then npick = npick + 1 end end
+  win.askAllBtn:SetText(npick > 0 and T("askSel"):format(npick) or T("askAll"):format(#un))
+  win.askAllBtn.tip = npick > 0 and T("tipAskAll") or (T("tipAskAll") .. " " .. T("tipSel"))
+  win.askAllBtn:SetShown(ml and not s.closed and (#un > 1 or npick > 0) and true or false)
+  local _, miss = nil, {}
+  if mlOpen and it.asked and not it.stopped then _, miss = eligible(s, it) end
+  win.remindBtn:SetText(T("remind"):format(#miss)); win.remindBtn:SetShown(#miss > 0)
+  win.stopBtn:SetShown(mlOpen and it.asked and not it.stopped and true or false)
   win.free:SetShown(mlOpen and it.asked and not it.open and true or false)
   win.keep:SetShown(mlOpen)
   win.de:SetShown(mlOpen and not FOREVER)
   win.bank:SetShown(mlOpen)
   win.closeAll:SetShown(ml and not s.closed and true or false)
   local x = 12
-  for _, b in ipairs({ win.askBtn, win.askAllBtn, win.free, win.keep, win.de, win.bank }) do
+  for _, b in ipairs({ win.askBtn, win.askAllBtn, win.remindBtn, win.stopBtn, win.free, win.keep, win.de, win.bank }) do
     if b:IsShown() then
       b:ClearAllPoints(); b:SetPoint("LEFT", win.footer, "LEFT", x, 0)
       x = x + (b:GetWidth() or 0) + 6
@@ -1598,7 +1859,7 @@ function ns.openCouncilMembers()
   if not s or not isML(s) then say(T("notML")); return end
   local U, C = ns.ui, ns.ui.C
   if not mwin then
-    mwin = U.window("RebirthTrackCouncilMembersFrame", 380, 470, T("mTitle"), { point = { "CENTER", 120, 40 } })
+    mwin = U.window("RebirthTrackCouncilMembersFrame", 380, 560, T("mTitle"), { point = { "CENTER", 120, 40 } })
     mwin.checks = {}
     for i = 1, 40 do
       local c = U.check(mwin, "", nil)
@@ -1607,6 +1868,16 @@ function ns.openCouncilMembers()
     end
     mwin.remember = U.check(mwin, T("mRemember"), nil)
     mwin.remember:SetPoint("BOTTOMLEFT", 14, 48)
+    -- Ajustes de la sesión (se guardan al tocarlos).
+    mwin.optTitle = U.font(mwin, "GameFontNormalSmall", C.muted, "LEFT")
+    mwin.optTitle:SetPoint("BOTTOMLEFT", 14, 136); mwin.optTitle:SetText(T("oTitle"):upper())
+    mwin.opts = {}
+    for i, k in ipairs({ "hide", "chat", "trade" }) do
+      local key = k
+      local c = U.check(mwin, T("o" .. k:sub(1, 1):upper() .. k:sub(2)), function(on) setOpt(key, on); if refresh then pcall(refresh) end end)
+      c:SetPoint("BOTTOMLEFT", 14, 136 - i * 20)
+      mwin.opts[key] = c
+    end
     mwin.footer = U.footer(mwin, 36)
     mwin.save = U.button(mwin.footer, T("mSave"), "pri", function()
       local names = {}
@@ -1632,6 +1903,7 @@ function ns.openCouncilMembers()
     end
   end
   mwin.remember:SetChecked(type(saved().councilMembers) == "table")
+  for k, c in pairs(mwin.opts) do c:SetChecked(opt(k)) end
   mwin:Show()
   return mwin
 end
@@ -1763,6 +2035,397 @@ function ns.openLootRules()
   return rwin
 end
 
+local X = {} -- lo de este bloque que usan las pruebas
+-- (en una función aparte: el archivo ya roza el tope de 200 variables locales)
+;(function()
+-- ── Resumen de la noche y entregas pendientes (looter) ────────────────────────────────────
+-- Lo pendiente de entregar de todos mis consejos (también los cerrados), mientras se pueda intercambiar.
+local function allPending()
+  local out = {}
+  for _, sid in ipairs(state.order) do
+    local s = state.sessions[sid]
+    if s and isML(s) then
+      for n, it in pairs(s.items) do
+        local a, left = it.award, minutesLeft(it)
+        if a and not it.delivered and (a.how == "trade" or a.how == "de") and (left == nil or left >= 0) then out[#out + 1] = { s = s, n = n } end
+      end
+    end
+  end
+  table.sort(out, function(a, b) if a.s.sid ~= b.s.sid then return a.s.sid < b.s.sid end return a.n < b.n end)
+  return out
+end
+local function plainName(item) local i = itemInfo(item); return i and i.name or ("item:" .. (itemId(item) or "?")) end
+-- Una línea por ítem: «Ítem → Nombre (BiS) · pendiente».
+local function itemLine(s, it, plain)
+  local U_ARROW = plain and "->" or ns.ui.ICON.arrow
+  local a = it.award
+  local name = plain and plainName(it.item) or linkOf(it.item)
+  if not a then return name .. " " .. U_ARROW .. " " .. (it.asked and T("stDeciding") or T("stNotAsked")) end
+  local who
+  if a.how == "bank" then who = T("stBank")
+  elseif a.how == "de" then who = T("stDE") .. " (" .. short(a.to) .. ")"
+  else who = short(a.to) .. ((a.kind or "") ~= "" and (" (" .. kindText(a.kind) .. ")") or "") end
+  local st = ""
+  if a.how == "trade" or a.how == "de" then st = " · " .. (it.delivered and T("delivered") or T("pendingDel")) end
+  return name .. " " .. U_ARROW .. " " .. who .. st
+end
+local function summaryText(s)
+  local out = { T("sHead"):format(s.boss ~= "" and s.boss or (s.instance or ""), date("%d/%m/%Y", s.at or time())) }
+  local nums = {}
+  for n, it in pairs(s.items) do if it.item then nums[#nums + 1] = n end end
+  table.sort(nums)
+  for _, n in ipairs(nums) do out[#out + 1] = "- " .. itemLine(s, s.items[n], true) end
+  return table.concat(out, "\n")
+end
+
+local swin
+local SUM_ROWS, PEND_ROWS = 12, 6
+local function summaryRefresh()
+  if not swin or not swin:IsShown() then return end
+  local s = current()
+  local nums = {}
+  for n, it in pairs(s and s.items or {}) do if it.item then nums[#nums + 1] = n end end
+  table.sort(nums)
+  for i, fs in ipairs(swin.lines) do
+    local n = nums[i]
+    if i == SUM_ROWS and #nums > SUM_ROWS then fs:SetText(T("sMore"):format(#nums - SUM_ROWS + 1))
+    else fs:SetText(n and itemLine(s, s.items[n]) or "") end
+  end
+  if #nums == 0 then swin.lines[1]:SetText(T("noItem")) end
+  local pend = allPending()
+  for i, r in ipairs(swin.pend) do
+    local e = pend[i]
+    r.e = e
+    r:SetShown(e and true or false)
+    if e then
+      local it = e.s.items[e.n]
+      local left = minutesLeft(it)
+      r.fs:SetText(linkOf(it.item) .. " " .. ns.ui.ICON.arrow .. " " .. short(it.award.to) .. (left and (" · " .. T("expiresIn"):format(left)) or ""))
+      r.btn:SetEnabled(inRange(it.award.to))
+    end
+  end
+  swin.noPend:SetShown(#pend == 0)
+  swin.endBtn:SetShown(s and isML(s) and true or false)
+  swin.copyBtn:SetShown(s and true or false)
+end
+function ns.openCouncilSummary()
+  local U, C = ns.ui, ns.ui.C
+  if not swin then
+    swin = U.window("RebirthTrackCouncilSummaryFrame", 520, 470, T("sTitle"), { point = { "CENTER", 60, 40 } })
+    swin.lines = {}
+    for i = 1, SUM_ROWS do
+      local fs = U.font(swin, "GameFontHighlightSmall", C.text, "LEFT")
+      fs:SetPoint("TOPLEFT", 14, swin.top - 10 - (i - 1) * 16); fs:SetPoint("RIGHT", swin, "RIGHT", -14, 0)
+      if fs.SetWordWrap then fs:SetWordWrap(false) end
+      swin.lines[i] = fs
+    end
+    local y = swin.top - 18 - SUM_ROWS * 16
+    U.hline(swin, y, 0)
+    swin.pendTitle = U.font(swin, "GameFontNormalSmall", C.muted, "LEFT")
+    swin.pendTitle:SetPoint("TOPLEFT", 14, y - 8); swin.pendTitle:SetText(T("sPending"):upper())
+    swin.noPend = U.font(swin, "GameFontHighlightSmall", C.muted, "LEFT")
+    swin.noPend:SetPoint("TOPLEFT", 14, y - 28); swin.noPend:SetText(T("sNone"))
+    swin.pend = {}
+    for i = 1, PEND_ROWS do
+      local r = CreateFrame("Frame", nil, swin)
+      r:SetHeight(22); r:SetPoint("TOPLEFT", 1, y - 24 - (i - 1) * 24); r:SetPoint("RIGHT", swin, "RIGHT", -1, 0)
+      r.fs = U.font(r, "GameFontHighlightSmall", C.text, "LEFT"); r.fs:SetPoint("LEFT", 13, 0); r.fs:SetPoint("RIGHT", r, "RIGHT", -100, 0)
+      if r.fs.SetWordWrap then r.fs:SetWordWrap(false) end
+      r.btn = U.button(r, T("deliver"), "pri", function() if r.e then deliver(r.e.s, r.e.n); summaryRefresh() end end, { h = 20 })
+      r.btn:SetPoint("RIGHT", -12, 0); r.btn.tip = T("tipDeliver")
+      swin.pend[i] = r
+    end
+    swin.after = U.font(swin, "GameFontHighlightSmall", C.muted, "LEFT")
+    swin.after:SetPoint("BOTTOMLEFT", 14, 46); swin.after:SetPoint("RIGHT", swin, "RIGHT", -14, 0); swin.after:SetText(T("sAfter"))
+    swin.footer = U.footer(swin, 36)
+    swin.endBtn = U.button(swin.footer, T("sEnd"), "dng", function()
+      local s = current()
+      if s and isML(s) then closeSession(s) end
+      summaryRefresh(); if refresh then refresh() end
+    end)
+    swin.endBtn:SetPoint("RIGHT", -12, 0)
+    -- Copiar: el texto en un cuadro, ya seleccionado (Ctrl+C).
+    swin.copy = CreateFrame("EditBox", nil, swin)
+    swin.copy:SetPoint("TOPLEFT", 12, swin.top - 6); swin.copy:SetPoint("BOTTOMRIGHT", -12, 44)
+    if swin.copy.SetMultiLine then swin.copy:SetMultiLine(true) end
+    swin.copy:SetAutoFocus(false)
+    swin.copy:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
+    U.fill(swin.copy, C.input, 1)
+    swin.copy:SetScript("OnEscapePressed", function(self) self:ClearFocus(); self:Hide() end)
+    swin.copy:Hide()
+    swin.copyBtn = U.button(swin.footer, T("sCopy"), nil, function()
+      local s = current()
+      if not s then return end
+      swin.copy:SetText(summaryText(s)); swin.copy:Show(); swin.copy:SetFocus(); swin.copy:HighlightText()
+      say(T("sCopyHint"))
+    end)
+    swin.copyBtn:SetPoint("RIGHT", swin.endBtn, "LEFT", -6, 0)
+    swin.tick = 0
+    swin:SetScript("OnUpdate", function(_, dt)
+      swin.tick = swin.tick + (dt or 0)
+      if swin.tick >= 1 then swin.tick = 0; pcall(summaryRefresh) end
+    end)
+  end
+  swin.copy:Hide()
+  swin:Show()
+  summaryRefresh()
+  return swin
+end
+
+-- ── Mi botín (jugador): lo de esta noche y mi historial ───────────────────────────────────
+local function myVerdict(it)
+  if it.open then return 2 end
+  return (verdict(it.item, classOf(meFull()), true))
+end
+local VERDICT = { [2] = { "vFor", "5fd49b" }, [1] = { "vLimited", "f0b64f" }, [0] = { "vNo", "8a909d" } }
+local function myStatus(s, it)
+  local me, a, r = meFull(), it.award, it.responses[meFull()]
+  if a then
+    if same(a.to, me) and (a.how == "trade" or a.how == "self" or a.how == "ml") then return it.delivered and T("stGot") or T("stYours"), "5fd49b" end
+    if a.how == "bank" then return T("stBank"), "8a909d" end
+    if a.how == "de" then return T("stDE"), "8a909d" end
+    return T("stOther"):format(short(a.to), kindText(a.kind ~= "" and a.kind or "pass")), "8a909d"
+  end
+  if r then
+    if r.kind == "pass" then return T("stPassed"), "8a909d" end
+    return T("stDeciding") .. " · " .. kindText(r.kind), KIND_COLOR[r.kind] or "e6e8ec"
+  end
+  if it.stopped then return T("stNoAns"), "8a909d" end
+  if it.asked then return T("stAnswer"), "f0b64f" end
+  return T("stNotAsked"), "8a909d"
+end
+-- Lo que me toca ver: los ítems del consejo de la noche (también los que todavía no se pidieron).
+local function myItems(s)
+  local out = {}
+  for n, it in pairs(s and s.items or {}) do
+    if it.item and (it.dest or "council") == "council" then out[#out + 1] = n end
+  end
+  table.sort(out)
+  return out
+end
+local function unansweredCount(s)
+  local c = 0
+  for _, n in ipairs(myItems(s)) do
+    local it = s.items[n]
+    if it.asked and not it.award and not it.stopped and not s.closed and not it.responses[meFull()] then c = c + 1 end
+  end
+  return c
+end
+-- El mosaico «Reparto» de la ventana principal: lo que me pidieron y todavía no respondí.
+function ns.councilBadge()
+  local s = current()
+  if not s or isML(s) then return 0 end
+  return unansweredCount(s)
+end
+
+-- Mi historial (lo que trae la app de la web + lo de esta noche).
+local DAY = 86400
+local function myHistory()
+  local me = short(meFull()):lower()
+  local got, lost = {}, {}
+  local since = time() - 30 * DAY
+  for _, x in ipairs(ns._loot and ns._loot.history() or {}) do
+    if short(x.name):lower() == me and x.at >= since then
+      if x.won then got[#got + 1] = x elseif x.resp ~= "" then lost[#lost + 1] = x end
+    end
+  end
+  -- Esta noche: lo que pedí y fue para otro.
+  local s = current()
+  for _, n in ipairs(myItems(s)) do
+    local it = s.items[n]
+    local r = it.responses[meFull()]
+    if r and r.kind ~= "pass" and it.award and not same(it.award.to, meFull()) and (it.award.how == "trade" or it.award.how == "self") then
+      lost[#lost + 1] = { item = itemId(it.item), resp = kindText(r.kind), at = it.award.at or time(), tonight = true }
+    end
+  end
+  table.sort(lost, function(a, b) return a.at > b.at end)
+  return got, lost
+end
+
+local pwin, ptab = nil, "tonight"
+local P_ROWS = 10
+local function myRefresh()
+  if not pwin or not pwin:IsShown() then return end
+  local U = ns.ui
+  pwin.tabs:Update(ptab, { tonight = ns.councilBadge(), hot = "tonight" }, nil, { tonight = T("myTonight"), history = T("myHistory") })
+  local s = current()
+  for _, r in ipairs(pwin.rows) do r:Hide() end
+  for _, fs in ipairs(pwin.hl) do fs:SetText("") end
+  pwin.note:SetText("")
+  if ptab == "tonight" then
+    local nums = myItems(s)
+    pwin.head:SetText(s and T("myHead"):format(s.boss ~= "" and s.boss or (s.instance or ""), #nums, unansweredCount(s)) or T("myNoSession"))
+    local anyPreview = false
+    for i, r in ipairs(pwin.rows) do
+      local n = nums[i]
+      local it = n and s.items[n]
+      if it then
+        r.n = n
+        local info = itemInfo(it.item)
+        r.icon:SetItem(itemId(it.item), nil, info and info.icon)
+        r.item = it.item
+        r.name:SetText(linkOf(it.item))
+        local v = VERDICT[myVerdict(it)] or VERDICT[2]
+        local stTxt, stCol = myStatus(s, it)
+        r.info:SetText(hexText(v[2], T(v[1])) .. "  ·  " .. hexText(stCol, stTxt))
+        local can = it.asked and not it.award and not it.stopped and not s.closed
+        r.btn:SetText(it.responses[meFull()] and T("changeBtn") or T("answerBtn"))
+        r.btn:SetShown(can and true or false)
+        if not it.asked and not it.award then anyPreview = true end
+        r:Show()
+      end
+    end
+    if anyPreview then pwin.note:SetText(T("previewNote")) end
+  else
+    pwin.head:SetText(T("myHistory"))
+    local got, lost = myHistory()
+    local w = web()
+    local mine = w[playerKey(meFull())] or { attended = 0, received = 0 }
+    local tr, ta, np = 0, 0, 0
+    for _, p in pairs(w) do if (p.attended or 0) > 0 then tr, ta, np = tr + (p.received or 0), ta + p.attended, np + 1 end end
+    local avg = np > 0 and string.format("%.1f", tr / np) or "—"
+    local L, i = pwin.hl, 0
+    local function line(t) i = i + 1; if L[i] then L[i]:SetText(t or "") end end
+    line(hexText(U.HEX.gold, T("myRecv"):upper()) .. "  " .. #got .. "  ·  " .. hexText(U.HEX.muted, T("myAvg"):format(avg)))
+    for k = 1, math.min(#got, 5) do
+      local x = got[k]
+      line("  " .. date("%d/%m", x.at) .. "  " .. linkOf("item:" .. x.item) .. (x.resp ~= "" and (" " .. hexText(U.HEX.muted, x.resp)) or ""))
+    end
+    line(hexText(U.HEX.gold, T("myAtt"):upper()) .. "  " .. (mine.attended or 0) .. "  ·  " .. hexText(U.HEX.muted, T("hist"):format(mine.received or 0, mine.attended or 0)))
+    line(hexText(U.HEX.gold, T("myLost"):upper()) .. "  " .. #lost .. "  ·  " .. hexText(U.HEX.muted, T("myLostNote")))
+    for k = 1, math.min(#lost, 5) do
+      local x = lost[k]
+      line("  " .. date("%d/%m", x.at) .. "  " .. linkOf("item:" .. x.item) .. " " .. hexText(U.HEX.muted, x.resp or ""))
+    end
+    if #got == 0 and #lost == 0 and np == 0 then line(hexText(U.HEX.muted, T("myNoHist"))) end
+    pwin.note:SetText(T("mySame"))
+  end
+end
+function ns.openMyLoot(tab)
+  local U, C = ns.ui, ns.ui.C
+  if not pwin then
+    pwin = U.window("RebirthTrackMyLootFrame", 520, 470, T("myTitle"), { point = { "CENTER", 260, 40 } })
+    pwin.tabs = U.tabs(pwin, pwin.top, { { "tonight", T("myTonight") }, { "history", T("myHistory") } }, function(k) ptab = k; myRefresh() end)
+    pwin.head = U.font(pwin, "GameFontNormalSmall", C.muted, "LEFT")
+    pwin.head:SetPoint("TOPLEFT", 14, pwin.top - 42); pwin.head:SetPoint("RIGHT", pwin, "RIGHT", -14, 0)
+    pwin.rows = {}
+    for i = 1, P_ROWS do
+      local r = U.row(pwin, 34, i)
+      local y = pwin.top - 60 - (i - 1) * 34
+      r:SetPoint("TOPLEFT", 1, y); r:SetPoint("TOPRIGHT", -1, y)
+      r.icon = U.icon(r, 26); r.icon:SetPoint("LEFT", 10, 0)
+      itemTip(r.icon, function(self) return r.item end)
+      r.name = U.font(r, "GameFontHighlightSmall", C.text, "LEFT"); r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 0); r.name:SetPoint("RIGHT", r, "RIGHT", -100, 0)
+      r.info = U.font(r, "GameFontHighlightSmall", C.muted, "LEFT"); r.info:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, 0); r.info:SetPoint("RIGHT", r, "RIGHT", -100, 0)
+      for _, fs in ipairs({ r.name, r.info }) do if fs.SetWordWrap then fs:SetWordWrap(false) end end
+      r.btn = U.button(r, T("answerBtn"), "pri", function() if r.n then refresh(true, r.n) end end, { h = 20 })
+      r.btn:SetPoint("RIGHT", -10, 0)
+      r:Hide()
+      pwin.rows[i] = r
+    end
+    pwin.hl = {}
+    for i = 1, 16 do
+      local fs = U.font(pwin, "GameFontHighlightSmall", C.text, "LEFT")
+      fs:SetPoint("TOPLEFT", 14, pwin.top - 62 - (i - 1) * 18); fs:SetPoint("RIGHT", pwin, "RIGHT", -14, 0)
+      if fs.SetWordWrap then fs:SetWordWrap(false) end
+      pwin.hl[i] = fs
+    end
+    pwin.note = U.font(pwin, "GameFontHighlightSmall", C.muted, "LEFT")
+    pwin.note:SetPoint("BOTTOMLEFT", 14, 12); pwin.note:SetPoint("RIGHT", pwin, "RIGHT", -14, 0)
+  end
+  if tab then ptab = tab end
+  pwin:Show()
+  myRefresh()
+  return pwin
+end
+
+-- ── «¡Es tuyo!» y «fue para otro» ─────────────────────────────────────────────────────────
+local ywin
+local function yoursRefresh()
+  if not ywin or not ywin:IsShown() or not ywin.e then return end
+  local s, n = ywin.e.s, ywin.e.n
+  local it = s.items[n]
+  if not it then return end
+  local C = ns.ui.C
+  local c
+  if it.delivered then ywin.range:SetText(T("yDone")); c = C.green
+  elseif inRange(s.mlName) then ywin.range:SetText(T("yNear")); c = C.green
+  else ywin.range:SetText(T("yFar"):format(short(s.mlName))); c = C.amber end
+  if ywin.range.SetTextColor then ywin.range:SetTextColor(c[1], c[2], c[3]) end
+end
+local function showYours(s, n)
+  local it = s.items[n]
+  if not it or not it.item then return end
+  local U, C = ns.ui, ns.ui.C
+  if not ywin then
+    ywin = U.window("RebirthTrackYoursFrame", 380, 176, T("yTitle"), { point = { "TOP", 0, -140 } })
+    ywin.icon = U.icon(ywin, 40); ywin.icon:SetPoint("TOPLEFT", 14, ywin.top - 12)
+    itemTip(ywin.icon, function() return ywin.e and ywin.e.s.items[ywin.e.n].item end)
+    ywin.name = U.font(ywin, "GameFontNormalLarge", C.text, "LEFT"); ywin.name:SetPoint("TOPLEFT", ywin.icon, "TOPRIGHT", 10, -2); ywin.name:SetPoint("RIGHT", ywin, "RIGHT", -14, 0)
+    ywin.by = U.font(ywin, "GameFontHighlightSmall", C.text, "LEFT"); ywin.by:SetPoint("TOPLEFT", ywin.name, "BOTTOMLEFT", 0, -4); ywin.by:SetPoint("RIGHT", ywin, "RIGHT", -14, 0)
+    ywin.trade = U.font(ywin, "GameFontHighlightSmall", C.muted, "LEFT"); ywin.trade:SetPoint("TOPLEFT", 14, ywin.top - 62); ywin.trade:SetPoint("RIGHT", ywin, "RIGHT", -14, 0)
+    ywin.range = U.font(ywin, "GameFontHighlightSmall", C.green, "LEFT"); ywin.range:SetPoint("TOPLEFT", 14, ywin.top - 80); ywin.range:SetPoint("RIGHT", ywin, "RIGHT", -14, 0)
+    ywin.footer = U.footer(ywin, 36)
+    ywin.ok = U.button(ywin.footer, T("yOk"), "pri", function() ywin:Hide() end)
+    ywin.ok:SetPoint("RIGHT", -12, 0)
+    ywin.mine = U.button(ywin.footer, T("yMine"), nil, function() ywin:Hide(); ns.openMyLoot("tonight") end)
+    ywin.mine:SetPoint("RIGHT", ywin.ok, "LEFT", -6, 0)
+    ywin.tick = 0
+    ywin:SetScript("OnUpdate", function(_, dt)
+      ywin.tick = ywin.tick + (dt or 0)
+      if ywin.tick >= 1 then ywin.tick = 0; pcall(yoursRefresh) end
+    end)
+  end
+  ywin.e = { s = s, n = n }
+  local info = itemInfo(it.item)
+  ywin.icon:SetItem(itemId(it.item), nil, info and info.icon)
+  ywin.name:SetText(linkOf(it.item))
+  local a = it.award
+  ywin.by:SetText(T("yBy"):format(kindText((a.kind or "") ~= "" and a.kind or "pass")))
+  ywin.trade:SetText(T("yTrade"):format(short(s.mlName)))
+  ywin:Show()
+  yoursRefresh()
+  if PlaySound and SOUNDKIT and SOUNDKIT.READY_CHECK then pcall(PlaySound, SOUNDKIT.READY_CHECK) end
+end
+-- Lo que acaba de pasar (no lo que se rearma al cargar).
+function onLive(kind, f)
+  local s = state.sessions[f[1] or ""]
+  if not s or isML(s) then return end
+  local n = tonumber(f[2]) or 0
+  local it = s.items[n]
+  if not it or not it.item then return end
+  local me = meFull()
+  if kind == "la1" then
+    local a = it.award
+    if not a then return end
+    if same(a.to, me) and (a.how == "trade" or a.how == "ml") then showYours(s, n)
+    elseif a.how == "trade" or a.how == "self" then
+      local r = it.responses[me]
+      if r and r.kind ~= "pass" and not same(a.to, me) then
+        say(T("lostTo"):format(linkOf(it.item), short(a.to), kindText((a.kind or "") ~= "" and a.kind or "pass"), kindText(r.kind)))
+      end
+    end
+  elseif kind == "lg1" then
+    if ywin and ywin:IsShown() and ywin.e and ywin.e.s == s and ywin.e.n == n then yoursRefresh() end
+  end
+  if pwin and pwin:IsShown() then pcall(myRefresh) end
+end
+-- Para el tooltip (Loot.lua): desde cuándo es mío por el consejo de esta noche.
+function ns.councilYours(id)
+  for i = #state.order, 1, -1 do
+    local s = state.sessions[state.order[i]]
+    for _, it in pairs(s and s.items or {}) do
+      local a = it.award
+      if a and itemId(it.item) == id and same(a.to, meFull()) and (a.how == "trade" or a.how == "self" or a.how == "ml") and (it.delivered or a.how ~= "trade") then
+        return { at = it.delivered or a.at, kind = (a.kind or "") ~= "" and kindText(a.kind) or "" }
+      end
+    end
+  end
+  return nil
+end
+X.allPending, X.summaryText, X.myStatus, X.unansweredCount = allPending, summaryText, myStatus, unansweredCount
+end)()
+
 function ns.openCouncil(rest)
   if rest and rest ~= "" then ns.councilCommand(rest) else refresh(true) end
 end
@@ -1777,6 +2440,7 @@ local ON = {
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
     elseif RegisterAddonMessagePrefix then RegisterAddonMessagePrefix(PREFIX) end
     rebuild()
+    if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(30, function() pcall(checkExpiry) end) end
     if ns.shared and ns.shared.on then ns.shared.on("lr", function() rulesCache = nil; if refresh then pcall(refresh) end end) end
   end,
   CHAT_MSG_ADDON = function(...) onMessage(...) end,
@@ -1800,4 +2464,6 @@ ns._council = { state = state, rebuild = rebuild, current = current, candidates 
   shiftClick = shiftClick, openToAll = openToAll, allowed = allowed, verdict = verdict, destination = destination,
   rules = rules, encodeRules = encodeRules, decodeRules = decodeRules, defaultRules = defaultRules, columnOf = columnOf,
   onTradeShow = onTradeShow, onTradeDone = onTradeDone, inRange = inRange, note = note, letters = letters,
-  setBlocked = function(v) blocked = v end }
+  setBlocked = function(v) blocked = v end, remind = remind, stopAnswers = stopAnswers, eligible = eligible, opt = opt, setOpt = setOpt,
+  checkExpiry = checkExpiry, allPending = X.allPending, summaryText = X.summaryText, myStatus = X.myStatus, unansweredCount = X.unansweredCount,
+  setRoster = function(r) demoRoster = r end, picked = function() return picked end }
