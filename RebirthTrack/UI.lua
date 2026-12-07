@@ -317,6 +317,19 @@ function U.scalable(f, key)
   return g
 end
 
+-- Si la ventana (de diseño fijo) todavía no tiene una escala guardada, la achica lo justo para que
+-- entre en la pantalla. Así abre con un tamaño acorde aunque la interfaz esté muy agrandada.
+function U.fitScreen(f, key)
+  local d = ns.db and ns.db() or {}
+  if (d.winScale or {})[key] or not f.SetScale then return end
+  local sw = UIParent.GetWidth and UIParent:GetWidth()
+  local sh = UIParent.GetHeight and UIParent:GetHeight()
+  local w, h = f:GetWidth(), f:GetHeight()
+  if not (type(sw) == "number" and type(sh) == "number" and type(w) == "number" and type(h) == "number") or w <= 0 or h <= 0 then return end
+  local sc = math.min(1, sw * 0.95 / w, sh * 0.9 / h)
+  if sc < 1 then f:SetScale(math.max(0.6, sc)) end
+end
+
 -- Ventana que se agranda desde la esquina de abajo a la derecha; el tamaño queda guardado.
 -- onResize(f) se llama al cambiar el tamaño (para reacomodar filas).
 function U.resizable(f, key, minW, minH, onResize)

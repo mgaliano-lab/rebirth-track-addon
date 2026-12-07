@@ -13,6 +13,16 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.21.3] - 2026-12-07
+
+### Para todos
+- La ventana de Reglas de botín ya no se desborda: los nombres de las armas entran en dos líneas y la parte de rareza, el encantador y los ítems «siempre al consejo» quedan dentro.
+- Se agranda o achica desde la esquina de abajo a la derecha (doble clic vuelve al tamaño original), y la primera vez abre con un tamaño que entra en la pantalla.
+
+### Técnico
+- `openLootRules`: celdas de 40 px y etiquetas de 96; los encabezados se anclan abajo con salto de línea; el ancho sale de la grilla de armas (mínimo 724) y la parte de rareza se reacomodó en dos columnas sin superposición.
+- `U.scalable(rwin, "lootRules")` y nuevo `U.fitScreen(f, key)`: si no hay escala guardada, la ventana se achica (hasta 0,6) para entrar en el 95 % × 90 % de `UIParent`.
+
 ## [0.21.2] - 2026-12-07
 
 ### Para todos

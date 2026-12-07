@@ -1957,7 +1957,7 @@ end
 
 -- ── Reglas: quién puede llevar qué y a dónde va cada rareza ──────────────────────────────
 local rwin, draft
-local CELL, LABEL_W = 26, 76
+local CELL, LABEL_W = 40, 96 -- celdas anchas: los encabezados («Espada 2M») entran en dos líneas
 local CELL_COL = { [2] = { 0.18, 0.42, 0.29 }, [1] = { 0.35, 0.27, 0.07 }, [0] = { 0.16, 0.17, 0.20 } }
 local DEST_ORDER = { "council", "de", "bank", "looter" }
 local DEST_LABEL = { council = "dCouncil", de = "dDE", bank = "dBank", looter = "dLooter" }
@@ -1974,7 +1974,8 @@ function ns.openLootRules()
   local U, C = ns.ui, ns.ui.C
   draft = decodeRules(encodeRules(rules()))
   if not rwin then
-    local w = LABEL_W + NCOL * CELL + 40
+    -- Ancho según lo que hay adentro: la grilla de armas (la más ancha) o la parte de rareza.
+    local w = math.max(14 + LABEL_W + (NCOL - 4) * CELL + 14, 724)
     rwin = U.window("RebirthTrackLootRulesFrame", w, 600, T("rTitle"), { point = { "CENTER", 0, 40 } })
     rwin.who = U.font(rwin, "GameFontHighlightSmall", C.amber, "LEFT"); rwin.who:SetPoint("TOPLEFT", 14, -42)
     rwin.hint = U.font(rwin, "GameFontHighlightSmall", C.muted, "LEFT"); rwin.hint:SetPoint("LEFT", rwin.who, "RIGHT", 12, 0)
@@ -1983,11 +1984,13 @@ function ns.openLootRules()
       local t = U.font(rwin, "GameFontNormal", C.gold, "LEFT"); t:SetPoint("TOPLEFT", 14, y); t:SetText(title)
       for col = from, to do
         local h = U.font(rwin, "GameFontHighlightSmall", C.muted, "CENTER")
-        h:SetPoint("TOPLEFT", 14 + LABEL_W + (col - from) * CELL - 6, y - 18); h:SetWidth(CELL + 12)
+        -- Anclado abajo: si el nombre ocupa dos líneas crece hacia arriba y no pisa las casillas.
+        h:SetPoint("BOTTOM", rwin, "TOPLEFT", 14 + LABEL_W + (col - from) * CELL + (CELL - 4) / 2, y - 42); h:SetWidth(CELL + 2)
+        if h.SetWordWrap then h:SetWordWrap(true) end
         rwin.heads[col] = h
       end
       for ci, cls in ipairs(CLASSES) do
-        local ry = y - 34 - (ci - 1) * 18
+        local ry = y - 46 - (ci - 1) * 18
         local lab = U.font(rwin, "GameFontHighlightSmall", U.classColor(cls), "LEFT"); lab:SetPoint("TOPLEFT", 14, ry)
         lab:SetText((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cls]) or cls)
         for col = from, to do
@@ -2007,35 +2010,35 @@ function ns.openLootRules()
       end
     end
     group(T("rArmor"), -62, 1, 4)
-    group(T("rWeapons"), -62 - 34 - #CLASSES * 18 - 10, 5, NCOL)
-    local yr = -62 - 2 * (34 + #CLASSES * 18 + 10)
+    group(T("rWeapons"), -62 - 46 - #CLASSES * 18 - 10, 5, NCOL)
+    local yr = -62 - 2 * (46 + #CLASSES * 18 + 10)
     rwin.legend = U.font(rwin, "GameFontHighlightSmall", C.muted, "LEFT"); rwin.legend:SetPoint("TOPLEFT", 14, yr + 6)
     local rt = U.font(rwin, "GameFontNormal", C.gold, "LEFT"); rt:SetPoint("TOPLEFT", 14, yr - 12); rt:SetText(T("rRarity"))
     local function qtxt(q) local c = U.QUALITY[q] or C.text; return string.format("|cff%02x%02x%02x%s|r", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), T("quality")[q] or q) end
     rwin.qtxt = qtxt
     local function cycler(label, y, x, get, set)
       local l = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); l:SetPoint("TOPLEFT", x, y); l:SetText(label)
-      local b = U.button(rwin, "", nil, function() if canEditRules() then set(); rulesRefresh() end end, { h = 18, min = 90 })
-      b:SetPoint("TOPLEFT", x + 120, y + 3)
+      local b = U.button(rwin, "", nil, function() if canEditRules() then set(); rulesRefresh() end end, { h = 18, w = 130 })
+      b:SetPoint("TOPLEFT", x + 140, y + 3)
       b.get = get
       return b
     end
     rwin.cCouncil = cycler(T("rCouncil"), yr - 34, 14, function() return qtxt(draft.council) end, function() draft.council = draft.council >= 5 and 2 or draft.council + 1 end)
     rwin.cDE = cycler(T("rDE"), yr - 56, 14, function() return qtxt(draft.de) end, function() draft.de = draft.de >= 4 and 0 or draft.de + 1 end)
     rwin.cRest = cycler(T("rRest"), yr - 78, 14, function() return T(DEST_LABEL[draft.rest]) end, function() draft.rest = nextDest(draft.rest) end)
-    local ot = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); ot:SetPoint("TOPLEFT", 270, yr - 34); ot:SetText(T("rOverride"))
+    local ot = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); ot:SetPoint("TOPLEFT", 320, yr - 34); ot:SetText(T("rOverride"))
     rwin.ov = {}
     for q = 0, 5 do
-      local b = U.button(rwin, "", nil, function() if canEditRules() then draft.ov[q] = nextDest(draft.ov[q], true); rulesRefresh() end end, { h = 18, w = 170 })
-      b:SetPoint("TOPLEFT", 270 + (q % 2) * 176, yr - 50 - math.floor(q / 2) * 21)
+      local b = U.button(rwin, "", nil, function() if canEditRules() then draft.ov[q] = nextDest(draft.ov[q], true); rulesRefresh() end end, { h = 18, w = 188 })
+      b:SetPoint("TOPLEFT", 320 + (q % 2) * 196, yr - 52 - math.floor(q / 2) * 22)
       rwin.ov[q] = b
     end
-    local el = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); el:SetPoint("TOPLEFT", 14, yr - 112); el:SetText(T("rEnch"))
-    rwin.ench = U.input(rwin, 150, 20, "Nombre-Reino"); rwin.ench:SetPoint("TOPLEFT", 134, yr - 108)
-    local al = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); al:SetPoint("TOPLEFT", 300, yr - 112); al:SetText(T("rAlways"))
-    rwin.always = U.input(rwin, 150, 20, "19019,16866"); rwin.always:SetPoint("TOPLEFT", 446, yr - 108)
-    rwin.never = U.font(rwin, "GameFontHighlightSmall", C.muted, "LEFT"); rwin.never:SetPoint("TOPLEFT", 14, yr - 136)
-    rwin:SetHeight(-(yr - 136) + 20 + 40)
+    local el = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); el:SetPoint("TOPLEFT", 14, yr - 124); el:SetText(T("rEnch"))
+    rwin.ench = U.input(rwin, 200, 20, "Nombre-Reino"); rwin.ench:SetPoint("TOPLEFT", 184, yr - 120)
+    local al = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); al:SetPoint("TOPLEFT", 14, yr - 148); al:SetText(T("rAlways"))
+    rwin.always = U.input(rwin, w - 184 - 14, 20, "19019,16866"); rwin.always:SetPoint("TOPLEFT", 184, yr - 144)
+    rwin.never = U.font(rwin, "GameFontHighlightSmall", C.muted, "LEFT"); rwin.never:SetPoint("TOPLEFT", 14, yr - 176)
+    rwin:SetHeight(-(yr - 176) + 20 + 40)
     rwin.footer = U.footer(rwin, 36)
     rwin.reset = U.button(rwin.footer, T("rReset"), nil, function() if canEditRules() then draft = defaultRules(); rulesRefresh() end end)
     rwin.reset:SetPoint("LEFT", 12, 0)
@@ -2051,6 +2054,9 @@ function ns.openLootRules()
       refresh()
     end)
     rwin.save:SetPoint("RIGHT", -12, 0)
+    -- Diseño fijo: se agranda o achica entera desde la esquina; la primera vez entra en la pantalla.
+    U.scalable(rwin, "lootRules")
+    U.fitScreen(rwin, "lootRules")
   end
   function rulesRefresh()
     local edit = canEditRules()

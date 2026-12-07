@@ -892,6 +892,17 @@ rt("loot pedir |cffa335ee|Hitem:16866::::::::60:::::|h[Yelmo de ira]|h|r")
 local s2 = LC.current()
 assert(s2 and s2.sid ~= sid and s2.council[1] == "Healz-Nightslayer" and s2.items[1].asked, "/rt loot pedir abre otro con el consejo recordado")
 -- Ventanas de reglas y del consejo.
+do -- la ventana de reglas abre achicada si no entra en la pantalla (y respeta la escala guardada)
+  local gw, gh = UIParent.GetWidth, UIParent.GetHeight
+  UIParent.GetWidth = function() return 1365 end; UIParent.GetHeight = function() return 600 end
+  local f = { GetWidth = function() return 724 end, GetHeight = function() return 734 end, SetScale = function(self, v) self.sc = v end }
+  ns.ui.fitScreen(f, "pruebaFit")
+  assert(f.sc and math.abs(f.sc - 540 / 734) < 0.001, "fitScreen achica a lo que entra: " .. tostring(f.sc))
+  RebirthTrackDB.winScale = RebirthTrackDB.winScale or {}; RebirthTrackDB.winScale.pruebaFit = 1.2; f.sc = nil
+  ns.ui.fitScreen(f, "pruebaFit"); assert(f.sc == nil, "con escala guardada no la toca")
+  RebirthTrackDB.winScale.pruebaFit = nil
+  UIParent.GetWidth, UIParent.GetHeight = gw, gh
+end
 ns.openLootRules(); click("Guardar")
 ns.openCouncilMembers()
 UnitName = realUnitName; GetNumGroupMembers = function() return 0 end
