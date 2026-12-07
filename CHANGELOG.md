@@ -17,9 +17,13 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
 ### Para todos
 - La nota de BiS es de cada ítem: al pasar a otro ítem el campo arranca vacío (o con la nota que ya mandaste por ese ítem), y al volver está lo que habías escrito.
+- La ventana principal ya no tiene el mosaico «Reservas»: la guild no usa reservas de botín.
+- En Banda › Grupos los botones de abajo ya no se salen de la ventana: si no entran en una fila, siguen en una segunda.
 
 ### Técnico
 - `refresh()`: `win.noteKey` (reparto:n) y `win.drafts`; al cambiar de ítem se guarda el borrador y se carga el del nuevo, o la nota de la respuesta propia, o vacío. Responder borra el borrador de ese ítem.
+- Sin el mosaico `tlReserves` (el código de reservas y `/rt reservas` siguen, sin entrada en la ventana principal).
+- `Raid.lua`: `footerButtons`/`footerRight` pasan por `footerLayout`, que corta en filas según el ancho de la ventana, agranda el pie (28 px por fila) y reacomoda el panel.
 
 ## [0.22.2] - 2026-12-07
 

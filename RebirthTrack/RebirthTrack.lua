@@ -948,7 +948,6 @@ local function createUI()
   tile("tlRaid", "Interface\\Icons\\INV_Misc_Head_Dragon_01", "tRaid", slash("banda"), 2, -342)
   tile("tlGuild", "Interface\\Icons\\INV_Misc_TabardPVP_01", "tGuild", slash("guild"), 0, -410)
   tile("tlHistory", "Interface\\Icons\\INV_Scroll_03", "tHistory", slash("historial"), 1, -410)
-  tile("tlReserves", "Interface\\Icons\\INV_Misc_Gem_Pearl_04", "tReserves", slash("reservas"), 2, -410)
 
   -- Pie: versión, ayuda y opciones.
   local ft = U.footer(ui, 36)

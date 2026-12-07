@@ -732,34 +732,41 @@ local function build()
   win.rows = {}
 end
 
-local function footerButtons(list)
+-- Pie: si los botones no entran en una fila, pasan a la siguiente y el pie crece (antes se salían
+-- de la ventana, por ejemplo en Grupos).
+local FT_ROW = 28
+local function footerLayout(list, right)
   for _, b in ipairs(win.ftKids) do b:Hide() end
   win.ftKids = {}
-  local x = 10
+  local ww = win.GetWidth and win:GetWidth()
+  local avail = (type(ww) == "number" and ww > 0 and ww or W) - 20
+  local btns, rows, x, row = {}, 1, 0, 1
   for _, it in ipairs(list) do
     local b = U.button(win.ft, it[1], it[2], it[3])
-    b:SetPoint("LEFT", x, 0)
-    if it[4] == false then b:SetEnabled(false) end
-    x = x + b:GetWidth() + 6
-    win.ftKids[#win.ftKids + 1] = b
-  end
-end
-
--- Botones del pie alineados a la derecha (el último, la acción principal, queda en la punta).
-local function footerRight(list)
-  for _, b in ipairs(win.ftKids) do b:Hide() end
-  win.ftKids = {}
-  local x = -10
-  for i = #list, 1, -1 do
-    local it = list[i]
-    local b = U.button(win.ft, it[1], it[2], it[3])
-    b:SetPoint("RIGHT", x, 0)
     if it[4] == false then b:SetEnabled(false) end
     b.tip = it[5]
-    x = x - b:GetWidth() - 6
+    local w = b:GetWidth() or 0
+    if x > 0 and x + w > avail then row, x = row + 1, 0 end
+    btns[#btns + 1] = { b = b, x = x, row = row, w = w }
+    x = x + w + 6
+    rows = row
     win.ftKids[#win.ftKids + 1] = b
   end
+  local h = 36 + (rows - 1) * FT_ROW
+  win.ft:SetHeight(h)
+  win.pane:ClearAllPoints(); win.pane:SetPoint("TOPLEFT", 1, win.top - 31); win.pane:SetPoint("BOTTOMRIGHT", -1, h + 1)
+  -- Alineados a la derecha: cada fila termina en el borde (la acción principal, en la punta).
+  local rowEnd = {}
+  for _, e in ipairs(btns) do rowEnd[e.row] = e.x + e.w end
+  for _, e in ipairs(btns) do
+    local y = -7 - (e.row - 1) * FT_ROW
+    if right then e.b:SetPoint("TOPRIGHT", win.ft, "TOPRIGHT", -10 - (rowEnd[e.row] - e.x - e.w), y)
+    else e.b:SetPoint("TOPLEFT", win.ft, "TOPLEFT", 10 + e.x, y) end
+  end
 end
+local function footerButtons(list) footerLayout(list, false) end
+-- Botones del pie alineados a la derecha (el último, la acción principal, queda en la punta).
+local function footerRight(list) footerLayout(list, true) end
 
 local function rowAt(i, h)
   local r = win.rows[i]
