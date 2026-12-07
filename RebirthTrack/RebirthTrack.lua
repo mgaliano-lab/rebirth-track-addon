@@ -62,6 +62,7 @@ local TEXTS = {
     tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlRolls = "Tiradas", tlRaid = "Banda", tlGuild = "Guild", tlHistory = "Historial", tlReserves = "Reservas", tlProfs = "Profesiones", tlPositions = "Posiciones",
     tlRecruit = "Invitador", tlRanks = "Rangos", tlLink = "Vincular",
     chipLinked = "Vinculado", chipCouncil = "Consejo de botín",
+    tCouncilMine = "Abre la lista de los ítems por los que te piden la intención esta noche, para responder.",
     tCouncilBtn = "Llevás el consejo de botín de este grupo. Abre la herramienta: Alt+clic en un ítem para sumarlo y pedir intenciones; lo que lootees en la instancia brilla en tus bolsas.", tLinked = "Este personaje ya está vinculado a tu usuario en rebirthknights.fun.",
     bLoot = "Consejo de botín", tLoot = "Con botín maestro: mandar tu intención (BiS, Mejora menor o Paso) por lo que pide el looter y, si sos del consejo, elegir a quién va (/rt loot).",
     bPlan = "Plan del personaje", tPlan = "Tu plan del sitio (ruta de profesión, talentos y Legado) contra tu avance real (/rt plan).",
@@ -170,6 +171,7 @@ local TEXTS = {
     tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlRolls = "Rolls", tlRaid = "Raid", tlGuild = "Guild", tlHistory = "History", tlReserves = "Reserves", tlProfs = "Professions", tlPositions = "Positions",
     tlRecruit = "Recruit", tlRanks = "Ranks", tlLink = "Link",
     chipLinked = "Linked", chipCouncil = "Loot council",
+    tCouncilMine = "Opens the list of items you are asked about tonight, to answer.",
     tCouncilBtn = "You run this group's loot council. Opens the tool: Alt+click an item to add it and ask for intentions; what you loot in the instance glows in your bags.", tLinked = "This character is already linked to your user on rebirthknights.fun.",
     bLoot = "Loot council", tLoot = "With master loot: send your intention (BiS, Minor upgrade or Pass) for what the looter asks and, if you're on the council, choose who gets it (/rt loot).",
     bPlan = "Character plan", tPlan = "Your plan from the site (profession route, talents and Legacy) against your real progress (/rt plan).",
@@ -796,8 +798,10 @@ local function refreshUI()
   ui.linked:SetShown(linked); ui.linked:SetLabel(ns.ui.ICON.check .. L("chipLinked")); ui.linked.tip = L("tLinked")
   ui.linked:ClearAllPoints(); ui.linked:SetPoint("LEFT", ui.dun, "RIGHT", 6, 0)
   -- Quien lleva el consejo (botín maestro o líder): entra a la herramienta de reparto.
-  local runner = ns.councilCanRun and ns.councilCanRun() or false
-  ui.council:SetShown(runner); ui.council:SetLabel(L("chipCouncil")); ui.council.tip = L("tCouncilBtn")
+  -- El resto: la lista de lo que le piden.
+  local runner = ns.councilDecides and ns.councilDecides() or false
+  ui.council:SetShown(ns.openCouncilTool and true or false); ui.council:SetLabel(L("chipCouncil"))
+  ui.council.tip = runner and L("tCouncilBtn") or L("tCouncilMine")
   ui.council:ClearAllPoints(); ui.council:SetPoint("LEFT", linked and ui.linked or ui.dun, "RIGHT", 6, 0)
   local n = linked and 2 or 3
   local mw = math.floor((UI_W - 24 - (n - 1) * 6) / n)

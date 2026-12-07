@@ -16,10 +16,13 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 ## [0.22.2] - 2026-12-07
 
 ### Para todos
+- El botón «Consejo de botín» de la ventana principal lo tienen todos. A quien lleva el consejo y a los integrantes les abre la herramienta del consejo; al resto, la lista de los ítems por los que le piden la intención («Mi botín», esta noche).
+- Cuando el botín maestro pide intenciones o recuerda a los que faltan, a quien no es del consejo se le abre esa misma lista para responder.
 - En la ventana del consejo, quien lo lleva tiene el botón «Quitar» para sacar un ítem que se sumó por error. Pide confirmación, a los demás también se les quita y no queda en el registro de la noche.
 
 ### Técnico
 - Nueva línea `lk1` (reparto; n) y mensaje `K`: el ítem queda con `removed` y sin `item`/`award`, así el número no se reusa y todo lo que recorre ítems lo saltea. Lo que llegue después para ese número se ignora. También va en la respuesta a `Q` y a los de fuera del grupo. La web lo entiende desde la 0.12.0.
+- `ns._councilOpenFor(s, n)` (para `P`, `W` y la prueba en grupo) y `ns.openCouncilTool()`: si decide (`councilCanRun`, botín maestro o integrante) abre la ventana del consejo; si no, `ns.openMyLoot("tonight")`. `ns.councilDecides()` elige el tooltip del botón `ui.council`, que ahora se muestra siempre.
 - `P.remove`/`P.confirmRemove` (StaticPopup `RT_COUNCIL_REMOVE`); botón `win.removeBtn` a la izquierda de «Historial».
 
 ## [0.22.1] - 2026-12-07

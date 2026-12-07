@@ -1062,6 +1062,27 @@ do
     assert(rs.sid == "fb2" and rs.items[1] and not rs.items[1].item, "al resto también se le quita")
     LC.onMessage("RTLC", "X;fb2", "RAID", "Lootero-Nightslayer")
   end
+  -- A quien no decide, pedir o recordar le abre la lista de lo que le piden; a un integrante, el consejo.
+  do
+    local oldMy, opened, oldRun = ns.openMyLoot, nil, ns.councilCanRun
+    ns.openMyLoot = function(tab) opened = tab end
+    ns.councilCanRun = function() return false end -- acá no lleva el consejo
+    local G = "Player-6065-0ABE"
+    for _, m in ipairs({ "S;fc3;Lootero-Nightslayer;0;0;0;;;" .. G, "I;fc3;1;item:16866;66;INVTYPE_HEAD;Lootero-Nightslayer;c", "P;fc3;1" }) do
+      LC.onMessage("RTLC", m, "RAID", "Lootero-Nightslayer")
+    end
+    assert(opened == "tonight", "a quien no decide se le abre «Mi botín»: " .. tostring(opened))
+    opened = nil
+    LC.onMessage("RTLC", "W;fc3;1", "RAID", "Lootero-Nightslayer")
+    assert(opened == "tonight", "el recordatorio también")
+    opened = nil
+    LC.onMessage("RTLC", "M;fc3;Roguebash-Nightslayer", "RAID", "Lootero-Nightslayer")
+    LC.onMessage("RTLC", "I;fc3;2;item:16866;66;INVTYPE_HEAD;Lootero-Nightslayer;c", "RAID", "Lootero-Nightslayer")
+    LC.onMessage("RTLC", "P;fc3;2", "RAID", "Lootero-Nightslayer")
+    assert(opened == nil and shownWindow and true, "a un integrante del consejo no se le abre «Mi botín»")
+    LC.onMessage("RTLC", "X;fc3", "RAID", "Lootero-Nightslayer")
+    ns.openMyLoot, ns.councilCanRun = oldMy, oldRun
+  end
   GetNumGroupMembers, GetRaidRosterInfo = gn, gri
   StaticPopupDialogs, StaticPopup_Show = oldDlgs, oldShow
 end

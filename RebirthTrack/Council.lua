@@ -1338,7 +1338,7 @@ local function onMessage(prefix, msg, chan, sender)
     record("lp1", s.ml, s.sid .. ";" .. n)
     if isNew and it.item then
       say(T("askedYou"):format(short(s.mlName), linkOf(it.item)))
-      if refresh then refresh(true, n) end
+      ns._councilOpenFor(s, n)
     end
   elseif kind == "R" and (same(f[3], sender) or fromML) then -- (el botín maestro reenvía las de afuera)
     local it = s.items[tonumber(f[2]) or 0]
@@ -1374,7 +1374,7 @@ local function onMessage(prefix, msg, chan, sender)
     local it = s.items[n]
     if it and it.asked and not it.award and not it.stopped and not it.responses[meFull()] then
       say(T("remindYou"):format(short(s.mlName), linkOf(it.item)))
-      if refresh then refresh(true, n) end
+      ns._councilOpenFor(s, n)
     end
   elseif kind == "V" and fromML then
     local it = s.items[tonumber(f[2]) or 0]
@@ -1635,7 +1635,7 @@ function ns.councilTest(f, sender, force)
     if f[7] == "1" then apply("lo1", "demo-remote", now, { "demo", n }) end
   elseif sub == "ask" then
     say(T("demoGot"):format(short(sender)))
-    if refresh then refresh(true, tonumber(f[3])) end
+    ns._councilOpenFor(current(), tonumber(f[3]))
   end
 end
 
@@ -1952,7 +1952,17 @@ local function statusText(s, it)
 end
 
 -- Botón «Consejo de botín» de la ventana principal.
-function ns.openCouncilTool() refresh(true) end
+-- Quien decide (el que lleva el consejo y los integrantes) ve la herramienta del consejo; el resto,
+-- la lista de lo que le piden («Mi botín», esta noche). Lo mismo cuando le piden o le recuerdan.
+local function decides(s) return ns.councilCanRun() or (s and (isML(s) or isCouncil(s, meFull()))) and true or false end
+function ns.openCouncilTool()
+  if decides(current()) or not ns.openMyLoot then refresh(true) else ns.openMyLoot("tonight") end
+end
+function ns._councilOpenFor(s, n)
+  if decides(s) or not ns.openMyLoot then if refresh then refresh(true, n) end
+  else ns.openMyLoot("tonight") end
+end
+function ns.councilDecides() return decides(current()) end
 function refresh(open, focusN)
   if not win and not open then return end
   createWindow()
