@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.22.3] - 2026-12-07
+
+### Para todos
+- La nota de BiS es de cada ítem: al pasar a otro ítem el campo arranca vacío (o con la nota que ya mandaste por ese ítem), y al volver está lo que habías escrito.
+
+### Técnico
+- `refresh()`: `win.noteKey` (reparto:n) y `win.drafts`; al cambiar de ítem se guarda el borrador y se carga el del nuevo, o la nota de la respuesta propia, o vacío. Responder borra el borrador de ese ítem.
+
 ## [0.22.2] - 2026-12-07
 
 ### Para todos

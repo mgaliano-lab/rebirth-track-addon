@@ -1108,6 +1108,14 @@ do
     LC.onMessage("RTLC", "I;fc3;2;item:16866;66;INVTYPE_HEAD;Lootero-Nightslayer;c", "RAID", "Lootero-Nightslayer")
     LC.onMessage("RTLC", "P;fc3;2", "RAID", "Lootero-Nightslayer")
     assert(opened == nil and shownWindow and true, "a un integrante del consejo no se le abre «Mi botín»")
+    -- La nota es de cada ítem: al pasar a otro no se arrastra.
+    LC.refresh(true, 1)
+    local w = _G.RebirthTrackCouncilFrame
+    w.note:SetText("me falta el casco")
+    LC.refresh(true, 2)
+    assert(w.note:GetText() == "", "en otro ítem la nota arranca vacía: " .. tostring(w.note:GetText()))
+    LC.refresh(true, 1)
+    assert(w.note:GetText() == "me falta el casco", "al volver está lo que había escrito")
     LC.onMessage("RTLC", "X;fc3", "RAID", "Lootero-Nightslayer")
     ns.openMyLoot, ns.councilCanRun = oldMy, oldRun
   end

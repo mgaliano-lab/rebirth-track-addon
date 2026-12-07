@@ -1821,7 +1821,11 @@ local function createWindow()
   for i, k in ipairs(KINDS) do
     local b = U.button(win, T(k), nil, function()
       local s = current()
-      if s then respond(s, win.curN, k, win.note:GetText()); refresh() end
+      if s then
+        respond(s, win.curN, k, win.note:GetText())
+        if win.drafts and win.noteKey then win.drafts[win.noteKey] = nil end
+        refresh()
+      end
     end, { h = RESP_H, min = 96, font = "GameFontNormal" })
     b.resp, b.col = k, rgb(KIND_COLOR[k])
     b.tip = T("tip_" .. k)
@@ -2052,6 +2056,15 @@ function refresh(open, focusN)
     respStyle(b)
     local ok = b.resp == "pass" or v == nil or v == 2 or (v == 1 and b.resp == "upgrade")
     if b.SetEnabled then b:SetEnabled(ok) end
+  end
+  -- La nota es de cada ítem: al cambiar de ítem se guarda lo escrito y se muestra la de este (lo que
+  -- estaba escribiendo, o la que ya mandó, o vacía).
+  local noteKey = has and (s.sid .. ":" .. n) or ""
+  if win.noteKey ~= noteKey then
+    win.drafts = win.drafts or {}
+    if win.noteKey then win.drafts[win.noteKey] = win.note:GetText() end
+    win.noteKey = noteKey
+    win.note:SetText(win.drafts[noteKey] or (mine and mine.note) or "")
   end
   win.note:SetShown(canAnswer and (v == nil or v == 2)); win.noteCount:SetShown(canAnswer and (v == nil or v == 2))
   win.noteCount:SetText(T("noteCount"):format(letters(win.note:GetText() or ""), NOTE_MAX))
