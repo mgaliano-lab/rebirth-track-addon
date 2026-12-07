@@ -290,12 +290,24 @@ ns.onComm.D = onData
 ns.onComm.E = onHello
 
 -- ── Personaje ──────────────────────────────────────────────────────────────────────────
-local function collectPlayer()
+local function collectPlayer(atLogout)
   local g = me()
   if not g then return end
   local _, class = UnitClass("player")
   local race = UnitRace and select(2, UnitRace("player")) or ""
-  local guild = IsInGuild and IsInGuild() and GetGuildInfo("player") or ""
+  local inGuild = IsInGuild and IsInGuild()
+  local guild = inGuild and GetGuildInfo("player") or ""
+  if not guild or guild == "" then
+    -- Al cerrar sesión el juego ya no dice la guild: hasta la 0.19.9 eso anotaba al personaje «sin
+    -- guild» y, desde tus otros personajes y para los demás, desaparecías de las listas (profesiones,
+    -- guild…). Al salir no se toca; salir de la guild de verdad se anota en el momento (PLAYER_GUILD_UPDATE).
+    if atLogout then return end
+    -- Al entrar, el juego dice que estás en una guild antes de saber cuál: se reintenta en unos segundos.
+    if inGuild then
+      if ns.retryPlayer then ns.retryPlayer() end
+      return
+    end
+  end
   put(g, "p1", J(tok(UnitName("player")), tok(ns.selfRealm()), ns.regionCode(), WOW_PROJECT_ID or 0, class or "",
     race or "", UnitLevel("player") or 0, UnitFactionGroup and UnitFactionGroup("player") or "", tok(guild)), true)
 end
@@ -304,9 +316,22 @@ local function collectSkills()
   local g, out = me(), {}
   if not g then return end
   if GetNumSkillLines and GetSkillLineInfo then
+    local folded = false
     for i = 1, GetNumSkillLines() or 0 do
-      local name, header, _, rank, _, _, max = GetSkillLineInfo(i)
+      local name, header, expanded, rank, _, _, max = GetSkillLineInfo(i)
+      if header and not expanded then folded = true end
       if name and not header and rank then out[#out + 1] = tok(name) .. "=" .. rank .. "/" .. (max or 0) end
+    end
+    -- Con un encabezado plegado en la ventana de Habilidades («Profesiones», «Profesiones
+    -- secundarias»…) el juego no lista lo de adentro: se conserva lo anotado antes en vez de borrarlo
+    -- (si no, desaparecías de Minería, Herboristería, Pesca… en la lista de profesiones).
+    local old = folded and store().data[g] and store().data[g].sk1
+    if old then
+      local have = {}
+      for _, e in ipairs(out) do have[e:match("^([^=]+)=")] = true end
+      for nm, v in ((select(4, split4(old))) or ""):gmatch("([^,=]+)=([^,]+)") do
+        if not have[nm] then out[#out + 1] = nm .. "=" .. v end
+      end
     end
   elseif GetProfessions and GetProfessionInfo then
     local p = { GetProfessions() }
@@ -1261,6 +1286,13 @@ local function soon(name, fn, delay)
   end)
 end
 
+local playerRetries = 0
+ns.retryPlayer = function()
+  if playerRetries >= 30 then return end
+  playerRetries = playerRetries + 1
+  soon("player", collectPlayer, 10)
+end
+
 local ON = {
   PLAYER_LOGIN = function()
     -- Hasta la 0.3.1 se anotaban el balance y las bolsas y el banco de cada personaje: ya no (solo
@@ -1281,7 +1313,7 @@ local ON = {
     end
   end,
   PLAYER_LOGOUT = function()
-    pcall(collectPlayer)
+    pcall(collectPlayer, true)
     store().syncAt = time()
   end,
   PLAYER_LEVEL_UP = function() soon("player", collectPlayer) end,

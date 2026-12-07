@@ -13,6 +13,19 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.10] - 2026-12-07
+
+### Para todos
+
+- **Ya no desaparecés de la lista de profesiones**: al cerrar sesión el addon anotaba tu personaje «sin guild», y por eso a veces no te veías desde tus otros personajes (y los demás tampoco te veían hasta que volvías a entrar). Ahora la guild se conserva.
+- Si tenés plegado «Profesiones» en la ventana de Habilidades, ya no se pierden tus profesiones de recolección (Minería, Herboristería, Desuello, Pesca).
+
+### Técnico
+
+- `Collect.lua`: `collectPlayer(atLogout)` no reescribe `p1` sin guild al salir (en `PLAYER_LOGOUT` el juego ya no devuelve la guild; en Forever, los 12 `p1` subidos por su dueño estaban sin guild y los 50 recibidos por el canal la tenían). Al entrar, si `IsInGuild()` pero todavía no hay nombre, reintenta (`ns.retryPlayer`, hasta 30 veces cada 10 s).
+- `Collect.lua`: `collectSkills` conserva lo anotado de los encabezados plegados (GetSkillLineInfo no lista lo de adentro).
+- `Professions.lua`: tus otros personajes (líneas propias, sin «@») cuentan aunque tengan el `p1` sin guild (lo guardado por versiones anteriores).
+
 ## [0.19.9] - 2026-12-07
 
 ### Para todos
