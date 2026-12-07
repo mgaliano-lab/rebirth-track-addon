@@ -20,12 +20,12 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 - Cuando el botín maestro pide intenciones o recuerda a los que faltan, a quien no es del consejo se le abre esa misma lista para responder.
 - En la ventana del consejo, quien lo lleva tiene el botón «Quitar» para sacar un ítem que se sumó por error. Pide confirmación, a los demás también se les quita y no queda en el registro del consejo.
 - El consejo ya no habla de «la noche» sino de la instancia: «Consejo de esta instancia», «Resumen del consejo», «Terminar el consejo», la pestaña «Esta instancia» de Mi botín y «Recordar para las próximas instancias».
-- En la lista de integrantes del consejo, el nombre del botín maestro ya no se encima con el de al lado: va solo en la primera fila y los demás en dos columnas más anchas.
+- La lista de integrantes del consejo muestra a todos uno debajo del otro, con la rueda del mouse para ver más, y la ventana se puede agrandar desde la esquina. El nombre del botín maestro ya no se encima con el de al lado.
 
 ### Técnico
 - Nueva línea `lk1` (reparto; n) y mensaje `K`: el ítem queda con `removed` y sin `item`/`award`, así el número no se reusa y todo lo que recorre ítems lo saltea. Lo que llegue después para ese número se ignora. También va en la respuesta a `Q` y a los de fuera del grupo. La web lo entiende desde la 0.12.0.
 - `ns._councilOpenFor(s, n)` (para `P`, `W` y la prueba en grupo) y `ns.openCouncilTool()`: si decide (`councilCanRun`, botín maestro o integrante) abre la ventana del consejo; si no, `ns.openMyLoot("tonight")`. `ns.councilDecides()` elige el tooltip del botón `ui.council`, que ahora se muestra siempre.
-- Lista de integrantes (`mwin`): 470×600, el botín maestro en su fila y 40 más en dos columnas de 225; etiquetas sin salto de línea y con ancho fijo.
+- Lista de integrantes (`mwin`): una columna virtual (60 filas reusadas, `mwin.off` con `OnMouseWheel`, `mwin.fill()` según el alto) y lo marcado en `mwin.sel` por nombre, así no se pierde al desplazar; «Guardar» toma `mwin.sel`. `U.resizable(mwin, "councilMembers", 340, 360)`; texto `mMore` con el rango visible.
 - `P.remove`/`P.confirmRemove` (StaticPopup `RT_COUNCIL_REMOVE`); botón `win.removeBtn` a la izquierda de «Historial».
 
 ## [0.22.1] - 2026-12-07

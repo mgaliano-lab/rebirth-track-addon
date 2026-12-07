@@ -942,6 +942,28 @@ do
   GetUnitName, GetNumGroupMembers, GetRaidRosterInfo, IsInRaid, UnitName = gun, gn, gri, inr, un
   mw:Hide()
 end
+-- Lista de integrantes: una columna con la rueda del mouse; lo marcado se mantiene al desplazar.
+do
+  local gn, gri = GetNumGroupMembers, GetRaidRosterInfo
+  GetNumGroupMembers = function() return 30 end
+  GetRaidRosterInfo = function(i) if i == 1 then return "Roguebash", 2, 1, 60, "Pícaro", "ROGUE" end return "Miembro" .. i, 0, 1, 60, "Guerrero", "WARRIOR" end
+  local mw = ns.openCouncilMembers()
+  local shown = 0
+  for _, c in ipairs(mw.checks) do if c:IsShown() then shown = shown + 1 end end
+  assert(shown > 3 and shown < 30, "solo las filas que entran: " .. shown)
+  local second = mw.checks[2]
+  local who2 = second.who
+  second.scripts.OnClick(second)
+  mw.scripts.OnMouseWheel(mw, -1)
+  assert(mw.checks[2].who ~= who2, "la rueda desplaza la lista")
+  mw.scripts.OnMouseWheel(mw, 1)
+  assert(mw.checks[2].who == who2 and mw.checks[2]:GetChecked(), "lo marcado sigue marcado al volver")
+  mw.save.scripts.OnClick(mw.save)
+  local found = false
+  for _, c in ipairs(LC.current().council or {}) do if c == who2 then found = true end end
+  assert(found, "se guarda lo marcado: " .. tostring(who2))
+  GetNumGroupMembers, GetRaidRosterInfo = gn, gri
+end
 -- Al pasar a botín maestro (siendo yo el botín maestro) sale un aviso: a la escucha de Alt+clic.
 do
   local said = {}

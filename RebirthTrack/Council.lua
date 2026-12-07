@@ -69,7 +69,7 @@ local TX = {
     deliveredMsg = "Entregado: %s a %s.", noEnchanter = "no hay encantador elegido en las reglas.",
     demoOn = "modo demo: consejo de prueba vacío. Alt+clic en cualquier ítem para sumarlo; en grupo, «Recordar a los que faltan» les abre la ventana a los demás. No se guarda nada. /rt loot demo off para salir.",
     demoOff = "modo demo apagado.",
-    mMl = "(botín maestro)",
+    mMl = "(botín maestro)", mMore = "%d–%d de %d · rueda del mouse para ver más",
     remindAsk = "¿Pedirle la intención por %s a los %d que faltan?\n\n%s", remindYes = "Pedir", remindNo = "Cancelar",
     modeOn = "modo consejo de botín: llevás el consejo. Alt+clic en un ítem (bolsas, cadáver o link) para sumarlo y pedir intenciones.",
     modeOff = "modo consejo de botín apagado.",
@@ -166,7 +166,7 @@ local TX = {
     deliveredMsg = "Delivered: %s to %s.", noEnchanter = "no enchanter picked in the rules.",
     demoOn = "demo mode: an empty test council. Alt+click any item to add it; in a group, «Remind the missing» opens the window for the others. Nothing is saved. /rt loot demo off to leave.",
     demoOff = "demo mode off.",
-    mMl = "(master looter)",
+    mMl = "(master looter)", mMore = "%d–%d of %d · scroll for more",
     remindAsk = "Ask for the intention on %s from the %d missing?\n\n%s", remindYes = "Ask", remindNo = "Cancel",
     modeOn = "loot council mode: you run the council. Alt+click an item (bags, corpse or link) to add it and ask for intentions.",
     modeOff = "loot council mode off.",
@@ -2186,16 +2186,23 @@ function ns.openCouncilMembers()
   local s = current() or openSession()
   if not s or not isML(s) then say(T("notML")); return end
   local U, C = ns.ui, ns.ui.C
+  local ROW, TOP, BOTTOM = 20, -44, 176 -- la lista va de TOP hasta BOTTOM (desde abajo: ajustes y pie)
   if not mwin then
-    mwin = U.window("RebirthTrackCouncilMembersFrame", 470, 600, T("mTitle"), { point = { "CENTER", 120, 40 } })
+    mwin = U.window("RebirthTrackCouncilMembersFrame", 380, 600, T("mTitle"), { point = { "CENTER", 120, 40 } })
+    mwin.sel, mwin.off = {}, 0
+    -- Todos en una columna, con la rueda del mouse; las filas se reusan al desplazar.
     mwin.checks = {}
-    -- El botín maestro solo en la primera fila (su etiqueta es larga); el resto en dos columnas.
-    for i = 1, 41 do
-      local c = U.check(mwin, "", nil)
-      if i == 1 then c:SetPoint("TOPLEFT", 14, -44)
-      else c:SetPoint("TOPLEFT", 14 + ((i - 2) % 2) * 225, -44 - (1 + math.floor((i - 2) / 2)) * 18) end
+    for i = 1, 60 do
+      local c = U.check(mwin, "", function(on, self) if self.who then mwin.sel[full(self.who):lower()] = on end end)
+      c:SetPoint("TOPLEFT", 14, TOP - (i - 1) * ROW)
+      c.fs = U.font(c, "GameFontHighlightSmall", C.text, "LEFT"); c.fs:SetPoint("LEFT", c, "LEFT", 20, 0)
+      if c.fs.SetWordWrap then c.fs:SetWordWrap(false) end
       mwin.checks[i] = c
     end
+    mwin.more = U.font(mwin, "GameFontHighlightSmall", C.muted, "RIGHT")
+    mwin.more:SetPoint("BOTTOMRIGHT", -14, BOTTOM - 14)
+    if mwin.EnableMouseWheel then mwin:EnableMouseWheel(true) end
+    mwin:SetScript("OnMouseWheel", function(_, d) mwin.off = mwin.off - d * 3; mwin.fill() end)
     mwin.remember = U.check(mwin, T("mRemember"), nil)
     mwin.remember:SetPoint("BOTTOMLEFT", 14, 48)
     -- Ajustes de la sesión (se guardan al tocarlos).
@@ -2211,37 +2218,46 @@ function ns.openCouncilMembers()
     mwin.footer = U.footer(mwin, 36)
     mwin.save = U.button(mwin.footer, T("mSave"), "pri", function()
       local names = {}
-      for _, c in ipairs(mwin.checks) do if c:IsShown() and c:GetChecked() and c.who then names[#names + 1] = c.who end end
+      for _, who in ipairs(mwin.list or {}) do
+        if not same(who, s.mlName) and mwin.sel[full(who):lower()] then names[#names + 1] = who end
+      end
       setCouncil(current(), names, mwin.remember:GetChecked())
       mwin:Hide(); refresh()
     end)
     mwin.save:SetPoint("RIGHT", -12, 0)
+    -- Las filas que entran según el alto de la ventana.
+    function mwin.fill()
+      local list, cur = mwin.list or {}, current()
+      local h = mwin.GetHeight and mwin:GetHeight() or 600
+      local w = mwin.GetWidth and mwin:GetWidth() or 380
+      local fit = math.max(3, math.min(#mwin.checks, math.floor(((type(h) == "number" and h or 600) + TOP - BOTTOM - 14) / ROW)))
+      mwin.off = math.max(0, math.min(mwin.off, #list - fit))
+      for i, c in ipairs(mwin.checks) do
+        local who = i <= fit and list[mwin.off + i] or nil
+        c.who = who
+        c:SetShown(who and true or false)
+        if who then
+          local isMl = cur and same(who, cur.mlName)
+          c.fs:SetText(short(who) .. (isMl and ("  " .. hexText(U.HEX.muted, T("mMl"))) or ""))
+          if c.fs.SetWidth and type(w) == "number" then c.fs:SetWidth(math.max(100, w - 60)) end
+          c.text = short(who)
+          local cc = U.classColor(classOf(who) or U.classOf(who))
+          if c.fs.SetTextColor then c.fs:SetTextColor(cc[1], cc[2], cc[3]) end
+          c:SetChecked(isMl or mwin.sel[full(who):lower()] or false)
+          if c.SetEnabled then pcall(c.SetEnabled, c, not isMl) end
+        end
+      end
+      local hidden = #list - fit
+      mwin.more:SetText(hidden > 0 and T("mMore"):format(mwin.off + 1, math.min(#list, mwin.off + fit), #list) or "")
+    end
+    U.resizable(mwin, "councilMembers", 340, 360, function() pcall(mwin.fill) end)
   end
   -- El botín maestro va primero, marcado y fijo: siempre es del consejo.
   local list = { s.mlName }
   for _, who in ipairs(roster()) do if not same(who, s.mlName) then list[#list + 1] = who end end
-  local inCouncil = {}
-  for _, c in ipairs(s.council or {}) do inCouncil[full(c):lower()] = true end
-  for i, c in ipairs(mwin.checks) do
-    local who = list[i]
-    local isMl = who and same(who, s.mlName)
-    c.who = who
-    c:SetShown(who and true or false)
-    if who then
-      local label = short(who) .. (isMl and ("  " .. hexText(U.HEX.muted, T("mMl"))) or "")
-      if not c.fs then
-        c.fs = U.font(c, "GameFontHighlightSmall", C.text, "LEFT"); c.fs:SetPoint("LEFT", c, "LEFT", 20, 0)
-        if c.fs.SetWidth then c.fs:SetWidth(isMl and 400 or 195) end
-        if c.fs.SetWordWrap then c.fs:SetWordWrap(false) end
-      end
-      c.fs:SetText(label)
-      c.text = short(who)
-      local cc = U.classColor(classOf(who) or U.classOf(who))
-      if c.fs.SetTextColor then c.fs:SetTextColor(cc[1], cc[2], cc[3]) end
-      c:SetChecked(isMl or inCouncil[who:lower()] or false)
-      if c.SetEnabled then pcall(c.SetEnabled, c, not isMl) end
-    end
-  end
+  mwin.list, mwin.sel, mwin.off = list, {}, 0
+  for _, c in ipairs(s.council or {}) do mwin.sel[full(c):lower()] = true end
+  mwin.fill()
   mwin.remember:SetChecked(type(saved().councilMembers) == "table")
   for k, c in pairs(mwin.opts) do c:SetChecked(opt(k)) end
   mwin:Show()
