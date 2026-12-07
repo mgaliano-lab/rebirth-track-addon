@@ -923,6 +923,63 @@ assert(ds and ds.sid == "demo" and LC.state.sessions.demo and not next(ds.items)
 assert(ns.councilCanRun(), "en el demo llevo el consejo")
 ns.councilCommand("demo off")
 assert(not LC.state.sessions.demo and #RebirthTrackDB.council == before, "demo apagado, sin guardar")
+-- WoW Forever: «Nombre Apellido». El looter (UnitName da solo «Roguebash») y la lista del grupo
+-- («Roguebash Dwimorberg») son la misma persona: aparece una vez, marcado, y con el nombre completo.
+do
+  local gun, gn, gri, inr = GetUnitName, GetNumGroupMembers, GetRaidRosterInfo, IsInRaid
+  GetUnitName = function(u) if u == "player" or u == "raid1" then return "Roguebash Dwimorberg" end if u == "raid2" then return "Healz Lopez" end end
+  local un = UnitName
+  UnitName = function(u) if u == "raid1" then return "Roguebash" end if u == "raid2" then return "Healz" end return un(u) end
+  IsInRaid = function() return true end
+  GetNumGroupMembers = function() return 2 end
+  GetRaidRosterInfo = function(i) if i == 1 then return "Roguebash Dwimorberg", 2, 1, 60, "Pícaro", "ROGUE" end return "Healz Lopez", 0, 1, 60, "Sacerdote", "PRIEST" end
+  local mw = ns.openCouncilMembers()
+  local shownN, mlRow = 0, nil
+  for _, c in ipairs(mw.checks) do if c:IsShown() then shownN = shownN + 1 end end
+  mlRow = mw.checks[1].shown and mw.checks[1]:GetChecked() and mw.checks[1]
+  assert(shownN == 2, "el looter no aparece dos veces: " .. shownN)
+  assert(mlRow and mlRow.text == "Roguebash Dwimorberg", "con el nombre completo: " .. tostring(mlRow and mlRow.text))
+  GetUnitName, GetNumGroupMembers, GetRaidRosterInfo, IsInRaid, UnitName = gun, gn, gri, inr, un
+  mw:Hide()
+end
+-- Al pasar a botín maestro (siendo yo el botín maestro) sale un aviso: a la escucha de Alt+clic.
+do
+  local said = {}
+  local oldSay = ns.say; ns.say = function(m) said[#said + 1] = m end
+  ns._councilModeOn = nil
+  ns._councilModeCheck()
+  assert(said[1] and said[1]:find("Alt+clic", 1, true), "avisa el modo consejo: " .. tostring(said[1]))
+  ns._councilModeCheck()
+  assert(#said == 1, "no repite el aviso")
+  local m = GetLootMethod; GetLootMethod = function() return "group" end
+  UnitIsGroupLeader = function() return false end
+  ns._councilModeCheck()
+  assert(said[2] and said[2]:find("apagado", 1, true), "y avisa al salir")
+  GetLootMethod = m; UnitIsGroupLeader = function() return true end
+  ns.say = oldSay
+  -- «Recordar»: un cartel con a quiénes; al aceptar se manda.
+  local shownTxt, dlg
+  local oldDlgs, oldShow = StaticPopupDialogs, StaticPopup_Show
+  StaticPopupDialogs = {}; StaticPopup_Show = function(k, txt, _, data) shownTxt = txt; dlg = { k = k, data = data } end
+  local gn, gri = GetNumGroupMembers, GetRaidRosterInfo
+  GetNumGroupMembers = function() return 2 end
+  GetRaidRosterInfo = function(i) if i == 1 then return "Roguebash", 2, 1, 60, "Pícaro", "ROGUE" end return "Faltón", 0, 1, 60, "Guerrero", "WARRIOR" end
+  local s0, nums0 = LC.addItems({ { item = "item:16866", dest = "council" } })
+  LC.ask(s0, nums0)
+  local n0 = nums0[1]
+  do
+    sentAddon = {}
+    ns._councilConfirmRemind(s0, n0)
+    assert(shownTxt and shownTxt:find("faltan", 1, true) and dlg.k == "RT_COUNCIL_REMIND", "cartel antes de recordar")
+    assert(#sentAddon == 0, "sin aceptar no se manda nada")
+    StaticPopupDialogs.RT_COUNCIL_REMIND.OnAccept(nil, dlg.data)
+    local w = false; for _, m in ipairs(sentAddon) do if m[2]:match("^W;") then w = true end end
+    assert(w, "al aceptar se recuerda")
+    assert(shownTxt:find("Faltón", 1, true), "lista a los que faltan")
+  end
+  GetNumGroupMembers, GetRaidRosterInfo = gn, gri
+  StaticPopupDialogs, StaticPopup_Show = oldDlgs, oldShow
+end
 -- Quién lleva el consejo: con botín maestro, el botín maestro; sin él, el líder del grupo o banda.
 do
   local m, lead, grp = GetLootMethod, UnitIsGroupLeader, IsInGroup
@@ -2468,6 +2525,8 @@ do
   local link = "|cffa335ee|Hitem:19019::::::::60:::::|h[Trueno Furia]|h|r"
   fire("CHAT_MSG_RAID", "miren lo que tengo " .. link, "Alguien")
   assert(#R.log() == 0, "un link cualquiera en la banda no es una tirada")
+  fire("CHAT_MSG_RAID_LEADER", "[Rebirth Track] Falta responder por " .. link .. ": Ana", "Lider-Nightslayer")
+  assert(#R.log() == 0, "el aviso del consejo de botín no abre Tiradas")
   fire("CHAT_MSG_RAID_WARNING", link .. " tiren", "Lider-Nightslayer")
   fire("CHAT_MSG_RAID_WARNING", link .. " tiren", "Lider-Nightslayer")
   assert(#R.log() == 1 and R.log()[1].link == link and R.log()[1].by == "Lider", "el aviso repetido es el mismo ítem")

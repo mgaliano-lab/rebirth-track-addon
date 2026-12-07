@@ -13,6 +13,20 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.22.1] - 2026-12-07
+
+### Para todos
+- Arreglado: al pedir intenciones con botín maestro se abría la ventana de Tiradas en vez de la del consejo.
+- En Forever, el botín maestro aparece con su nombre completo y ya no sale repetido en la lista de integrantes. Las respuestas de cada uno se cruzan bien con la lista de la banda.
+- Al pasar a botín maestro, el chat avisa que el addon está en modo consejo de botín y que podés sumar ítems con Alt+clic. Al salir, avisa que volvió a lo normal.
+- «Recordar a los que faltan» pregunta antes y muestra la lista de quiénes faltan.
+
+### Técnico
+- `Rolls.lua`: `onAnnounce` ignora los mensajes con `[Rebirth Track]`, que eran los anuncios del consejo leídos como llamados a tirar.
+- `Council.lua`: en Forever, `full()` arma «Nombre Apellido-reino» con `GetUnitName(u, true)` buscando la unidad por `UnitName` (`withSurname`) e ignora el reino del remitente; `lr1`, `eligible`, `classOf` y la prueba en grupo comparan con esa forma.
+- `ns._councilConfirmRemind`: StaticPopup `RT_COUNCIL_REMIND` con el ítem, la cantidad y hasta 15 nombres; sin StaticPopup recuerda directo.
+- `ns._councilModeCheck`: mensajes `modeOn`/`modeOff` una sola vez por cambio, con `PARTY_LOOT_METHOD_CHANGED`, `GROUP_ROSTER_UPDATE` y `PARTY_LEADER_CHANGED`.
+
 ## [0.22.0] - 2026-12-07
 
 ### Para todos

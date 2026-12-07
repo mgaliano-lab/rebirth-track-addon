@@ -70,6 +70,9 @@ local TX = {
     demoOn = "modo demo: consejo de prueba vacío. Alt+clic en cualquier ítem para sumarlo; en grupo, «Recordar a los que faltan» les abre la ventana a los demás. No se guarda nada. /rt loot demo off para salir.",
     demoOff = "modo demo apagado.",
     mMl = "(botín maestro)",
+    remindAsk = "¿Pedirle la intención por %s a los %d que faltan?\n\n%s", remindYes = "Pedir", remindNo = "Cancelar",
+    modeOn = "modo consejo de botín: llevás el consejo. Alt+clic en un ítem (bolsas, cadáver o link) para sumarlo y pedir intenciones.",
+    modeOff = "modo consejo de botín apagado.",
     altHint = "Alt+clic en un ítem (bolsas, cadáver o link) para sumarlo al consejo.",
     demoSent = "prueba: le abrí la ventana al grupo con %d ítems de mentira. Lo que respondan llega acá.",
     demoAlone = "prueba: no estás en un grupo, así que no hay a quién mandarle la ventana.",
@@ -162,6 +165,9 @@ local TX = {
     demoOn = "demo mode: an empty test council. Alt+click any item to add it; in a group, «Remind the missing» opens the window for the others. Nothing is saved. /rt loot demo off to leave.",
     demoOff = "demo mode off.",
     mMl = "(master looter)",
+    remindAsk = "Ask for the intention on %s from the %d missing?\n\n%s", remindYes = "Ask", remindNo = "Cancel",
+    modeOn = "loot council mode: you run the council. Alt+click an item (bags, corpse or link) to add it and ask for intentions.",
+    modeOff = "loot council mode off.",
     altHint = "Alt+click an item (bags, corpse or link) to add it to the council.",
     demoSent = "test: opened the window for your group with %d fake items. Their answers come back here.",
     demoAlone = "test: you're not in a group, so there's no one to send the window to.",
@@ -253,14 +259,46 @@ local function split(s, sep)
   return out
 end
 local function realm() return (GetNormalizedRealmName and GetNormalizedRealmName()) or (GetRealmName() or ""):gsub("[%s%-']", "") end
--- «Nombre-Reino» siempre con reino (el juego lo omite para el propio).
+-- WoW Forever: el personaje es «Nombre Apellido» (GetUnitName(…, true) y la lista del grupo lo dan
+-- así), pero UnitName y a veces el remitente traen solo «Nombre», y el reino del remitente no
+-- siempre es el propio. Ahí todo nombre se lleva a «Nombre Apellido» (buscando el apellido en el
+-- grupo) y el reino se ignora: si no, el looter y la lista del grupo eran dos personas distintas.
+local function forever()
+  local g = GetUnitName and GetUnitName("player", true)
+  return type(g) == "string" and g:find(" ", 1, true) and true or false
+end
+local function withSurname(n)
+  if n:find(" ", 1, true) or not GetUnitName or not UnitName then return n end
+  local want = n:lower()
+  local function try(u)
+    local un = UnitName(u)
+    if un and un:lower() == want then
+      local g = GetUnitName(u, true)
+      if type(g) == "string" and g:find(" ", 1, true) then return (g:gsub("%-[^%s]*$", "")) end
+    end
+  end
+  local hit = try("player")
+  if hit then return hit end
+  local raid = IsInRaid and IsInRaid()
+  for i = 1, raid and 40 or 4 do
+    hit = try((raid and "raid" or "party") .. i)
+    if hit then return hit end
+  end
+  return n
+end
+-- «Nombre-Reino» siempre con reino (el juego lo omite para el propio). En Forever, «Nombre Apellido-Reino propio».
 local function full(name)
   if not name or name == "" then return "" end
+  if forever() then
+    local base = withSurname((tostring(name):gsub("%-[^%s]*$", "")))
+    return base .. "-" .. realm()
+  end
   if name:find("-", 1, true) then return name end
   return name .. "-" .. realm()
 end
 local function same(a, b) return full(a):lower() == full(b):lower() end
-local function short(name) return (tostring(name or ""):gsub("%-.*", "")) end
+-- Para mostrar: sin el reino y, en Forever, siempre «Nombre Apellido».
+local function short(name) return (full(tostring(name or "")):gsub("%-[^%s]*$", "")) end
 local function meFull() return full(UnitName("player")) end
 local function itemString(link)
   local s = tostring(link or ""):match("(item:[%-%d:]+)")
@@ -291,6 +329,11 @@ end
 local function classOf(name)
   if not UnitClass then return nil end
   if same(name, UnitName("player")) then return select(2, UnitClass("player")) end
+  -- De la lista del grupo (en Forever «Nombre Apellido» no sirve como unidad).
+  for i = 1, (GetNumGroupMembers and GetNumGroupMembers()) or 0 do
+    local rn, _, _, _, _, cls = GetRaidRosterInfo(i)
+    if rn and cls and same(rn, name) then return cls end
+  end
   local ok, _, token = pcall(UnitClass, short(name))
   if ok and token then return token end
   ok, _, token = pcall(UnitClass, name)
@@ -579,9 +622,10 @@ local function apply(kind, owner, at, f)
   elseif kind == "lp1" then
     it.asked = it.asked or at
   elseif kind == "lr1" then
-    local old = it.responses[f[3]]
+    local who = full(f[3])
+    local old = it.responses[who]
     if not old or (old.at or 0) <= at then
-      it.responses[f[3]] = { kind = f[4], delta = tonumber(f[5]), eq = f[6], note = f[7], at = at }
+      it.responses[who] = { kind = f[4], delta = tonumber(f[5]), eq = f[6], note = f[7], at = at }
     end
   elseif kind == "la1" then
     if not it.award or (it.award.at or 0) <= at then
@@ -856,7 +900,7 @@ local function eligible(s, it)
     local v = it.open and 2 or verdict(it.item, p.cls, same(p.name, meFull()))
     if v ~= 0 then
       can[#can + 1] = p.name
-      if not it.responses[p.name] and not same(p.name, s.mlName) then missing[#missing + 1] = p.name end
+      if not it.responses[full(p.name)] and not same(p.name, s.mlName) then missing[#missing + 1] = p.name end
     end
   end
   return can, missing
@@ -894,6 +938,22 @@ local function remind(s, n)
   local names = {}
   for i, m in ipairs(missing) do if i <= 8 then names[i] = short(m) end end
   announce(T("chatMissing"):format(linkOf(it.item), table.concat(names, ", ") .. (#missing > 8 and " …" or "")))
+end
+-- «Recordar a los que faltan»: antes, un cartel con a quiénes se les va a pedir.
+function ns._councilConfirmRemind(s, n)
+  local it = s and s.items[n]
+  if not it then return end
+  local _, missing = eligible(s, it)
+  if #missing == 0 then return end
+  local names = {}
+  for i, m in ipairs(missing) do if i <= 15 then names[i] = short(m) end end
+  local txt = T("remindAsk"):format(linkOf(it.item), #missing, table.concat(names, "\n") .. (#missing > 15 and "\n…" or ""))
+  if not (StaticPopupDialogs and StaticPopup_Show) then remind(s, n); if refresh then refresh() end; return end
+  StaticPopupDialogs.RT_COUNCIL_REMIND = StaticPopupDialogs.RT_COUNCIL_REMIND or {
+    text = "%s", button1 = T("remindYes"), button2 = T("remindNo"), timeout = 0, whileDead = true, hideOnEscape = true,
+    OnAccept = function(self, data) if data then remind(data.s, data.n); if refresh then refresh() end end end,
+  }
+  StaticPopup_Show("RT_COUNCIL_REMIND", txt, nil, { s = s, n = n })
 end
 local function stopAnswers(s, n)
   local it = s and s.items[n]
@@ -1274,6 +1334,15 @@ local function iAmLooter()
 end
 -- Para el botón de la ventana principal: quien lleva el consejo (o el demo de looter).
 function ns.councilCanRun() return demo == "ml" or iAmLooter() end
+-- Al pasar a botín maestro (siendo yo el botín maestro), un aviso en el chat: el addon queda a la
+-- escucha de Alt+clic. Al dejarlo, otro.
+function ns._councilModeCheck()
+  local on = masterLoot() and iAmLooter() or false
+  if on ~= (ns._councilModeOn or false) then
+    ns._councilModeOn = on
+    say(T(on and "modeOn" or "modeOff"))
+  end
+end
 
 local pendingLoot, lootedFrom = {}, {}
 local function onLootOpened()
@@ -1360,7 +1429,7 @@ end
 function ns.councilTest(f, sender, force)
   if f[1] ~= "demo" then return end
   local u = short(sender)
-  if not force and not ((UnitInRaid and UnitInRaid(u)) or (UnitInParty and UnitInParty(u))) then return end
+  if not force and not (unitOf(sender) or (UnitInRaid and UnitInRaid(u)) or (UnitInParty and UnitInParty(u))) then return end
   local sub = f[2]
   if sub == "end" then
     if demo == "remote" then stopDemo() end
@@ -1649,7 +1718,7 @@ local function createWindow()
     for _, n in ipairs(unasked(s)) do if picked[n] then list[#list + 1] = n end end
     ask(s, #list > 0 and list or unasked(s)); picked = {}; refresh()
   end)
-  win.remindBtn = U.button(win.footer, "", nil, function() local s = current(); if s then remind(s, win.curN); refresh() end end)
+  win.remindBtn = U.button(win.footer, "", nil, function() local s = current(); if s and ns._councilConfirmRemind then ns._councilConfirmRemind(s, win.curN) end end)
   win.stopBtn = U.button(win.footer, T("stopAns"), nil, function() local s = current(); if s then stopAnswers(s, win.curN); refresh() end end)
   win.remindBtn.tip, win.stopBtn.tip = T("tipRemind"), T("tipStop")
   win.free = U.button(win.footer, T("free"), nil, function() local s = current(); if s then openToAll(s, win.curN); refresh() end end)
@@ -2532,9 +2601,12 @@ local ON = {
   TRADE_SHOW = function() pcall(onTradeShow) end,
   UI_INFO_MESSAGE = function(a, b) if isTradeDone(a, b) then pcall(onTradeDone) end end,
   -- Cambia quién lleva el consejo: el botón de la ventana principal.
-  GROUP_ROSTER_UPDATE = function() if ns.refreshMain then ns.refreshMain() end end,
-  PARTY_LEADER_CHANGED = function() if ns.refreshMain then ns.refreshMain() end end,
-  PARTY_LOOT_METHOD_CHANGED = function() if ns.refreshMain then ns.refreshMain() end end,
+  GROUP_ROSTER_UPDATE = function() if ns.refreshMain then ns.refreshMain() end; if ns._councilModeCheck then pcall(ns._councilModeCheck) end end,
+  PARTY_LEADER_CHANGED = function() if ns.refreshMain then ns.refreshMain() end; if ns._councilModeCheck then pcall(ns._councilModeCheck) end end,
+  PARTY_LOOT_METHOD_CHANGED = function()
+    if ns.refreshMain then ns.refreshMain() end
+    if ns._councilModeCheck then pcall(ns._councilModeCheck) end
+  end,
   TRADE_CLOSED = function() C_Timer.After(2, function() if trade and #placed == 0 then trade = nil end end) end,
 }
 for e in pairs(ON) do pcall(ef.RegisterEvent, ef, e) end

@@ -184,6 +184,9 @@ local ASK = { "roll", "tir", "rol", "rand", "need", "greed", "nece", "codi" }
 local function onAnnounce(msg, sender, lead)
   local link = tostring(msg or ""):match("|c%x+|Hitem:[^|]+|h%[.-%]|h|r") or tostring(msg or ""):match("|Hitem:[^|]+|h%[.-%]|h")
   if not link then return nil end
+  -- Los avisos del consejo de botín («[Rebirth Track] Falta responder por …») no son pedidos de
+  -- tirada: si no, la ventana de Tiradas se abría sola al pedir o recordar intenciones.
+  if tostring(msg):find("[Rebirth Track]", 1, true) then return nil end
   if not lead then
     local low, ok = tostring(msg):gsub("|H.-|h.-|h", ""):lower(), false
     for _, w in ipairs(ASK) do if low:find(w, 1, true) then ok = true; break end end
