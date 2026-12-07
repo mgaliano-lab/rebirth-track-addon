@@ -17,9 +17,11 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
 ### Para todos
 - Historial de botín: filtros por rareza al lado del buscador (Pobre, Común, Poco común, Raro, Épico, Legendario). De entrada muestra épicos o más; tocá un color para mostrarlo u ocultarlo, y la elección queda guardada. Los conteos de la izquierda siguen al filtro.
+- Modo de prueba (`/rt loot demo`) estando en grupo: «Recordar a los que faltan» le abre la ventana del consejo a la gente del grupo con los ítems de mentira, y lo que responden te llega como en una raid. No se guarda ni se sube nada, y se les cierra cuando salís del demo (o solo, a los 15 minutos).
 
 ### Técnico
 - `Loot.lua`: `itemQuality` (`C_Item.GetItemQualityByID`, si no la 3ª de `GetItemInfo`), `qualities()` en `RebirthTrackDB.lootHistQ` (default `{4,5}`) y `qualityShown`, que se aplica junto con la búsqueda antes de agrupar. Un ítem sin cache se muestra y se refiltra con `GET_ITEM_INFO_RECEIVED`.
+- Prueba con el grupo: mensaje nuevo `T;demo;start|item|ask|end` (los addons viejos lo ignoran). En el demo de looter, `remind()` llama a `ns._councilTestInvite`, que manda con `send(msg, true)` los ítems pedidos sin elegir y suma la gente real del grupo al roster del demo. Quien la recibe (solo de alguien de su grupo) entra en `demo = "remote"`: arma la sesión `demo` con el looter real, no guarda líneas y sus `R` sí salen. Un `S` real o `T;demo;end` la apagan.
 - Botones con borde y fondo del color de la rareza cuando están prendidos (override de `SetKind`, así `OnLeave` no les pisa el estilo).
 
 ## [0.21.3] - 2026-12-07

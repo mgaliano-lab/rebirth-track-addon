@@ -72,8 +72,9 @@ v1⇥CLASE=19dígitos,…⇥consejo⇥desencantar⇥resto⇥q:destino,…⇥enca
 - `/rt loot demo consejo`: lo mismo, pero lo ves como miembro del consejo.
 - `/rt loot demo jugador`: lo ves como alguien a quien le piden intenciones.
 - `/rt loot demo off`: cierra el demo.
+- **Prueba con el grupo:** en el demo de looter, estando en grupo, «Recordar a los que faltan» le abre la ventana a la gente del grupo con los ítems pedidos del demo (mensaje `T`). Responden como en una raid y sus respuestas te llegan; de su lado no se guarda nada y se cierra cuando salís del demo o a los 15 minutos.
 
-El demo no manda nada por el canal, no guarda nada y no abre intercambios.
+El demo no guarda nada ni abre intercambios, y solo manda por el canal la prueba con el grupo.
 
 Fuera del juego: `lua tests/run.lua` prueba la lógica con las funciones del juego simuladas (`tests/wowstub.lua`).
 

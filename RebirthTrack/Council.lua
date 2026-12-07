@@ -69,6 +69,10 @@ local TX = {
     deliveredMsg = "Entregado: %s a %s.", noEnchanter = "no hay encantador elegido en las reglas.",
     demoOn = "modo demo: consejo de mentira solo en tu pantalla, no se manda ni se guarda nada. /rt loot demo off para salir.",
     demoOff = "modo demo apagado.",
+    demoSent = "prueba: le abrí la ventana al grupo con %d ítems de mentira. Lo que respondan llega acá.",
+    demoAlone = "prueba: no estás en un grupo, así que no hay a quién mandarle la ventana.",
+    demoGot = "%s te abre una prueba del consejo de botín: respondé como en una raid (no se guarda nada).",
+    demoTest = "Prueba",
     -- Resumen y cierre (looter)
     sTitle = "Resumen de la noche", sCopy = "Copiar resumen", sEnd = "Terminar la noche", sPending = "Entregas pendientes",
     sNone = "Nada pendiente.", sMore = "… y %d más", sCopyHint = "Ctrl+C para copiar, Esc para cerrar.",
@@ -155,6 +159,10 @@ local TX = {
     deliveredMsg = "Delivered: %s to %s.", noEnchanter = "no enchanter picked in the rules.",
     demoOn = "demo mode: a fake council only on your screen, nothing is sent or saved. /rt loot demo off to leave.",
     demoOff = "demo mode off.",
+    demoSent = "test: opened the window for your group with %d fake items. Their answers come back here.",
+    demoAlone = "test: you're not in a group, so there's no one to send the window to.",
+    demoGot = "%s opens a loot council test for you: answer like in a raid (nothing is saved).",
+    demoTest = "Test",
     sTitle = "Tonight's summary", sCopy = "Copy summary", sEnd = "End the night", sPending = "Pending deliveries",
     sNone = "Nothing pending.", sMore = "… and %d more", sCopyHint = "Ctrl+C to copy, Esc to close.",
     sAfter = "Pending items stay here (/rt loot pending) until delivered. The app uploads everything to the web on logout.",
@@ -678,8 +686,9 @@ function pump()
   end
   C_Timer.After(0.25, pump)
 end
-local function send(msg)
-  if demo or not channel() or #queue >= 600 then return end
+-- En el demo no sale nada, salvo la prueba con el grupo (force) y las respuestas de quien la recibe.
+local function send(msg, force)
+  if (demo and demo ~= "remote" and not force) or not channel() or #queue >= 600 then return end
   queue[#queue + 1] = { msg = msg }
   if not pumping then pumping = true; C_Timer.After(0, pump) end
 end
@@ -846,9 +855,33 @@ local function eligible(s, it)
   end
   return can, missing
 end
+-- Demo como looter y en grupo: «Recordar» le abre la prueba a la gente del grupo con los ítems del
+-- demo (a ellos les llega como «demo jugador»); lo que respondan vuelve acá. Nada se guarda.
+function ns._councilTestInvite(s, n)
+  if not channel() then say(T("demoAlone")); return end
+  -- La gente real del grupo también cuenta en «faltan N».
+  for i = 1, (GetNumGroupMembers and GetNumGroupMembers()) or 0 do
+    local name, _, _, _, _, cls = GetRaidRosterInfo(i)
+    local known = false
+    for _, p in ipairs(demoRoster or {}) do if same(p.name, name or "") then known = true end end
+    if name and demoRoster and not known then demoRoster[#demoRoster + 1] = { name = full(name), cls = cls } end
+  end
+  local msgs, k = { "T;demo;start;" .. tok(s.mlName) }, 0
+  for m, it in pairs(s.items) do
+    if it.item and it.asked and not it.award and not it.stopped and (it.dest or "council") == "council" then
+      k = k + 1
+      msgs[#msgs + 1] = table.concat({ "T;demo;item", m, it.item, it.ilvl or 0, it.equipLoc or "", it.open and 1 or 0 }, ";")
+    end
+  end
+  msgs[#msgs + 1] = "T;demo;ask;" .. (n or 0)
+  for _, m in ipairs(msgs) do send(m, true) end
+  ns._councilTestSent = true
+  say(T("demoSent"):format(k))
+end
 local function remind(s, n)
   local it = s and s.items[n]
   if not it or not isML(s) or not it.asked or it.award or it.stopped then return end
+  if demo then if demo == "ml" then ns._councilTestInvite(s, n) end return end
   local _, missing = eligible(s, it)
   if #missing == 0 then return end
   send("W;" .. s.sid .. ";" .. n)
@@ -1045,8 +1078,10 @@ local function onMessage(prefix, msg, chan, sender)
   local kind, rest = msg:match("^(%u);(.*)$")
   if not kind then return end
   local f = split(rest)
+  if kind == "T" then if ns.councilTest then ns.councilTest(f, sender) end return end
   if kind == "S" then
     local guid = f[8]
+    if demo == "remote" and ns.councilTest then ns.councilTest({ "demo", "end" }, sender, true) end
     if not guid or not guid:match("^Player%-[%w%-]+$") or not same(f[2], sender) then return end
     local isNew = not state.sessions[f[1]]
     record("lc1", guid, table.concat(f, ";", 1, 7))
@@ -1383,9 +1418,42 @@ local function startDemo(role)
 end
 local function stopDemo()
   if not demo then return end
+  if demo == "ml" and ns._councilTestSent then send("T;demo;end", true) end
+  ns._councilTestSent = nil
   demo, demoRoster = nil, nil
   rebuild()
   say(T("demoOff"))
+end
+
+-- La prueba que me abre el looter de mi grupo: un demo con sus ítems, solo en pantalla. Mis respuestas
+-- le llegan a él; no se guarda ni se sube nada. Se apaga cuando él sale del demo o a los 15 minutos.
+function ns.councilTest(f, sender, force)
+  if f[1] ~= "demo" then return end
+  local u = short(sender)
+  if not force and not ((UnitInRaid and UnitInRaid(u)) or (UnitInParty and UnitInParty(u))) then return end
+  local sub = f[2]
+  if sub == "end" then
+    if demo == "remote" then stopDemo() end
+    return
+  end
+  if demo and demo ~= "remote" then return end -- mi propio demo manda
+  local now = time()
+  if sub == "start" then
+    demo, demoRoster = "remote", nil
+    rebuild()
+    apply("lc1", "demo-remote", now, { "demo", sender, 0, 0, 0, T("demoTest"), "" })
+    ns._councilTestAt = now
+    C_Timer.After(900, function() if demo == "remote" and ns._councilTestAt == now then stopDemo() end end)
+  elseif demo ~= "remote" then return
+  elseif sub == "item" then
+    local n = tonumber(f[3]) or 0
+    apply("ld1", "demo-remote", now, { "demo", n, f[4], f[5], f[6], sender, "c" })
+    apply("lp1", "demo-remote", now, { "demo", n })
+    if f[7] == "1" then apply("lo1", "demo-remote", now, { "demo", n }) end
+  elseif sub == "ask" then
+    say(T("demoGot"):format(short(sender)))
+    if refresh then refresh(true, tonumber(f[3])) end
+  end
 end
 
 -- ── Comando /rt loot ──────────────────────────────────────────────────────────────────────

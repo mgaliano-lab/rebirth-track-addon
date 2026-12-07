@@ -927,6 +927,40 @@ assert(LC.myStatus(dj, dj.items[4]):find("tuyo", 1, true), LC.myStatus(dj, dj.it
 assert(LC.myStatus(dj, dj.items[1]):find("no se pidió", 1, true), "lo no pedido es un adelanto")
 assert(ns.councilBadge() == LC.unansweredCount(dj), "el mosaico cuenta lo que falta responder")
 ns.councilCommand("demo off")
+-- Prueba con el grupo: en el demo, «Recordar» le abre la ventana al grupo con los ítems de mentira.
+do
+  local savedN = #RebirthTrackDB.council
+  local function rtlc() local out = {} for _, m in ipairs(sentAddon) do if m[1] == "RTLC" then out[#out + 1] = m[2] end end return out end
+  sentAddon = {}
+  ns.councilCommand("demo")
+  local d = LC.current()
+  LC.remind(d, 2)
+  local got = rtlc()
+  assert(got[1] and got[1]:match("^T;demo;start;"), "manda la prueba: " .. tostring(got[1]))
+  local items = 0
+  for _, m in ipairs(got) do if m:match("^T;demo;item;") then items = items + 1 end end
+  assert(items >= 4 and got[#got] == "T;demo;ask;2", "con los ítems pedidos y el que se recuerda")
+  -- Del otro lado (otro addon): la recibe como «demo jugador», con el looter de verdad.
+  local msgs = got
+  ns.councilCommand("demo off")
+  assert(rtlc()[#rtlc()] == "T;demo;end", "al salir del demo se le cierra al grupo")
+  local oldIn, oldAfter = UnitInParty, C_Timer.After
+  UnitInParty = function(n) return n == "Lootero" end
+  C_Timer.After = function(t, fn) if t < 60 then fn() end end -- el apagado a los 15 min no corre ya
+  sentAddon = {}
+  for _, m in ipairs(msgs) do LC.onMessage("RTLC", m, "PARTY", "Lootero-Nightslayer") end
+  local r = LC.current()
+  assert(r and r.sid == "demo" and r.mlName == "Lootero-Nightslayer" and r.items[2] and r.items[2].asked, "la prueba llega con los ítems pedidos")
+  LC.respond(r, 2, "pass")
+  local back = rtlc()
+  assert(back[1] and back[1]:match("^R;demo;2;.-;pass"), "la respuesta vuelve al looter: " .. tostring(back[1]))
+  assert(#RebirthTrackDB.council == savedN, "la prueba no guarda nada")
+  LC.onMessage("RTLC", "T;demo;start;Intruso", "PARTY", "Intruso-Nightslayer") -- de fuera del grupo: nada
+  assert(LC.current().mlName == "Lootero-Nightslayer", "solo el grupo")
+  LC.onMessage("RTLC", "T;demo;end", "PARTY", "Lootero-Nightslayer")
+  assert(not LC.state.sessions.demo, "se cierra cuando el looter sale")
+  UnitInParty, C_Timer.After = oldIn, oldAfter
+end
 print("consejo de botín OK")
 
 -- Posición: el mapa de la zona y el del continente, compartida por el canal; dentro de una instancia
