@@ -26,6 +26,7 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 - Nueva línea `lk1` (reparto; n) y mensaje `K`: el ítem queda con `removed` y sin `item`/`award`, así el número no se reusa y todo lo que recorre ítems lo saltea. Lo que llegue después para ese número se ignora. También va en la respuesta a `Q` y a los de fuera del grupo. La web lo entiende desde la 0.12.0.
 - `W` abre siempre `refresh(true, n)` (la ventana de responder ese ítem). `ns._councilOpenFor(s, n)` (para `P` y la prueba en grupo) y `ns.openCouncilTool()`: si decide (`councilCanRun`, botín maestro o integrante) abre la ventana del consejo; si no, `ns.openMyLoot("tonight")`. `ns.councilDecides()` elige la etiqueta («Consejo de botín» o «Mi botín», `chipMine`) y el tooltip del botón `ui.council`. `/rt loot` sin argumentos pasa por `ns.openCouncilTool()`. En `refresh()`, quien no decide ve el título `titleMine` y no ve `rulesBtn`.
 - Lista de integrantes (`mwin`): una columna virtual (60 filas reusadas, `mwin.off` con `OnMouseWheel`, `mwin.fill()` según el alto) y lo marcado en `mwin.sel` por nombre, así no se pierde al desplazar; «Guardar» toma `mwin.sel`. `U.resizable(mwin, "councilMembers", 340, 360)`; texto `mMore` con el rango visible.
+- `decides` pasa a `P.decides`: como local, `Council.lua` superaba el tope de 200 variables locales (Lua 5.1/5.4). Para probarlo como en CI: `lua5.4 tests/run.lua`.
 - `P.remove`/`P.confirmRemove` (StaticPopup `RT_COUNCIL_REMOVE`); botón `win.removeBtn` a la izquierda de «Historial».
 
 ## [0.22.1] - 2026-12-07

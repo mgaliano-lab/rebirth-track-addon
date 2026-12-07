@@ -1955,15 +1955,15 @@ end
 -- Botón «Consejo de botín» de la ventana principal.
 -- Quien decide (el que lleva el consejo y los integrantes) ve la herramienta del consejo; el resto,
 -- la lista de lo que le piden («Mi botín», esta noche). Lo mismo cuando le piden o le recuerdan.
-local function decides(s) return ns.councilCanRun() or (s and (isML(s) or isCouncil(s, meFull()))) and true or false end
+function P.decides(s) return ns.councilCanRun() or (s and (isML(s) or isCouncil(s, meFull()))) and true or false end
 function ns.openCouncilTool()
-  if decides(current()) or not ns.openMyLoot then refresh(true) else ns.openMyLoot("tonight") end
+  if P.decides(current()) or not ns.openMyLoot then refresh(true) else ns.openMyLoot("tonight") end
 end
 function ns._councilOpenFor(s, n)
-  if decides(s) or not ns.openMyLoot then if refresh then refresh(true, n) end
+  if P.decides(s) or not ns.openMyLoot then if refresh then refresh(true, n) end
   else ns.openMyLoot("tonight") end
 end
-function ns.councilDecides() return decides(current()) end
+function ns.councilDecides() return P.decides(current()) end
 function refresh(open, focusN)
   if not win and not open then return end
   createWindow()
