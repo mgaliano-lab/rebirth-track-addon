@@ -22,7 +22,7 @@ local TEXTS = {
     title = "Tiradas", myRes = "Mis reservas", resBy = "reservado:", none = "Todavía no hubo tiradas esta noche. Cuando se tire un ítem (Necesidad/Codicia o /roll) aparece acá con quién ganó.",
     roll = "Tirar", rollTip = "Tira los dados (/roll 1-100)", auto = "Abrir sola", autoTip = "Abre esta ventana cuando empieza una tirada (estando en grupo).",
     clear = "Limpiar", loose = "Tiradas sueltas", open = "en curso", passed = "todos pasaron", unknown = "sin resultado",
-    won = "→ %s", tie = "empate: %s", rep = "otra vez", night = "Esta noche: %d ítems",
+    won = "→ %s", tie = "empate: %s", rep = "otra vez", more = "… y %d tiradas más (en el tooltip)", night = "Esta noche: %d ítems",
     need = "Nec.", greed = "Cod.", pass = "Paso", by = "anunciado por %s",
     choice = { n = "Necesidad", g = "Codicia", d = "Desencantar", t = "Transfig.", p = "Paso", a = "Paso" },
     tile = "Tiradas",
@@ -39,7 +39,7 @@ local TEXTS = {
     myRes = "My reserves", resBy = "reserved:", title = "Rolls", none = "No rolls yet tonight. When an item is rolled (Need/Greed or /roll) it shows up here with the winner.",
     roll = "Roll", rollTip = "Roll the dice (/roll 1-100)", auto = "Auto-open", autoTip = "Opens this window when a roll starts (while in a group).",
     clear = "Clear", loose = "Loose rolls", open = "rolling", passed = "everyone passed", unknown = "no result",
-    won = "→ %s", tie = "tie: %s", rep = "again", night = "Tonight: %d items",
+    won = "→ %s", tie = "tie: %s", rep = "again", more = "… and %d more rolls (see the tooltip)", night = "Tonight: %d items",
     need = "Need", greed = "Greed", pass = "Pass", by = "announced by %s",
     choice = { n = "Need", g = "Greed", d = "Disenchant", t = "Transmog", p = "Pass", a = "Pass" },
     tile = "Rolls",
@@ -223,8 +223,11 @@ local function doRoll() local f = rawget(_G, "RandomRoll") or (C_RandomRoll and 
 local function lootRoll(e, kind) if e.rollID and RollOnLoot then RollOnLoot(e.rollID, kind) end end
 
 -- ── Ventana ────────────────────────────────────────────────────────────────────────────
-local WIN_W, WIN_H, ROW_H, MAX_ROWS = 500, 33 + 8 * 46 + 52, 46, 20
-local ROWS = 8 -- las que entran según el alto (la ventana se agranda desde abajo a la derecha)
+-- Cada ítem es una tarjeta: arriba el ítem y el resultado, abajo una tirada por renglón (lista hacia
+-- abajo, no un renglón que se estira de costado). La tarjeta crece con las tiradas; entran las que
+-- caben en el alto de la ventana (que se agranda desde abajo a la derecha) y la rueda pasa de ítem.
+local WIN_W, WIN_H, MAX_CARDS, LINE_H, MAX_LINES = 500, 33 + 440 + 44, 20, 14, 25
+local HEAD_H, MIN_H = 28, 46
 local win, offset = nil, 0
 
 local function colorName(who)
@@ -238,7 +241,8 @@ local function when(at, full)
   if full then return date("%d/%m/%Y %H:%M:%S", at) end
   return (date("%d/%m", at) ~= date("%d/%m") and (date("%d/%m", at) .. " ") or "") .. date("%H:%M", at)
 end
--- Las tiradas en el orden en que se hicieron (la última, resaltada), cada una con su hora.
+-- Las tiradas en el orden en que se hicieron (la última, resaltada), cada una con su hora: un renglón
+-- por tirada.
 local function summary(e, full)
   local U = ns.ui
   local out = {}
@@ -257,21 +261,28 @@ local function summary(e, full)
       out[#out + 1] = t .. colorName(c.w) .. num .. tail
     end
   end
-  return table.concat(out, " · ")
+  return out
 end
 
 local function create()
   local U = ns.ui
   win = U.window("RebirthTrackRollsFrame", WIN_W, WIN_H, "", { point = { "CENTER", 320, 40 } })
   win.rows = {}
-  for i = 1, MAX_ROWS do
-    local r = U.row(win, ROW_H, i)
-    r:SetPoint("TOPLEFT", 1, win.top - (i - 1) * ROW_H); r:SetPoint("TOPRIGHT", -1, win.top - (i - 1) * ROW_H)
-    r.ic = U.icon(r, 32); r.ic:SetPoint("LEFT", 10, 0)
+  for i = 1, MAX_CARDS do
+    local r = U.row(win, MIN_H, i)
+    r.ic = U.icon(r, 32); r.ic:SetPoint("TOPLEFT", 10, -7)
     r.t1 = U.font(r, "GameFontNormal", U.C.text, "LEFT"); r.t1:SetPoint("TOPLEFT", 50, -7); r.t1:SetPoint("RIGHT", r, "RIGHT", -200, 0); r.t1:SetHeight(16)
     r.win = U.font(r, "GameFontNormal", U.C.green, "RIGHT"); r.win:SetPoint("TOPRIGHT", -12, -7); r.win:SetSize(180, 16)
     r.t2 = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.t2:SetPoint("TOPLEFT", 50, -27); r.t2:SetPoint("RIGHT", r, "RIGHT", -20, 0); r.t2:SetHeight(14)
-    for _, fs in ipairs({ r.t1, r.win, r.t2 }) do
+    r.lines = {}
+    for j = 1, MAX_LINES do
+      local fs = U.font(r, "GameFontHighlightSmall", U.C.text, "LEFT"); fs:SetHeight(LINE_H)
+      fs:SetPoint("RIGHT", r, "RIGHT", -20, 0)
+      r.lines[j] = fs
+    end
+    local all = { r.t1, r.win, r.t2 }
+    for _, fs in ipairs(r.lines) do all[#all + 1] = fs end
+    for _, fs in ipairs(all) do
       if fs.SetWordWrap then fs:SetWordWrap(false) end
       if fs.SetMaxLines then fs:SetMaxLines(1) end
     end
@@ -290,8 +301,7 @@ local function create()
       if e.link and GameTooltip.SetHyperlink then GameTooltip:SetHyperlink(e.link) else GameTooltip:AddLine(T("loose"), 1, 1, 1) end
       if e.by then GameTooltip:AddLine(T("by"):format(e.by), 0.6, 0.6, 0.6) end
       GameTooltip:AddLine(when(e.at, true), 0.6, 0.6, 0.6)
-      local all = summary(e, true) -- en orden, con fecha y hora completas
-      if all ~= "" then GameTooltip:AddLine((all:gsub(" · ", "\n")), 1, 1, 1, true) end
+      for _, line in ipairs(summary(e, true)) do GameTooltip:AddLine(line, 1, 1, 1) end -- en orden, con fecha y hora completas
       GameTooltip:Show()
     end
     win.rows[i] = r
@@ -310,11 +320,7 @@ local function create()
   win.night = U.font(ft, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.night:SetPoint("LEFT", win.resBtn, "RIGHT", 10, 0)
   win.clearBtn = U.button(ft, "", "dng", function() db().rollsLog = {}; offset = 0; refresh() end)
   win.clearBtn:SetPoint("RIGHT", -24, 0)
-  U.resizable(win, "rolls", 420, 33 + 3 * ROW_H + 52, function(f)
-    ROWS = math.max(1, math.min(MAX_ROWS, math.floor(((f:GetHeight() or WIN_H) - 33 - 44) / ROW_H)))
-    if refresh then pcall(refresh) end
-  end)
-  ROWS = math.max(1, math.min(MAX_ROWS, math.floor(((win:GetHeight() or WIN_H) - 33 - 44) / ROW_H)))
+  U.resizable(win, "rolls", 420, 33 + 3 * MIN_H + 52, function() if refresh then pcall(refresh) end end)
 end
 
 function refresh()
@@ -333,11 +339,15 @@ function refresh()
   local items = 0
   for _, e in ipairs(list) do if e.link then items = items + 1 end end
   win.night:SetText(T("night"):format(items))
-  offset = math.max(0, math.min(offset, #list - ROWS))
+  offset = math.max(0, math.min(offset, #list - 1))
+  local room = ((win.GetHeight and win:GetHeight()) or WIN_H) - 33 - 44 -- alto para las tarjetas
+  local y = 0
   win.empty:SetShown(#list == 0); win.empty:SetText(T("none"))
   for i, r in ipairs(win.rows) do
-    local e = i <= ROWS and list[i + offset] or nil
+    local e = list[i + offset]
+    if y < 0 then e = nil end -- ya no entra: la de antes llenó la ventana
     r.e = e
+    local lines = e and summary(e) or {}
     r:SetShown(e and true or false)
     if e then
       if e.item then r.ic:SetItem(e.item) else r.ic:SetItem(nil, nil, "Interface\\Buttons\\UI-GroupLoot-Dice-Up") end
@@ -356,7 +366,7 @@ function refresh()
       else res = "|cff" .. U.HEX.muted .. T("unknown") .. "|r" end
       r.win:SetText(res)
       local rnames = rlist and ns.loot.reservedNames(e.item)
-      r.t2:SetText((rnames and ("|cff" .. U.HEX.muted .. T("resBy") .. "|r " .. rnames .. (summary(e) ~= "" and " · " or "")) or "") .. summary(e))
+      r.t2:SetText(rnames and ("|cff" .. U.HEX.muted .. T("resBy") .. "|r " .. rnames) or "")
       local st = e.k == "ml" and ns.councilRoundState and ns.councilRoundState(e.sid, e.n, e.round)
       if e.k == "ml" and e.who then
         local names = {}
@@ -364,7 +374,7 @@ function refresh()
         local left = 0
         if st then for _, w in ipairs(e.who) do if st.by[w] == nil then left = left + 1 end end end
         local head = T("mlOnly"):format(table.concat(names, ", ")) .. ((open and left > 0) and (" · " .. T("mlLeft"):format(left)) or "")
-        r.t2:SetText("|cff" .. U.HEX.muted .. head .. "|r" .. (summary(e) ~= "" and (" · " .. summary(e)) or ""))
+        r.t2:SetText("|cff" .. U.HEX.muted .. head .. "|r")
       end
       local rollBtns = open and (e.k == "roll" or (e.k == "ml" and (not st or st.canRoll)))
       local lootBtns = open and e.k == "loot" and e.rollID ~= nil
@@ -372,7 +382,30 @@ function refresh()
       r.need:SetShown(lootBtns); r.greed:SetShown(lootBtns); r.pass:SetShown(lootBtns)
       -- Con botones a la derecha, el resultado se corre a la línea de abajo (no se pisan).
       r.win:SetShown(not (rollBtns or lootBtns))
-      if (rollBtns or lootBtns) and e.k ~= "ml" then r.t2:SetText(res .. (summary(e) ~= "" and (" · " .. summary(e)) or "")) end
+      if (rollBtns or lootBtns) and e.k ~= "ml" then r.t2:SetText(res .. ((r.t2:GetText() or "") ~= "" and (" · " .. r.t2:GetText()) or "")) end
+      -- Las tiradas, una por renglón debajo del título (y del renglón de info si lo hay).
+      local hasInfo = (r.t2:GetText() or "") ~= ""
+      r.t2:SetShown(hasInfo)
+      local top = -HEAD_H - (hasInfo and 16 or 0)
+      local nl = #lines
+      for j, fs in ipairs(r.lines) do
+        local text = lines[j]
+        if j == MAX_LINES and nl > MAX_LINES then text = "|cff" .. U.HEX.muted .. T("more"):format(nl - MAX_LINES + 1) .. "|r" end
+        if text then
+          fs:ClearAllPoints(); fs:SetPoint("TOPLEFT", r, "TOPLEFT", 50, top - (j - 1) * LINE_H); fs:SetPoint("RIGHT", r, "RIGHT", -20, 0)
+          fs:SetText(text)
+        end
+        fs:SetShown(text and true or false)
+      end
+      -- La tarjeta crece con sus tiradas; si no entra (y no es la primera), se corta acá.
+      local h = math.max(MIN_H, -top + math.min(nl, MAX_LINES) * LINE_H + 6)
+      if i > 1 and y + h > room then
+        r.e = nil; r:Hide(); y = -1
+      else
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 1, win.top - y); r:SetPoint("TOPRIGHT", -1, win.top - y)
+        r:SetHeight(h); r.y, r.h = y, h; y = y + h
+      end
     end
   end
 end
