@@ -19,6 +19,7 @@ assert(loadfile("RebirthTrack/Positions.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Recruit.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Plan.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Council.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/LootGlow.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Requests.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Events.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Rolls.lua"))("RebirthTrack", ns)
@@ -754,13 +755,17 @@ assert(s.items[5].award.how == "self" and s.items[5].delivered and s.items[6].aw
 assert(not s.items[4].award and s.items[4].dest == "council", "siempre al consejo")
 assert(#LC.unasked(s) == 4 and not s.items[1].asked, "nada pedido todavía")
 
--- Pedir intenciones: Shift+clic sobre el ítem (bolsas o cadáver) o desde la ventana.
+-- Pedir intenciones: Alt+clic sobre el ítem (bolsas o cadáver) o desde la ventana. Mayús+Alt no.
+function IsAltKeyDown() return true end
 function IsShiftKeyDown() return true end
 LC.shiftClick(ITEMS[19019][2])
-assert(s.items[1].asked and #lc("^lp1;") == 1 and #sentLC("P") == 1, "Shift+clic pide por ese ítem")
+assert(not s.items[1].asked, "Mayús+Alt+clic no hace nada (Mayús es el link al chat)")
+IsShiftKeyDown = nil
+LC.shiftClick(ITEMS[19019][2])
+assert(s.items[1].asked and #lc("^lp1;") == 1 and #sentLC("P") == 1, "Alt+clic pide por ese ítem")
 LC.shiftClick("|cffa335ee|Hitem:16830::::::::60:::::|h[Brazales de cuero]|h|r") -- de las bolsas: se suma y se pide
 assert(s.items[7] and s.items[7].asked and s.items[7].dest == "council", "lo de las bolsas también")
-IsShiftKeyDown = nil
+IsAltKeyDown = nil
 LC.refresh(true, 2)
 click("Pedir todos (3)")
 assert(s.items[2].asked and s.items[3].asked and s.items[4].asked, "pedir todos")
@@ -904,29 +909,51 @@ do -- la ventana de reglas abre achicada si no entra en la pantalla (y respeta l
   UIParent.GetWidth, UIParent.GetHeight = gw, gh
 end
 ns.openLootRules(); click("Guardar")
-ns.openCouncilMembers()
+do
+  local mw = ns.openCouncilMembers()
+  local first = mw.checks[1]
+  assert(first.who and LC.current() and first.who == LC.current().mlName and first:GetChecked(), "el botín maestro, primero y marcado")
+end
 UnitName = realUnitName; GetNumGroupMembers = function() return 0 end
--- Modo demo: un consejo de mentira con todos los estados; no se guarda ni se manda nada.
-local before, sentBefore = #RebirthTrackDB.council, #(sentAddon or {})
+-- Modo demo: un consejo de prueba vacío, que se llena con Alt+clic; no se guarda nada.
+local before = #RebirthTrackDB.council
 ns.councilCommand("demo")
 local ds = LC.current()
-assert(ds and ds.sid == "demo" and LC.state.sessions.demo, "demo abierto")
-local nAw, nDel = 0, 0
-for _, it in pairs(ds.items) do if it.award then nAw = nAw + 1 end; if it.delivered then nDel = nDel + 1 end end
-assert(#LC.unasked(ds) == 1 and nAw == 5 and nDel == 3, "demo: sin pedir, elegidos, entregados y pendiente")
-assert(ds.items[2].responses and next(ds.items[2].responses), "demo: respuestas")
-LC.ask(ds, LC.unasked(ds))
-assert(#RebirthTrackDB.council == before and #(sentAddon or {}) == sentBefore, "demo no guarda ni manda")
+assert(ds and ds.sid == "demo" and LC.state.sessions.demo and not next(ds.items), "demo abierto y vacío")
+assert(ns.councilCanRun(), "en el demo llevo el consejo")
 ns.councilCommand("demo off")
-assert(not LC.state.sessions.demo, "demo apagado")
--- Demo como jugador: lo pendiente es para mí y sale «¡Es tuyo!»; «Mi botín» muestra el estado.
-ns.councilCommand("demo jugador")
-local dj = LC.state.sessions.demo
-assert(dj.items[4].award and dj.items[4].award.to == LC.current().items[4].award.to, "demo jugador")
-assert(LC.myStatus(dj, dj.items[4]):find("tuyo", 1, true), LC.myStatus(dj, dj.items[4]))
-assert(LC.myStatus(dj, dj.items[1]):find("no se pidió", 1, true), "lo no pedido es un adelanto")
-assert(ns.councilBadge() == LC.unansweredCount(dj), "el mosaico cuenta lo que falta responder")
-ns.councilCommand("demo off")
+assert(not LC.state.sessions.demo and #RebirthTrackDB.council == before, "demo apagado, sin guardar")
+-- Quién lleva el consejo: con botín maestro, el botín maestro; sin él, el líder del grupo o banda.
+do
+  local m, lead, grp = GetLootMethod, UnitIsGroupLeader, IsInGroup
+  GetLootMethod = function() return "group" end
+  UnitIsGroupLeader = function() return true end
+  assert(ns.councilCanRun(), "sin botín maestro, el líder lleva el consejo")
+  UnitIsGroupLeader = function() return false end
+  assert(not ns.councilCanRun(), "sin botín maestro, el que no es líder no")
+  IsInGroup = function() return false end; UnitIsGroupLeader = function() return true end
+  assert(not ns.councilCanRun(), "solo no hay consejo")
+  GetLootMethod, UnitIsGroupLeader, IsInGroup = m, lead, grp
+end
+-- Brillo en las bolsas: lo saqueado en la instancia brilla para quien lleva el consejo, hasta sumarlo.
+do
+  local cc = C_Container
+  C_Container = { GetContainerItemID = function(b, sl) return sl == 1 and 19019 or 5 end }
+  local G = ns._lootGlow
+  ns.lootGlowAdd(19019)
+  local b1, b2 = CreateFrame("Button"), CreateFrame("Button")
+  G.decorate(b1, 0, 1); G.decorate(b2, 0, 2)
+  assert(b1.rtGlow and b1.rtGlow:IsShown() and not b2.rtGlow, "brilla lo saqueado y nada más")
+  local lead = UnitIsGroupLeader; local m = GetLootMethod
+  GetLootMethod = function() return "group" end; UnitIsGroupLeader = function() return false end
+  G.decorate(b1, 0, 1)
+  assert(not b1.rtGlow:IsShown(), "a quien no lleva el consejo no le brilla")
+  GetLootMethod, UnitIsGroupLeader = m, lead
+  RebirthTrackDB.lootGlow[19019] = time() - 7300
+  G.decorate(b1, 0, 1)
+  assert(not b1.rtGlow:IsShown() and not RebirthTrackDB.lootGlow[19019], "pasadas las 2 h deja de brillar")
+  C_Container = cc
+end
 -- Prueba con el grupo: en el demo, «Recordar» le abre la ventana al grupo con los ítems de mentira.
 do
   local savedN = #RebirthTrackDB.council
@@ -934,20 +961,24 @@ do
   sentAddon = {}
   ns.councilCommand("demo")
   local d = LC.current()
-  -- Mayús+clic sobre cualquier ítem en el demo de looter: entra al consejo de prueba, pedido.
-  local oldShift, oldChat = IsShiftKeyDown, ChatEdit_GetActiveWindow
-  IsShiftKeyDown, ChatEdit_GetActiveWindow = function() return true end, function() return nil end
-  local nBefore = 0; for _ in pairs(d.items) do nBefore = nBefore + 1 end
+  -- Alt+clic sobre cualquier ítem en el demo de looter: entra al consejo de prueba, pedido, y deja de brillar.
+  ns.lootGlowAdd(4306)
+  IsAltKeyDown = function() return true end
   LC.shiftClick("|cff1eff00|Hitem:4306::::::::60:::::|h[Paño de seda]|h|r")
-  local added; for _, it in pairs(d.items) do if tostring(it.item):match("^item:4306") then added = it end end
-  assert(added and added.asked, "Mayús+clic en el demo suma el ítem al consejo de prueba")
-  IsShiftKeyDown, ChatEdit_GetActiveWindow = oldShift, oldChat
+  LC.shiftClick("|cffa335ee|Hitem:18048::::::::60:::::|h[Martillo de maestro forjador]|h|r")
+  IsAltKeyDown = nil
+  assert(d.items[1] and d.items[1].asked and tostring(d.items[1].item):match("^item:4306") and d.items[2].asked, "Alt+clic en el demo suma al consejo de prueba")
+  assert(not ns._lootGlow.marks()[4306], "lo que se suma al consejo deja de brillar")
+  local asked1 = false
+  for _, m in ipairs(rtlc()) do if m == "T;demo;ask;1" then asked1 = true end end
+  assert(asked1, "pedir intenciones en el demo ya le abre la ventana al grupo")
+  sentAddon = {}
   LC.remind(d, 2)
   local got = rtlc()
   assert(got[1] and got[1]:match("^T;demo;start;"), "manda la prueba: " .. tostring(got[1]))
   local items = 0
   for _, m in ipairs(got) do if m:match("^T;demo;item;") then items = items + 1 end end
-  assert(items >= 4 and got[#got] == "T;demo;ask;2", "con los ítems pedidos y el que se recuerda")
+  assert(items == 2 and got[#got] == "T;demo;ask;2", "con los ítems pedidos y el que se recuerda")
   -- Del otro lado (otro addon): la recibe como «demo jugador», con el looter de verdad.
   local msgs = got
   ns.councilCommand("demo off")
@@ -961,6 +992,8 @@ do
   assert(r and r.sid == "demo" and r.mlName == "Lootero-Nightslayer" and r.items[2] and r.items[2].asked, "la prueba llega con los ítems pedidos")
   LC.respond(r, 2, "pass")
   local back = rtlc()
+  LC.onMessage("RTLC", "T;demo;start;Lootero-Nightslayer", "PARTY", "Lootero-Nightslayer")
+  assert(LC.current().items[2] and next(LC.current().items[2].responses), "si el looter pide más, no se borra lo respondido")
   assert(back[1] and back[1]:match("^R;demo;2;.-;pass"), "la respuesta vuelve al looter: " .. tostring(back[1]))
   assert(#RebirthTrackDB.council == savedN, "la prueba no guarda nada")
   LC.onMessage("RTLC", "T;demo;start;Intruso", "PARTY", "Intruso-Nightslayer") -- de fuera del grupo: nada

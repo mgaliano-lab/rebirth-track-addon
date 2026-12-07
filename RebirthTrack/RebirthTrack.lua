@@ -61,7 +61,8 @@ local TEXTS = {
     stOn = "Registrando", stOff = "Registro apagado",
     tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlRolls = "Tiradas", tlRaid = "Banda", tlGuild = "Guild", tlHistory = "Historial", tlReserves = "Reservas", tlProfs = "Profesiones", tlPositions = "Posiciones",
     tlRecruit = "Invitador", tlRanks = "Rangos", tlLink = "Vincular",
-    chipLinked = "Vinculado", tLinked = "Este personaje ya está vinculado a tu usuario en rebirthknights.fun.",
+    chipLinked = "Vinculado", chipCouncil = "Consejo de botín",
+    tCouncilBtn = "Llevás el consejo de botín de este grupo. Abre la herramienta: Alt+clic en un ítem para sumarlo y pedir intenciones; lo que lootees en la instancia brilla en tus bolsas.", tLinked = "Este personaje ya está vinculado a tu usuario en rebirthknights.fun.",
     bLoot = "Consejo de botín", tLoot = "Con botín maestro: mandar tu intención (BiS, Mejora menor o Paso) por lo que pide el looter y, si sos del consejo, elegir a quién va (/rt loot).",
     bPlan = "Plan del personaje", tPlan = "Tu plan del sitio (ruta de profesión, talentos y Legado) contra tu avance real (/rt plan).",
     bRanks = "Rangos (oficiales)", tRanksBtn = "Aplicar los rangos de la guild que sugiere el sitio (/rt rangos).",
@@ -168,7 +169,8 @@ local TEXTS = {
     stOn = "Recording", stOff = "Logging off",
     tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlRolls = "Rolls", tlRaid = "Raid", tlGuild = "Guild", tlHistory = "History", tlReserves = "Reserves", tlProfs = "Professions", tlPositions = "Positions",
     tlRecruit = "Recruit", tlRanks = "Ranks", tlLink = "Link",
-    chipLinked = "Linked", tLinked = "This character is already linked to your user on rebirthknights.fun.",
+    chipLinked = "Linked", chipCouncil = "Loot council",
+    tCouncilBtn = "You run this group's loot council. Opens the tool: Alt+click an item to add it and ask for intentions; what you loot in the instance glows in your bags.", tLinked = "This character is already linked to your user on rebirthknights.fun.",
     bLoot = "Loot council", tLoot = "With master loot: send your intention (BiS, Minor upgrade or Pass) for what the looter asks and, if you're on the council, choose who gets it (/rt loot).",
     bPlan = "Character plan", tPlan = "Your plan from the site (profession route, talents and Legacy) against your real progress (/rt plan).",
     bRanks = "Ranks (officers)", tRanksBtn = "Apply the guild ranks the site suggests (/rt ranks).",
@@ -793,6 +795,10 @@ local function refreshUI()
   local linked = isLinked()
   ui.linked:SetShown(linked); ui.linked:SetLabel(ns.ui.ICON.check .. L("chipLinked")); ui.linked.tip = L("tLinked")
   ui.linked:ClearAllPoints(); ui.linked:SetPoint("LEFT", ui.dun, "RIGHT", 6, 0)
+  -- Quien lleva el consejo (botín maestro o líder): entra a la herramienta de reparto.
+  local runner = ns.councilCanRun and ns.councilCanRun() or false
+  ui.council:SetShown(runner); ui.council:SetLabel(L("chipCouncil")); ui.council.tip = L("tCouncilBtn")
+  ui.council:ClearAllPoints(); ui.council:SetPoint("LEFT", linked and ui.linked or ui.dun, "RIGHT", 6, 0)
   local n = linked and 2 or 3
   local mw = math.floor((UI_W - 24 - (n - 1) * 6) / n)
   for i, t in ipairs(ui.meTiles) do
@@ -924,6 +930,8 @@ local function createUI()
   -- Ya vinculado: sin «Vincular» (Plan y Banco ocupan la fila) y la etiqueta «✓ Vinculado».
   ui.linked = U.button(ui.body, "", "on", nil)
   ui.linked:SetPoint("LEFT", ui.dun, "RIGHT", 6, 0)
+  ui.council = U.button(ui.body, "", "pri", function() if ns.openCouncilTool then ns.openCouncilTool() end end)
+  ui.council:Hide()
   ui.secGuild = U.label(ui.body, ""); ui.secGuild:SetPoint("TOPLEFT", 12, -190)
   tile("tlLoot", "Interface\\Icons\\INV_Misc_Coin_01", "tLoot", slash("reparto"), 0, -206, function() return ns.councilBadge and ns.councilBadge() or 0 end)
   tile("tlRequests", "Interface\\Icons\\INV_Crate_01", "tRequests", slash("pedidos"), 1, -206, function() return ns.requestsBadge and ns.requestsBadge() or 0 end)

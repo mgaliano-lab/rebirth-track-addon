@@ -6,7 +6,10 @@ Desde addon 0.20.0 / sitio 0.11.0 (lo que faltaba del diseño, en addon 0.21.0 /
 
 - **Sin dados, votos ni tiempo límite.** Cada uno dice lo que quiere y el consejo decide, en general hablándolo por voz.
 - **Respuestas:** **BiS**, con una nota opcional de hasta 300 caracteres que explica por qué; **Mejora menor**; **Paso**. Las respuestas viejas `offspec` y `transmog` se siguen leyendo.
-- **Solo el botín maestro pide intenciones.** Lo hace con Shift+clic sobre el ítem, en las bolsas o en el cadáver, o desde la ventana del consejo: «Pedir intenciones» en cada fila o «Pedir todos».
+- **Quién lleva el consejo:** con botín maestro, el botín maestro; sin botín maestro, el líder del grupo o de la banda. A esa persona le aparece el botón «Consejo de botín» en la ventana principal, que abre la herramienta.
+- **Solo quien lleva el consejo pide intenciones.** Lo hace con Alt+clic sobre cualquier ítem (bolsas, cadáver o un link del chat), o desde la ventana del consejo: «Pedir intenciones» en cada fila o «Pedir todos». Al pedir o recordar se le abre la ventana a toda la banda.
+- **Brillo en las bolsas:** lo que quien lleva el consejo lootea en una instancia (verde o mejor) brilla en sus bolsas durante las 2 h de intercambio o hasta que lo suma al consejo. Es una ayuda: con Alt+clic se puede sumar cualquier ítem.
+- **Integrantes del consejo:** el botín maestro aparece primero en la lista, marcado y fijo. Los integrantes ven las intenciones de todos, con sus notas, y pueden elegir al ganador; el resto de la banda solo ve y responde lo suyo.
 - **El consejo lo arma el botín maestro.** Tiene la opción «Recordar para las próximas noches».
 - **Entrega:**
   - Al elegir al ganador, si está en rango se abre el intercambio con el ítem ya puesto. Si no está en rango, queda anotado y la entrega queda pendiente.
@@ -68,11 +71,9 @@ v1⇥CLASE=19dígitos,…⇥consejo⇥desencantar⇥resto⇥q:destino,…⇥enca
 
 ## Probarlo sin raid
 
-- `/rt loot demo`: abre un consejo de prueba, solo en tu pantalla, con un ítem en cada estado: sin pedir, pedido con respuestas, entrega pendiente, entregado, liberado a todos, quedado por el botín maestro, al banco y a desencantar. Ahí sos el botín maestro.
-- `/rt loot demo consejo`: lo mismo, pero lo ves como miembro del consejo.
-- `/rt loot demo jugador`: lo ves como alguien a quien le piden intenciones.
+- `/rt loot demo`: abre un consejo de prueba vacío en el que sos el botín maestro. Lo llenás con Alt+clic sobre ítems de verdad (de tus bolsas o links).
+- **Con el grupo:** estando en grupo, pedir intenciones o «Recordar a los que faltan» le abre la ventana a la gente del grupo con los ítems pedidos (mensaje `T`). Responden como en una raid y sus respuestas, con las notas, te llegan; de su lado no se guarda nada y se cierra cuando salís del demo o a los 15 minutos.
 - `/rt loot demo off`: cierra el demo.
-- **Prueba con el grupo:** en el demo de looter, estando en grupo, «Recordar a los que faltan» le abre la ventana a la gente del grupo con los ítems pedidos del demo (mensaje `T`). Responden como en una raid y sus respuestas te llegan; de su lado no se guarda nada y se cierra cuando salís del demo o a los 15 minutos.
 
 El demo no guarda nada ni abre intercambios, y solo manda por el canal la prueba con el grupo.
 

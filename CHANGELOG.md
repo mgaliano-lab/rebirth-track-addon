@@ -13,6 +13,23 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.22.0] - 2026-12-07
+
+### Para todos
+- El consejo de botín lo lleva el botín maestro y, si no hay botín maestro, el líder del grupo o de la banda. A esa persona le aparece el botón «Consejo de botín» en la ventana principal, que abre la herramienta.
+- Para sumar un ítem al consejo y pedir intenciones ahora es **Alt+clic** sobre cualquier ítem (bolsas, cadáver o un link del chat). Mayús+clic vuelve a ser solo el link al chat.
+- Lo que looteás en una instancia brilla en tus bolsas si llevás el consejo, hasta que lo sumás o pasan las 2 h para intercambiarlo.
+- Las notas de BiS se ven enteras, en una línea debajo de cada intención.
+- En la lista de integrantes del consejo el botín maestro aparece primero, marcado.
+- El modo de prueba (`/rt loot demo`) ya no trae ítems inventados: arranca vacío y lo llenás con Alt+clic sobre ítems de verdad. En grupo, pedir intenciones o recordar le abre la ventana a todos.
+
+### Técnico
+- `iAmLooter()`: con botín maestro, el botín maestro; si no, `UnitIsGroupLeader` estando en grupo. Levantar del cadáver sigue pidiendo botín maestro real. `ns.councilCanRun()` (también en el demo de looter) decide el botón `ui.council` de la ventana principal, que se refresca con `GROUP_ROSTER_UPDATE`, `PARTY_LEADER_CHANGED` y `PARTY_LOOT_METHOD_CHANGED`.
+- `shiftClick` pasa a Alt (sin Mayús ni Ctrl) sobre `HandleModifiedItemClick`.
+- Nuevo `LootGlow.lua`: Collect avisa lo que lootea uno mismo en la instancia (`ns.lootGlowAdd`), se guarda por id en `RebirthTrackDB.lootGlow` (vence a las 2 h) y se dibuja un borde dorado latiendo sobre los botones de las bolsas (`ContainerFrame_Update` o `UpdateItems`/`EnumerateValidItems`). Sumarlo al consejo lo apaga (`ns.lootGlowDone`).
+- Filas del consejo de alto variable: la nota va en una segunda línea (`r.noteT`, hasta 140 letras); los controles se anclan a la primera línea.
+- Demo: se sacaron `DEMO_ITEMS`, `demoPeople` y los roles `consejo`/`jugador`. `ask()` en el demo también manda la prueba (`_councilTestInvite(s, n, quiet)`), y un `T;demo;start` repetido del mismo looter no rehace la sesión del que la recibe (no se pierden sus respuestas).
+
 ## [0.21.5] - 2026-12-07
 
 ### Para todos

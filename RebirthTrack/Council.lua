@@ -1,7 +1,7 @@
 -- Rebirth Track · Consejo de botín (con botín maestro)
 -- Con botín maestro el looter levanta todo lo del cadáver y el addon reparte según la rareza (reglas de
 -- la guild): lo que va al consejo, lo que se desencanta (se le comercia al encantador), lo que va al
--- banco o queda para el looter. Lo del consejo se pide: el looter pide intenciones (Shift+clic sobre
+-- banco o queda para el looter. Lo del consejo se pide: el looter pide intenciones (Alt+clic sobre
 -- el ítem, en las bolsas o en el cadáver, o desde la ventana del consejo) y cada jugador responde
 -- BiS (con una nota de hasta 300 letras), Mejora menor o Paso, sin límite de tiempo. Lo que puede
 -- pedir cada uno sale de las reglas de la guild (clase × armadura y armas; se editan acá y en la web):
@@ -67,8 +67,10 @@ local TX = {
     askedYou = "%s pide intenciones: %s", tradeIt = "abro el intercambio con %s para %s.",
     notInRange = "%s no está en rango: queda anotado y la entrega pendiente.",
     deliveredMsg = "Entregado: %s a %s.", noEnchanter = "no hay encantador elegido en las reglas.",
-    demoOn = "modo demo: consejo de mentira solo en tu pantalla, no se manda ni se guarda nada. /rt loot demo off para salir.",
+    demoOn = "modo demo: consejo de prueba vacío. Alt+clic en cualquier ítem para sumarlo; en grupo, «Recordar a los que faltan» les abre la ventana a los demás. No se guarda nada. /rt loot demo off para salir.",
     demoOff = "modo demo apagado.",
+    mMl = "(botín maestro)",
+    altHint = "Alt+clic en un ítem (bolsas, cadáver o link) para sumarlo al consejo.",
     demoSent = "prueba: le abrí la ventana al grupo con %d ítems de mentira. Lo que respondan llega acá.",
     demoAlone = "prueba: no estás en un grupo, así que no hay a quién mandarle la ventana.",
     demoGot = "%s te abre una prueba del consejo de botín: respondé como en una raid (no se guarda nada).",
@@ -157,8 +159,10 @@ local TX = {
     askedYou = "%s asks for intentions: %s", tradeIt = "opening a trade with %s for %s.",
     notInRange = "%s is out of range: noted, delivery pending.",
     deliveredMsg = "Delivered: %s to %s.", noEnchanter = "no enchanter picked in the rules.",
-    demoOn = "demo mode: a fake council only on your screen, nothing is sent or saved. /rt loot demo off to leave.",
+    demoOn = "demo mode: an empty test council. Alt+click any item to add it; in a group, «Remind the missing» opens the window for the others. Nothing is saved. /rt loot demo off to leave.",
     demoOff = "demo mode off.",
+    mMl = "(master looter)",
+    altHint = "Alt+click an item (bags, corpse or link) to add it to the council.",
     demoSent = "test: opened the window for your group with %d fake items. Their answers come back here.",
     demoAlone = "test: you're not in a group, so there's no one to send the window to.",
     demoGot = "%s opens a loot council test for you: answer like in a raid (nothing is saved).",
@@ -802,6 +806,8 @@ local function ask(s, nums)
       links[#links + 1] = linkOf(it.item)
     end
   end
+  -- En el demo de looter, pedir también le abre la ventana al grupo (como en una raid).
+  if demo == "ml" and #links > 0 and ns._councilTestInvite then ns._councilTestInvite(s, nums[1], true) end
   if blocked and #links > 0 and ns.councilAnnounceChat then ns.councilAnnounceChat(s) end
 end
 local function unasked(s)
@@ -857,8 +863,8 @@ local function eligible(s, it)
 end
 -- Demo como looter y en grupo: «Recordar» le abre la prueba a la gente del grupo con los ítems del
 -- demo (a ellos les llega como «demo jugador»); lo que respondan vuelve acá. Nada se guarda.
-function ns._councilTestInvite(s, n)
-  if not channel() then say(T("demoAlone")); return end
+function ns._councilTestInvite(s, n, quiet)
+  if not channel() then if not quiet then say(T("demoAlone")) end return end
   -- La gente real del grupo también cuenta en «faltan N».
   for i = 1, (GetNumGroupMembers and GetNumGroupMembers()) or 0 do
     local name, _, _, _, _, cls = GetRaidRosterInfo(i)
@@ -876,7 +882,7 @@ function ns._councilTestInvite(s, n)
   msgs[#msgs + 1] = "T;demo;ask;" .. (n or 0)
   for _, m in ipairs(msgs) do send(m, true) end
   ns._councilTestSent = true
-  say(T("demoSent"):format(k))
+  if not quiet then say(T("demoSent"):format(k)) end
 end
 local function remind(s, n)
   local it = s and s.items[n]
@@ -1255,20 +1261,23 @@ local function masterLoot()
   elseif GetLootMethod then method = GetLootMethod() end
   return method == "master" or (Enum and Enum.LootMethod and method == Enum.LootMethod.Masterlooter) or false
 end
--- ¿Soy el master looter? (sin el dato, el líder de banda).
+-- ¿Llevo yo el consejo? Con botín maestro, el botín maestro (sin el dato, el líder); sin botín
+-- maestro, el líder del grupo o de la banda.
 local function iAmLooter()
-  if not masterLoot() then return false end
-  if GetLootMethod then
+  if masterLoot() and GetLootMethod then
     local _, party, raid = GetLootMethod()
     if raid and UnitIsUnit then return UnitIsUnit("raid" .. raid, "player") and true or false end
     if party then return party == 0 end
   end
+  if not (IsInGroup and IsInGroup()) then return false end
   return UnitIsGroupLeader and UnitIsGroupLeader("player") and true or false
 end
+-- Para el botón de la ventana principal: quien lleva el consejo (o el demo de looter).
+function ns.councilCanRun() return demo == "ml" or iAmLooter() end
 
 local pendingLoot, lootedFrom = {}, {}
 local function onLootOpened()
-  if not iAmLooter() or not GetNumLootItems then return end
+  if not masterLoot() or not iAmLooter() or not GetNumLootItems then return end
   local source = GetLootSourceInfo and GetLootSourceInfo(1)
   if source and lootedFrom[source] then return end
   local threshold = (GetLootThreshold and GetLootThreshold()) or 2
@@ -1304,17 +1313,18 @@ local function liftAll()
   return s
 end
 
--- Shift+clic sobre un ítem (bolsas o cadáver) con botín maestro: el looter pide intenciones por él.
--- En el demo de looter también: suma el ítem al consejo de prueba (después «Recordar» se lo manda al grupo).
+-- Alt+clic sobre cualquier ítem (bolsas, cadáver o un link) de quien lleva el consejo: lo suma y pide
+-- intenciones. En el demo de looter va al consejo de prueba (después «Recordar» se lo manda al grupo).
 local function shiftClick(link)
-  if not IsShiftKeyDown or not IsShiftKeyDown() or not (demo == "ml" or iAmLooter()) then return end
-  if ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() then return end -- está escribiendo: es el link al chat
+  if not IsAltKeyDown or not IsAltKeyDown() or (IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown()) then return end
+  if not (demo == "ml" or iAmLooter()) then return end
   local is = itemString(link)
   if not is then return end
   local s = current()
   for n, it in pairs(s and isML(s) and s.items or {}) do
     if it.item == is and not it.award then ask(s, { n }); if refresh then refresh(true, n) end; return end
   end
+  if ns.lootGlowDone then pcall(ns.lootGlowDone, itemId(is)) end -- ya está en el consejo: sin brillo
   local s2, nums = addItems({ { item = is, looter = meFull(), dest = "council" } })
   ask(s2, nums)
   say(T("add"):format(linkOf(is)))
@@ -1324,98 +1334,17 @@ if hooksecurefunc and HandleModifiedItemClick then
   pcall(hooksecurefunc, "HandleModifiedItemClick", function(link) pcall(shiftClick, link) end)
 end
 
--- ── Modo demo: un consejo de mentira con todos los estados, para ver las pantallas sin raid ─────
--- «demo» = sos el botín maestro; «demo consejo» = sos del consejo; «demo jugador» = te piden intenciones.
--- Usa gente de tu guild (para que salgan con su clase) y no manda ni guarda nada.
-local DEMO_ITEMS = {
-  -- Ítems que ya cayeron en WoW Forever (el juego los tiene, así salen con su nombre). Para un
-  -- sacerdote: tela, daga, maza de una mano y bastón sí; placas, malla, cuero, espada, arco y arma de
-  -- asta no.
-  { 12583, "c", "fresh" },     -- Sierra de fatalidad de Puño Negro (arma de asta): sin pedir
-  { 18048, "c", "asked" },     -- Martillo de maestro forjador (maza 1 mano): pedido, con respuestas
-  { 16733, "c", "asked" },     -- Bufas de valor (placas): pedido, respuestas cerradas
-  { 22267, "c", "pending" },   -- Spellweaver's Turban (tela): elegido, entrega pendiente
-  { 18047, "c", "delivered" }, -- Botos de llamas (malla): elegido y entregado
-  { 12940, "c", "open" },      -- Carga sacra de Dal'Rend (espada 1 mano): liberado a todos
-  { 12966, "c", "self" },      -- Guardabrazos de bruma negra (cuero): se lo quedó el looter
-  { 14506, "b", "bank" },      -- Patrón: toga de tela vil: al banco
-  { 10226, "d", "de" },        -- Tiara Sombranoche (verde): a desencantar
-  { 12582, "c", "asked" },     -- Kris de Zul'Serak (daga): pedido
-  { 22318, "c", "asked" },     -- Malgen's Long Bow (arco): pedido
-  { 13047, "c", "asked" },     -- Ramita del Árbol del Mundo (bastón): pedido
-}
-local function demoPeople()
-  local out, cls, me = {}, {}, meFull()
-  if IsInGuild and IsInGuild() and GetGuildRosterInfo then
-    for i = 1, math.min((GetNumGuildMembers and GetNumGuildMembers()) or 0, 200) do
-      local n = GetGuildRosterInfo(i)
-      if n and not same(n, me) then out[#out + 1] = full(n); cls[#out] = select(11, GetGuildRosterInfo(i)) end
-      if #out >= 8 then break end
-    end
-  end
-  local fake = { "Demo-Guerrero", "Demo-Paladín", "Demo-Cazador", "Demo-Pícaro", "Demo-Sacerdote", "Demo-Mago", "Demo-Brujo", "Demo-Druida" }
-  local fakeCls = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "MAGE", "WARLOCK", "DRUID" }
-  for i = #out + 1, 8 do out[i] = full(fake[i]); cls[i] = fakeCls[i] end
-  -- La banda del demo (para «faltan N»): esa gente y yo.
-  demoRoster = { { name = me, cls = select(2, UnitClass("player")) } }
-  for i, n in ipairs(out) do demoRoster[#demoRoster + 1] = { name = n, cls = cls[i] } end
-  return out
-end
-local function startDemo(role)
-  demo = role
+-- ── Modo demo: un consejo de prueba, vacío, para armarlo con ítems de verdad ─────────────────
+-- /rt loot demo: sos el looter de un consejo de prueba. Lo llenás con Alt+clic sobre cualquier ítem
+-- y, si estás en grupo, «Recordar a los que faltan» les abre la ventana a los demás (ver councilTest).
+-- No se guarda nada ni se avisa en el chat; no abre intercambios.
+local function startDemo()
+  demo, demoRoster = "ml", nil
   rebuild() -- saca un demo anterior
-  local p, me, now = demoPeople(), meFull(), time()
-  local iAmML = role == "ml"
-  local ml, mlName = iAmML and UnitGUID("player") or "demo-ml", iAmML and me or p[8]
-  local sid = "demo"
-  local council = iAmML and { p[1], p[2], p[3] } or (role == "council" and { me, p[1], p[2] } or { p[1], p[2], p[3] })
-  apply("lc1", ml, now - 600, { sid, mlName, 0, 0, 0, "General Drakkisath", "Cumbre de Roca Negra" })
-  apply("lm1", ml, now - 600, { sid, table.concat(council, ",") })
-  for n, d in ipairs(DEMO_ITEMS) do
-    local is = "item:" .. d[1]
-    local info = itemInfo(is) or {}
-    apply("ld1", ml, now - 590, { sid, n, is, info.ilvl or 0, equipLocOf(is), mlName, d[2] })
-    local st, t = d[3], now - 580 + n
-    local function r(who, kind, delta, eq, nt, at) apply("lr1", ml, at or t + 5, { sid, n, who, kind, delta or "", eq or "", nt or "" }) end
-    if st ~= "fresh" and st ~= "bank" and st ~= "de" and st ~= "self" then apply("lp1", ml, t, { sid, n }) end
-    if st == "asked" and n == 2 then
-      r(p[1], "upgrade", 6, "", "", t + 4)
-      r(p[1], "bis", 12, "", "Es mi BiS de esta fase y sigo con la maza verde de nivel 50.", t + 30) -- cambió de idea
-      r(p[2], "upgrade", 3, "")
-      r(p[3], "pass", nil, "", "")
-      r(p[4], "bis", 15, "", "Nunca me cayó en 6 semanas.")
-      if not iAmML then r(me, "upgrade", 4, "") end
-    elseif st == "asked" and n == 3 then
-      r(p[5], "upgrade", 2, "")
-      apply("lz1", ml, t + 40, { sid, n }) -- respuestas cerradas: los que faltan salen «sin respuesta»
-    elseif st == "asked" then
-      r(p[(n % 8) + 1], "upgrade", 3, ""); r(p[((n + 3) % 8) + 1], "pass")
-    elseif st == "pending" then
-      r(p[1], "bis", 9, "", "Es lo que me falta del set de tela."); r(p[6], "upgrade", 3, "")
-      if iAmML then apply("la1", ml, t + 60, { sid, n, p[1], "bis", "trade", mlName })
-      else
-        -- Para mí: a los segundos sale «¡Es tuyo!», como en una noche de verdad.
-        r(me, "bis", 9, "", "Me falta para el set.")
-        local mine = table.concat({ sid, n, me, "bis", "trade", mlName }, ";")
-        C_Timer.After(3, function() if demo == role then record("la1", ml, mine); if refresh then pcall(refresh) end end end)
-      end
-    elseif st == "delivered" then
-      r(p[2], "bis", 7, ""); r(p[7], "pass")
-      apply("la1", ml, t + 60, { sid, n, p[2], "bis", "trade", mlName })
-      apply("lg1", ml, t + 90, { sid, n, p[2] })
-    elseif st == "open" then
-      apply("lo1", ml, t + 2, { sid, n })
-      r(p[3], "bis", 5, "", "Nadie de mi clase lo necesita.")
-    elseif st == "self" then
-      apply("la1", ml, t + 10, { sid, n, mlName, "", "self", mlName })
-    elseif st == "bank" then
-      apply("la1", ml, t + 1, { sid, n, mlName, "", "bank", mlName })
-    elseif st == "de" then
-      apply("la1", ml, t + 1, { sid, n, p[5], "", "de", mlName })
-    end
-  end
+  local now = time()
+  apply("lc1", UnitGUID("player"), now, { "demo", meFull(), 0, 0, 0, T("demoTest"), "" })
   say(T("demoOn"))
-  if role == "player" and ns.openMyLoot then ns.openMyLoot() end
+  if refresh then refresh(true) end
 end
 local function stopDemo()
   if not demo then return end
@@ -1440,6 +1369,13 @@ function ns.councilTest(f, sender, force)
   if demo and demo ~= "remote" then return end -- mi propio demo manda
   local now = time()
   if sub == "start" then
+    -- Otra vez el mismo looter (pidió más ítems): se suman, sin borrar lo que ya respondí.
+    local cur = demo == "remote" and state.sessions.demo
+    if cur and same(cur.mlName, sender) then
+      ns._councilTestAt = now
+      C_Timer.After(900, function() if demo == "remote" and ns._councilTestAt == now then stopDemo() end end)
+      return
+    end
     demo, demoRoster = "remote", nil
     rebuild()
     apply("lc1", "demo-remote", now, { "demo", sender, 0, 0, 0, T("demoTest"), "" })
@@ -1484,7 +1420,7 @@ function ns.councilCommand(rest)
   elseif sub == "demo" then
     local arg = rest:lower():match("^%s*%S+%s+(%S+)") or ""
     if arg == "off" or arg == "salir" then stopDemo()
-    else startDemo((arg == "consejo" or arg == "council") and "council" or ((arg == "jugador" or arg == "player") and "player" or "ml")) end
+    else startDemo() end
   elseif sub == "reglas" or sub == "rules" then
     if ns.openLootRules then ns.openLootRules() end
     return
@@ -1675,24 +1611,30 @@ local function createWindow()
     local r = U.row(win, ROW_H, i)
     local ry = Y_ROWS - (i - 1) * ROW_H
     r:SetPoint("TOPLEFT", 1, ry); r:SetPoint("TOPRIGHT", -1, ry)
+    -- Todo va anclado a la primera línea: si la respuesta trae nota, va en una segunda línea abajo.
+    local MID = -ROW_H / 2
     local function cell(key, c)
       local fs = U.font(r, "GameFontHighlightSmall", c or C.text, pos[key].justify)
-      fs:SetPoint("LEFT", r, "LEFT", 8 + pos[key].x, 0); fs:SetWidth(pos[key].w - 8)
+      fs:SetPoint("LEFT", r, "TOPLEFT", 8 + pos[key].x, MID); fs:SetWidth(pos[key].w - 8)
       if fs.SetWordWrap then fs:SetWordWrap(false) end
       return fs
     end
-    r.dot = U.dot(r, 10, C.text); r.dot:SetPoint("LEFT", 8, 0)
+    r.dot = U.dot(r, 10, C.text); r.dot:SetPoint("LEFT", r, "TOPLEFT", 8, MID)
     r.name = U.font(r, "GameFontNormalSmall", C.text, "LEFT"); r.name:SetPoint("LEFT", r.dot, "RIGHT", 6, 0)
     r.info = U.font(r, "GameFontHighlightSmall", C.muted, "LEFT")
-    r.info:SetPoint("LEFT", r.name, "RIGHT", 6, 0); r.info:SetPoint("RIGHT", r, "LEFT", pos.resp.x, 0)
+    r.info:SetPoint("LEFT", r.name, "RIGHT", 6, 0); r.info:SetPoint("RIGHT", r, "TOPLEFT", pos.resp.x, MID)
     if r.info.SetWordWrap then r.info:SetWordWrap(false) end
     r.respT = cell("resp"); r.ilvl = cell("ilvl"); r.recv = cell("recv")
-    r.has = U.icon(r, 16); r.has:SetPoint("LEFT", 8 + pos.has.x, 0)
+    r.has = U.icon(r, 16); r.has:SetPoint("LEFT", r, "TOPLEFT", 8 + pos.has.x, MID)
+    -- La nota de la intención (BiS), entera en una línea debajo.
+    r.noteT = U.font(r, "GameFontHighlightSmall", C.muted, "LEFT")
+    r.noteT:SetPoint("TOPLEFT", r, "TOPLEFT", 24, -ROW_H + 2); r.noteT:SetPoint("RIGHT", r, "TOPRIGHT", -100, 0)
+    if r.noteT.SetWordWrap then r.noteT:SetWordWrap(false) end
     r.choose = U.button(r, T("choose"), "pri", function()
       local s = current()
       if s and r.c then award(s, win.curN, r.c.name, r.c.kind); refresh() end
     end, { h = 18 })
-    r.choose:SetPoint("RIGHT", -8, 0)
+    r.choose:SetPoint("RIGHT", r, "TOPRIGHT", -8, MID)
     r.choose.tip = T("tipChoose")
     win.rows[i] = r
   end
@@ -1760,6 +1702,8 @@ local function statusText(s, it)
   return txt
 end
 
+-- Botón «Consejo de botín» de la ventana principal.
+function ns.openCouncilTool() refresh(true) end
 function refresh(open, focusN)
   if not win and not open then return end
   createWindow()
@@ -1784,7 +1728,7 @@ function refresh(open, focusN)
   local has = it and it.item
   win.curN = n
   win.curItem = has and it.item or nil
-  win.count:SetText(has and T("item"):format(sel, total) or (s and T("noItem") or T("none")))
+  win.count:SetText(has and T("item"):format(sel, total) or (ns.councilCanRun() and T("altHint") or (s and T("noItem") or T("none"))))
 
   -- Tira de ítems (atenuado lo ya resuelto; lo no pedido, con el borde apagado).
   local arrows = total > 1
@@ -1888,11 +1832,20 @@ function refresh(open, focusN)
     if hidden > 0 then parts[#parts + 1] = T("hiddenN"):format(hidden) end
     win.councilTitle:SetText(table.concat(parts, " · "))
   elseif council and has and it.asked and #list == 0 then win.councilTitle:SetText(T("council"):upper() .. " · " .. T("noAnswers")) end
+  -- Filas de alto variable: las que traen nota ocupan dos líneas.
+  local y, room, full_ = Y_ROWS, -((win:GetHeight() or WIN_H) + Y_ROWS - 41), false
   for i, r in ipairs(win.rows) do
-    local c = i <= (win.fit or MAX_ROWS) and list[i] or nil
+    local c = not full_ and list[i] or nil
+    local withNote = c and c.note and c.note ~= ""
+    local h = withNote and (ROW_H + 14) or ROW_H
+    if c and (y - h) - Y_ROWS < room - 0.5 and i > 1 then c = nil; full_ = true end
     r.c = c
     r:SetShown(c and true or false)
     if c then
+      r:ClearAllPoints(); r:SetPoint("TOPLEFT", 1, y); r:SetPoint("TOPRIGHT", -1, y); r:SetHeight(h)
+      y = y - h
+      r.noteT:SetShown(withNote and true or false)
+      r.noteT:SetText(withNote and ("«" .. cut(c.note, 140) .. (letters(c.note) > 140 and "…" or "") .. "»") or "")
       local cc = U.classColor(classOf(c.name) or U.classOf(c.name))
       r.dot:SetColor(cc)
       r.name:SetText(short(c.name))
@@ -1912,8 +1865,7 @@ function refresh(open, focusN)
         GameTooltip:AddLine(T("histClick"), 0.54, 0.56, 0.62); GameTooltip:Show()
       end
       r:SetScript("OnClick", function() if ns.openLootHistory then ns.openLootHistory(who) end end)
-      local ntxt = (c.note and c.note ~= "") and (" " .. hexText(U.HEX.muted, "«" .. cut(c.note, 34) .. (letters(c.note) > 34 and "…" or "") .. "»")) or ""
-      r.respT:SetText(hexText(KIND_COLOR[c.kind] or "ffffff", kindText(c.kind)) .. ntxt)
+      r.respT:SetText(hexText(KIND_COLOR[c.kind] or "ffffff", kindText(c.kind)))
       if c.delta == nil then r.ilvl:SetText(hexText(U.HEX.muted, "·"))
       elseif c.delta > 0 then r.ilvl:SetText(hexText(U.HEX.green, "+" .. c.delta))
       elseif c.delta < 0 then r.ilvl:SetText(hexText(U.HEX.red, tostring(c.delta)))
@@ -2003,19 +1955,25 @@ function ns.openCouncilMembers()
     end)
     mwin.save:SetPoint("RIGHT", -12, 0)
   end
-  local list = roster()
+  -- El botín maestro va primero, marcado y fijo: siempre es del consejo.
+  local list = { s.mlName }
+  for _, who in ipairs(roster()) do if not same(who, s.mlName) then list[#list + 1] = who end end
   local inCouncil = {}
   for _, c in ipairs(s.council or {}) do inCouncil[full(c):lower()] = true end
   for i, c in ipairs(mwin.checks) do
     local who = list[i]
+    local isMl = who and same(who, s.mlName)
     c.who = who
-    c:SetShown(who and not same(who, s.mlName) and true or false)
+    c:SetShown(who and true or false)
     if who then
-      if c.fs then c.fs:SetText(short(who)) else c.fs = U.font(c, "GameFontHighlightSmall", C.text, "LEFT"); c.fs:SetPoint("LEFT", c, "LEFT", 20, 0); c.fs:SetText(short(who)) end
+      local label = short(who) .. (isMl and ("  " .. hexText(U.HEX.muted, T("mMl"))) or "")
+      if not c.fs then c.fs = U.font(c, "GameFontHighlightSmall", C.text, "LEFT"); c.fs:SetPoint("LEFT", c, "LEFT", 20, 0) end
+      c.fs:SetText(label)
       c.text = short(who)
       local cc = U.classColor(classOf(who) or U.classOf(who))
       if c.fs.SetTextColor then c.fs:SetTextColor(cc[1], cc[2], cc[3]) end
-      c:SetChecked(inCouncil[who:lower()] or false)
+      c:SetChecked(isMl or inCouncil[who:lower()] or false)
+      if c.SetEnabled then pcall(c.SetEnabled, c, not isMl) end
     end
   end
   mwin.remember:SetChecked(type(saved().councilMembers) == "table")
@@ -2573,6 +2531,10 @@ local ON = {
   GET_ITEM_INFO_RECEIVED = function() if win and win:IsShown() then refresh() end end,
   TRADE_SHOW = function() pcall(onTradeShow) end,
   UI_INFO_MESSAGE = function(a, b) if isTradeDone(a, b) then pcall(onTradeDone) end end,
+  -- Cambia quién lleva el consejo: el botón de la ventana principal.
+  GROUP_ROSTER_UPDATE = function() if ns.refreshMain then ns.refreshMain() end end,
+  PARTY_LEADER_CHANGED = function() if ns.refreshMain then ns.refreshMain() end end,
+  PARTY_LOOT_METHOD_CHANGED = function() if ns.refreshMain then ns.refreshMain() end end,
   TRADE_CLOSED = function() C_Timer.After(2, function() if trade and #placed == 0 then trade = nil end end) end,
 }
 for e in pairs(ON) do pcall(ef.RegisterEvent, ef, e) end

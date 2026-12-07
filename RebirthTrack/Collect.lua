@@ -819,6 +819,7 @@ local function onLoot(msg)
       if id and quality(link) >= 2 then
         local name, _, difficulty, _, _, _, _, instanceId = GetInstanceInfo()
         event("lt1", (p.self and me() or UnitGUID(who)) or "", J(tok(who), instanceId or 0, difficulty or 0, id, tonumber(count) or 1, tok(name)))
+        if p.self and ns.lootGlowAdd then pcall(ns.lootGlowAdd, tonumber(id)) end -- brilla en las bolsas
       end
       return
     end
