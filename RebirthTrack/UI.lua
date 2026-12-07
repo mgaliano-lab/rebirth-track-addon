@@ -5,6 +5,8 @@
 -- calidad, etiquetas de estado y barras. Solo texturas planas (WHITE8x8): se ve igual en todas las
 -- versiones del juego y no depende de BackdropTemplate.
 local ADDON, ns = ...
+-- En WoW Forever (y Retail 12.0) no existe la global GetItemInfo: solo C_Item.GetItemInfo.
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 ns = ns or {}
 
 local U = {}

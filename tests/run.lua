@@ -721,6 +721,13 @@ assert(R0.council == 4 and R0.de == 2 and R0.rest == "bank", "umbrales por defec
 assert(LC.verdict("item:16866", "WARRIOR") == 2 and LC.verdict("item:16866", "ROGUE") == 0, "placas: guerrero sí, pícaro no")
 assert(LC.verdict("item:16800", "ROGUE") == 1 and LC.verdict("item:16800", "PRIEST") == 2, "tela para un pícaro: solo Mejora menor")
 assert(LC.verdict("item:19019", "PRIEST") == 0 and LC.verdict("item:19019", "ROGUE") == 2, "espada de una mano: sacerdote no")
+-- WoW Forever / Retail 12.0: sin la global GetItemInfo, solo C_Item.GetItemInfo.
+do
+  local g, ci = GetItemInfo, C_Item
+  C_Item = setmetatable({ GetItemInfo = g }, { __index = ci or {} }); GetItemInfo = nil
+  assert(LC.verdict("item:16866", "ROGUE") == 0 and LC.verdict("item:16800", "ROGUE") == 1, "sin GetItemInfo global: usa C_Item")
+  GetItemInfo, C_Item = g, ci
+end
 local enc = LC.encodeRules(R0)
 local back = LC.decodeRules(enc)
 assert(LC.encodeRules(back) == enc and enc:match("^v1\tWARRIOR=1112"), enc)

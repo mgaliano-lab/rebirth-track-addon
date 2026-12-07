@@ -13,6 +13,18 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.21.2] - 2026-12-07
+
+### Para todos
+
+- **Consejo de botín en WoW Forever**: los ítems salían como «item:número», «Tenés» decía «nada en esa ranura» y las reglas no se aplicaban, así que a un sacerdote le salía «Para vos» en unas placas. Ahora se ven el nombre, la comparación con lo que tenés y lo que podés pedir.
+- El mismo arreglo vale para nombres y tipos de ítem en Banco, Pedidos, Profesiones y la recolección de datos.
+
+### Técnico
+
+- En Forever (y en Retail 12.0) la global `GetItemInfo` no existe; solo está `C_Item.GetItemInfo`. `Council.lua` (`itemInfo`), `Bank`, `BankCraft`, `Collect`, `Professions`, `Requests` y `UI` usan `C_Item.GetItemInfo` y caen en la global solo si no está. `Loot.lua` ya lo hacía, y por eso el tooltip y el historial sí andaban.
+- Prueba: `verdict` sin la global `GetItemInfo`.
+
 ## [0.21.1] - 2026-12-07
 
 ### Para todos

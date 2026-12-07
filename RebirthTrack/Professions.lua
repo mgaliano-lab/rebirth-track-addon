@@ -14,6 +14,8 @@
 -- alguien, con el nombre y el icono que da el juego. Las listas mezcladas de versiones viejas del addon
 -- se limpian como en el sitio (shared/professions.ts › cleanRecipeList).
 local ADDON, ns = ...
+-- En WoW Forever (y Retail 12.0) no existe la global GetItemInfo: solo C_Item.GetItemInfo.
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 ns = ns or {}
 
 local TEXTS = {

@@ -256,8 +256,10 @@ local function itemString(link)
 end
 local function itemId(s) return tonumber(tostring(s or ""):match("item:(%d+)")) end
 local function itemInfo(s)
-  if not s or not GetItemInfo then return nil end
-  local ok, name, link, q, ilvl, _, _, _, _, equipLoc, icon, _, classID, subclassID = pcall(GetItemInfo, s)
+  -- En WoW Forever (y Retail 12.0) no existe la global GetItemInfo: solo C_Item.GetItemInfo.
+  local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not s or not get then return nil end
+  local ok, name, link, q, ilvl, _, _, _, _, equipLoc, icon, _, classID, subclassID = pcall(get, s)
   if not ok or not name then return nil end
   local detailed = (C_Item and C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link))
     or (GetDetailedItemLevelInfo and GetDetailedItemLevelInfo(link))
