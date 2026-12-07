@@ -13,6 +13,16 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.11] - 2026-12-07
+
+### Para todos
+
+- **Eventos al calendario del juego con un botón**: en el detalle de un evento (/rt eventos), el GM, los oficiales y el Dungeon Master tienen «Crear en el calendario». Crea el evento de guild ya listo: nombre, día y hora del reino, ícono de la instancia, cupos y dónde anotarse. Si ya está ese día, no lo repite.
+
+### Técnico
+
+- `Events.lua`: `createCalendarEvent(e)` con `C_Calendar` (CreateGuildSignUpEvent → título ≤31, descripción ≤255, tipo banda, textura por nombre de instancia, fecha/hora del reino vía `C_DateAndTime.GetCurrentCalendarTime` → AddEvent). Permiso: `ns.iAmOfficer()` o rango de guild «Dungeon Master»/«DM»; el botón no aparece si la versión del juego no tiene la API, si el evento ya empezó o se borró. Evita duplicados mirando los eventos de ese día (`GetDayEvent`).
+
 ## [0.19.10] - 2026-12-07
 
 ### Para todos

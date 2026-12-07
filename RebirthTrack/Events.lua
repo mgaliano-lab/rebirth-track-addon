@@ -56,6 +56,10 @@ local TEXTS = {
     pendingTip = "Cambio hecho en el juego que todavía no llegó al sitio.",
     tipSpot = "Lugar: %s", tipIntent = "Asistencia: %s", tipClick = "Clic: susurrar, invitar%s",
     tipOrg = " y organizar",
+    cal = "Crear en el calendario", calTip = "Crea el evento de guild en el calendario del juego, listo: nombre, día y hora, instancia, cupos y dónde anotarse. Solo el GM, los oficiales y el Dungeon Master.",
+    calDone = "listo: %s quedó en el calendario de la guild (%s, hora del reino).", calDup = "%s ya está en el calendario de la guild ese día.",
+    calNo = "este WoW no deja crear eventos de guild desde un addon.", calPast = "ese evento ya empezó.",
+    calDesc = "Rebirth Track · Tanques %d · Sanadores %d · DPS %d. Anotate en Discord (#calendario-raids) o en rebirthknights.fun/raids/%d",
   },
   en = {
     title = "Guild events", none = "No open events. The organizer creates them on the site or on Discord.",
@@ -83,6 +87,10 @@ local TEXTS = {
     pendingTip = "Change made in-game that hasn't reached the site yet.",
     tipSpot = "Spot: %s", tipIntent = "Attendance: %s", tipClick = "Click: whisper, invite%s",
     tipOrg = " and organize",
+    cal = "Add to calendar", calTip = "Creates the guild event in the in-game calendar, ready: name, date and time, instance, slots and where to sign up. Only the GM, officers and the Dungeon Master.",
+    calDone = "done: %s is in the guild calendar (%s, realm time).", calDup = "%s is already in the guild calendar that day.",
+    calNo = "this WoW doesn't let addons create guild events.", calPast = "that event already started.",
+    calDesc = "Rebirth Track · Tanks %d · Healers %d · DPS %d. Sign up on Discord (#calendario-raids) or at rebirthknights.fun/raids/%d"
   },
 }
 local function lang() return ns.lang and ns.lang() or "es" end
@@ -550,6 +558,71 @@ local refresh
 local function spotLabel(p) return (p.intent == "t" and p.spot ~= "k") and T("intent").t or (T("spot")[p.spot] or p.spot) end
 local function fmtWhen(t) local d = date or os.date; return d("%d/%m %H:%M", t) end
 
+-- ── Calendario del juego ─────────────────────────────────────────────────────────────────────
+-- Un botón en el detalle crea el evento de guild (con inscripción) en el calendario del juego, listo:
+-- nombre, día y hora (del reino), instancia, cupos y dónde anotarse. Solo el GM, los oficiales y quien
+-- tenga un rango «Dungeon Master»; el juego además pide el permiso de rango para eventos de guild.
+local function myRankName()
+  local _, rank = (GetGuildInfo or function() end)("player")
+  return tostring(rank or "")
+end
+local function canCalendar()
+  local C = rawget(_G, "C_Calendar")
+  if not (C and C.CreateGuildSignUpEvent and C.AddEvent and C.EventSetTitle and C.EventSetDate and C.EventSetTime) then return false end
+  if ns.iAmOfficer and ns.iAmOfficer() then return true end
+  local r = myRankName():lower()
+  return r:find("dungeon master", 1, true) ~= nil or r == "dm"
+end
+ns._canCalendar = canCalendar
+-- La hora del reino de un instante: el calendario usa la hora del servidor, no la de tu PC.
+local function realmTime(t)
+  local now = time()
+  local D = rawget(_G, "C_DateAndTime")
+  local c = D and D.GetCurrentCalendarTime and D.GetCurrentCalendarTime()
+  local delta = 0
+  if c and c.year then delta = time({ year = c.year, month = c.month, day = c.monthDay, hour = c.hour, min = c.minute, sec = 0 }) - now end
+  return (date or os.date)("*t", t + math.floor(delta / 60 + 0.5) * 60)
+end
+local function norm(s) return tostring(s or ""):lower():gsub("[^%w\128-\255]", "") end
+local function calendarTitle(e) return (eventName(e):sub(1, 31)) end
+local function alreadyThere(C, title, d)
+  if not (C.SetAbsMonth and C.GetNumDayEvents and C.GetDayEvent) then return false end
+  pcall(C.SetAbsMonth, d.month, d.year)
+  local ok, n = pcall(C.GetNumDayEvents, 0, d.day)
+  for i = 1, (ok and tonumber(n)) or 0 do
+    local ok2, ev = pcall(C.GetDayEvent, 0, d.day, i)
+    if ok2 and type(ev) == "table" and norm(ev.title) == norm(title) then return true end
+  end
+  return false
+end
+local function createCalendarEvent(e)
+  local C = rawget(_G, "C_Calendar")
+  if not canCalendar() then say(C and T("notOfficer") or T("calNo")); return false end
+  if e.starts <= time() then say(T("calPast")); return false end
+  local d, title = realmTime(e.starts), calendarTitle(e)
+  if alreadyThere(C, title, d) then say(T("calDup"):format(title)); return false end
+  C.CreateGuildSignUpEvent()
+  C.EventSetTitle(title)
+  if C.EventSetDescription then C.EventSetDescription((T("calDesc"):format(e.slots[1], e.slots[2], e.slots[3], e.id)):sub(1, 255)) end
+  local E = rawget(_G, "Enum") and Enum.CalendarEventType
+  if C.EventSetType then pcall(C.EventSetType, (E and E.Raid) or 0) end
+  -- El ícono de la instancia, si el juego la conoce por nombre.
+  if C.EventGetTextures and C.EventSetTextureID and e.instance ~= "" then
+    local ok, list = pcall(C.EventGetTextures, (E and E.Raid) or 0)
+    for i, tex in ipairs(ok and list or {}) do
+      if type(tex) == "table" and norm(tex.title) == norm(e.instance) then pcall(C.EventSetTextureID, i); break end
+    end
+  end
+  C.EventSetDate(d.month, d.day, d.year)
+  C.EventSetTime(d.hour, d.min)
+  C.AddEvent()
+  store().calendar = store().calendar or {}
+  store().calendar[tostring(e.id)] = time()
+  say(T("calDone"):format(title, ("%02d/%02d %02d:%02d"):format(d.day, d.month, d.hour, d.min)))
+  return true
+end
+ns._createCalendarEvent = createCalendarEvent
+
 local function copyBox(text)
   local U = ns.ui
   if not win.copy then
@@ -660,6 +733,11 @@ local function create()
   win.foot = ft
   win.back = U.button(ft, "", nil, function() sel = nil; refresh() end)
   win.back:SetPoint("LEFT", 10, 0)
+  win.cal = U.button(ft, "", nil, function()
+    local e = sel and store().defs[tostring(sel)] and parseEv(store().defs[tostring(sel)])
+    if e then createCalendarEvent(e) end
+  end)
+  win.cal:SetPoint("LEFT", win.back, "RIGHT", 6, 0)
   -- GM/oficiales: invitar a la banda a los confirmados o a todos los titulares.
   local function inviteBtn(onlyK)
     return function()
@@ -740,6 +818,8 @@ function refresh()
   win.det:SetShown(e and true or false); win.back:SetShown(e and true or false); win.foot:SetShown(e and true or false)
   local org = (e and ns.iAmOfficer and ns.iAmOfficer()) and true or false
   win.invK:SetShown(org); win.invM:SetShown(org)
+  win.cal:SetShown((e and e.state ~= "x" and e.starts > time() and canCalendar()) and true or false)
+  win.cal:SetLabel(T("cal")); win.cal.tip = T("calTip")
   win.invK:SetLabel(T("inviteK")); win.invM:SetLabel(T("inviteM")); win.invK.tip = T("inviteTip"); win.invM.tip = T("inviteTip")
   if menu and not e then menu:Hide() end
   win.empty:SetShown(not e and #list == 0); win.empty:SetText(T("none"))

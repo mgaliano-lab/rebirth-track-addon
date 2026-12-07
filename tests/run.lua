@@ -2787,3 +2787,54 @@ do
   D[ALT] = nil
   print("guild al cerrar sesión OK")
 end
+
+-- Calendario del juego: el GM/oficial (o un rango «Dungeon Master») crea el evento de guild listo.
+do
+  local E = ns._events
+  local now = time()
+  local e = E.parseEv("ev1;77;" .. (now - 100) .. ";" .. (now + 2 * 86400) .. ";o;Onyxia;Guarida de Onyxia;2/5/33;0/0/0;")
+  local calls, dayEvents = {}, {}
+  C_Calendar = {
+    CreateGuildSignUpEvent = function() calls.create = (calls.create or 0) + 1 end,
+    EventSetTitle = function(t) calls.title = t end,
+    EventSetDescription = function(t) calls.desc = t end,
+    EventSetType = function(t) calls.type = t end,
+    EventGetTextures = function() return { { title = "Núcleo de Magma" }, { title = "Guarida de Onyxia" } } end,
+    EventSetTextureID = function(i) calls.tex = i end,
+    EventSetDate = function(m, d, y) calls.date = { m, d, y } end,
+    EventSetTime = function(h, mi) calls.time = { h, mi } end,
+    AddEvent = function() calls.add = (calls.add or 0) + 1; dayEvents[#dayEvents + 1] = { title = calls.title } end,
+    SetAbsMonth = function() end,
+    GetNumDayEvents = function() return #dayEvents end,
+    GetDayEvent = function(_, _, i) return dayEvents[i] end,
+  }
+  local saveOff, saveGI = ns.iAmOfficer, GetGuildInfo
+  -- Un miembro común no puede.
+  ns.iAmOfficer = function() return false end
+  GetGuildInfo = function() return "Rebirth Knights", "Miembro", 5 end
+  assert(not ns._canCalendar(), "un miembro no")
+  assert(not ns._createCalendarEvent(e) and not calls.create, "no crea nada")
+  -- El rango «Dungeon Master», sí.
+  GetGuildInfo = function() return "Rebirth Knights", "Dungeon Master", 3 end
+  assert(ns._canCalendar(), "el Dungeon Master sí")
+  assert(ns._createCalendarEvent(e), "lo crea")
+  local d = os.date("*t", e.starts)
+  assert(calls.create == 1 and calls.add == 1 and calls.title == "Guarida de Onyxia", tostring(calls.title))
+  assert(calls.date[1] == d.month and calls.date[2] == d.day and calls.date[3] == d.year, "día")
+  assert(calls.time[1] == d.hour and calls.time[2] == d.min, "hora")
+  assert(calls.tex == 2, "ícono de la instancia")
+  assert(calls.desc:find("Tanques 2", 1, true) and calls.desc:find("raids/77", 1, true), calls.desc)
+  -- Otra vez: ya está ese día, no se duplica.
+  assert(not ns._createCalendarEvent(e) and calls.add == 1, "no se duplica")
+  -- Un oficial también puede; uno que ya empezó, no.
+  GetGuildInfo = function() return "Rebirth Knights", "Oficial", 1 end
+  ns.iAmOfficer = function() return true end
+  assert(ns._canCalendar(), "oficial")
+  e.starts = now - 60
+  assert(not ns._createCalendarEvent(e), "ya empezó")
+  -- Sin la API del calendario (versión del juego que no la tiene), el botón no aparece.
+  C_Calendar = nil
+  assert(not ns._canCalendar(), "sin calendario")
+  ns.iAmOfficer, GetGuildInfo = saveOff, saveGI
+  print("calendario del juego OK")
+end
