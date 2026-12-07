@@ -1098,6 +1098,9 @@ do
     LC.onMessage("RTLC", "W;fc3;1", "RAID", "Lootero-Nightslayer")
     assert(opened == "tonight", "el recordatorio también")
     opened = nil
+    ns.openCouncil("")
+    assert(opened == "tonight", "/rt loot a quien no decide le abre su lista, no la vista del consejo")
+    opened = nil
     LC.onMessage("RTLC", "M;fc3;Roguebash-Nightslayer", "RAID", "Lootero-Nightslayer")
     LC.onMessage("RTLC", "I;fc3;2;item:16866;66;INVTYPE_HEAD;Lootero-Nightslayer;c", "RAID", "Lootero-Nightslayer")
     LC.onMessage("RTLC", "P;fc3;2", "RAID", "Lootero-Nightslayer")

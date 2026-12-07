@@ -51,7 +51,7 @@ local RESTRICTED = WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1) or WOW_PROJECT_
 local TX = {
   es = {
     histBtn = "Historial", histClick = "Clic: ver su historial",
-    title = "Consejo de botín", item = "Ítem %d de %d", noItem = "Sin ítems.", none = "No hay un consejo abierto.",
+    title = "Consejo de botín", titleMine = "Tu intención", item = "Ítem %d de %d", noItem = "Sin ítems.", none = "No hay un consejo abierto.",
     bis = "BiS", upgrade = "Mejora menor", offspec = "Off-spec", transmog = "Transmog", pass = "Paso",
     note = "Por qué (opcional):", youHave = "Tenés: %s", nothing = "nada en esa ranura", inBags = "en las bolsas: %s", answered = "Mandaste: %s",
     lift = "Levantar todo (%d)", add = "al consejo: %s", noLink = "pegá el link del ítem: /rt loot agregar [ítem]",
@@ -148,7 +148,7 @@ local TX = {
   },
   en = {
     histBtn = "History", histClick = "Click: see their history",
-    title = "Loot council", item = "Item %d of %d", noItem = "No items.", none = "No council is open.",
+    title = "Loot council", titleMine = "Your intention", item = "Item %d of %d", noItem = "No items.", none = "No council is open.",
     bis = "BiS", upgrade = "Minor upgrade", offspec = "Off-spec", transmog = "Transmog", pass = "Pass",
     note = "Why (optional):", youHave = "You have: %s", nothing = "nothing in that slot", inBags = "in your bags: %s", answered = "You sent: %s",
     lift = "Loot all (%d)", add = "to the council: %s", noLink = "paste the item link: /rt loot add [item]",
@@ -1972,7 +1972,10 @@ function refresh(open, focusN)
   local s = current()
   local ml = s and isML(s)
   local council = s and isCouncil(s, meFull())
-  win.title:SetText(T("title"))
+  -- Quien no decide ve solo lo suyo: sin el título del consejo ni sus botones.
+  local decider = ml or council or ns.councilCanRun()
+  win.title:SetText(decider and T("title") or T("titleMine"))
+  win.rulesBtn:SetShown(decider and true or false)
   win.lift:SetText(T("lift"):format(#pendingLoot))
   win.lift:SetShown(#pendingLoot > 0)
   win.membersBtn:SetText(T("members"):format(#(s and s.council or {}) + (s and 1 or 0)))
@@ -2789,7 +2792,7 @@ X.allPending, X.summaryText, X.myStatus, X.unansweredCount = allPending, summary
 end)()
 
 function ns.openCouncil(rest)
-  if rest and rest ~= "" then ns.councilCommand(rest) else refresh(true) end
+  if rest and rest ~= "" then ns.councilCommand(rest) else ns.openCouncilTool() end
 end
 
 -- ── Eventos ───────────────────────────────────────────────────────────────────────────────
