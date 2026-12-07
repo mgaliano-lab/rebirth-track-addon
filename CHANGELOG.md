@@ -13,6 +13,15 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.21.4] - 2026-12-07
+
+### Para todos
+- Historial de botín: filtros por rareza al lado del buscador (Pobre, Común, Poco común, Raro, Épico, Legendario). De entrada muestra épicos o más; tocá un color para mostrarlo u ocultarlo, y la elección queda guardada. Los conteos de la izquierda siguen al filtro.
+
+### Técnico
+- `Loot.lua`: `itemQuality` (`C_Item.GetItemQualityByID`, si no la 3ª de `GetItemInfo`), `qualities()` en `RebirthTrackDB.lootHistQ` (default `{4,5}`) y `qualityShown`, que se aplica junto con la búsqueda antes de agrupar. Un ítem sin cache se muestra y se refiltra con `GET_ITEM_INFO_RECEIVED`.
+- Botones con borde y fondo del color de la rareza cuando están prendidos (override de `SetKind`, así `OnLeave` no les pisa el estilo).
+
 ## [0.21.3] - 2026-12-07
 
 ### Para todos

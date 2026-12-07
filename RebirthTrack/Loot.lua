@@ -23,6 +23,7 @@ local TX = {
     history = "Historial de botín", player = "Jugador", items = "ítems · asist.", date = "Fecha", item = "Ítem", resp = "Respuesta", votes = "Votos", how = "Cómo",
     search = "Buscar jugador o ítem…", fromSite = "Viene del sitio (8 semanas) y se suma lo de esta noche", lost = "Pidió y no le tocó: %s",
     tonight = "esta noche", roll = "tirada", att = "asistencia %d/%d", plus = "+1 esta semana", empty = "Todavía no hay historial.",
+    quality = { [0] = "Pobre", "Común", "Poco común", "Raro", "Épico", "Legendario" }, qTip = "Mostrar u ocultar los ítems de esta rareza",
   },
   en = {
     reserves = "My reserves", reservedN = "reserved ×%d", reserved = "reserved", reservedBy = "Reserved by: %s", onlyThey = "only they roll",
@@ -32,6 +33,7 @@ local TX = {
     history = "Loot history", player = "Player", items = "items · att.", date = "Date", item = "Item", resp = "Response", votes = "Votes", how = "How",
     search = "Search player or item…", fromSite = "From the site (8 weeks) plus tonight", lost = "Asked and didn't get it: %s",
     tonight = "tonight", roll = "roll", att = "attendance %d/%d", plus = "+1 this week", empty = "No history yet.",
+    quality = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }, qTip = "Show or hide items of this rarity",
   },
 }
 local function T(k) local l = ns.lang and ns.lang() or "es"; return (TX[l] or TX.es)[k] or TX.es[k] or k end
@@ -43,6 +45,12 @@ local function itemId(s) return tonumber(tostring(s or ""):match("item:(%d+)")) 
 local function itemLink(id)
   local _, link = (C_Item and C_Item.GetItemInfo or GetItemInfo or function() end)(id)
   return link or ("[item:" .. id .. "]")
+end
+-- Rareza del ítem (nil si el juego todavía no lo tiene en cache: se muestra y se redibuja al llegar).
+local function itemQuality(id)
+  local q = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
+  if q == nil then q = select(3, (C_Item and C_Item.GetItemInfo or GetItemInfo or function() end)(id)) end
+  return tonumber(q)
 end
 local function colored(name)
   local cc = U.classColor(U.classOf(name))
@@ -283,10 +291,46 @@ end
 -- ── Ventana: Historial ───────────────────────────────────────────────────────────────────────
 local hwin, hsel, hfilter = nil, nil, ""
 local refreshHist
+-- Rarezas que se muestran (quedan guardadas); de entrada, épicos o más.
+local function qualities()
+  local d = ns.db and ns.db() or {}
+  if type(d.lootHistQ) ~= "table" then d.lootHistQ = { [4] = true, [5] = true } end
+  return d.lootHistQ
+end
+local function qualityShown(id)
+  local q = itemQuality(id)
+  if q == nil then return true end
+  local on = qualities()
+  return on[math.min(math.max(q, 0), 5)] and true or false
+end
 local function buildHist()
   hwin = U.window("RebirthTrackLootHistoryWin", 680, 440, T("history"), { point = { "CENTER", 0, 30 } })
   ns.ui.scalable(hwin, "lootHistory") -- se agranda/achica desde la esquina de abajo a la derecha
-  hwin.search = U.input(hwin, 240, 22, T("search")); hwin.search:SetPoint("TOPLEFT", 10, hwin.top - 8)
+  hwin.search = U.input(hwin, 200, 22, T("search")); hwin.search:SetPoint("TOPLEFT", 10, hwin.top - 8)
+  -- Filtro por rareza: un botón por color, prendido = se muestra.
+  hwin.qbtn = {}
+  local prev
+  for q = 0, 5 do
+    local b = U.button(hwin, "", nil, function(self)
+      local on = qualities(); on[self.q] = not on[self.q] or nil
+      refreshHist()
+    end, { h = 22 })
+    b.q, b.tip = q, T("qTip")
+    local c = U.QUALITY[q]
+    b:SetLabel(("|cff%02x%02x%02x%s|r"):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), T("quality")[q]))
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", hwin.search, "RIGHT", 10, 0) end
+    b.SetKind = function(self)
+      local on = qualities()[self.q]
+      local cc = U.QUALITY[self.q]
+      if self.bgT.SetVertexColor then
+        if on then self.bgT:SetVertexColor(cc[1] * 0.3, cc[2] * 0.3, cc[3] * 0.3, 1) else self.bgT:SetVertexColor(C.btn[1], C.btn[2], C.btn[3], 1) end
+      end
+      if on then self.edgeT:SetColor(cc[1], cc[2], cc[3], 1) else self.edgeT:SetColor(C.btnLine[1], C.btnLine[2], C.btnLine[3], 1) end
+      self:SetAlpha(on and 1 or 0.55)
+    end
+    hwin.qbtn[q] = b
+    prev = b
+  end
   hwin.search:SetScript("OnTextChanged", function(self) hfilter = lower(self:GetText()); if self.updatePlaceholder then self:updatePlaceholder() end; refreshHist() end)
   hwin.left = CreateFrame("Frame", nil, hwin); hwin.left:SetPoint("TOPLEFT", 1, hwin.top - 38); hwin.left:SetPoint("BOTTOMLEFT", 1, 37); hwin.left:SetWidth(230)
   U.fill(hwin.left, C.sub, 1)
@@ -317,13 +361,14 @@ function refreshHist()
   end
   for _, x in ipairs(h) do
     local k = x.name
-    local match = hfilter == "" or lower(k):find(hfilter, 1, true) or lower(itemLink(x.item)):find(hfilter, 1, true)
+    local match = (hfilter == "" or lower(k):find(hfilter, 1, true) or lower(itemLink(x.item)):find(hfilter, 1, true)) and qualityShown(x.item)
     if match then
       if not byName[k] then byName[k] = { n = 0, list = {} }; order[#order + 1] = k end
       if x.won then byName[k].n = byName[k].n + 1 end
       table.insert(byName[k].list, x)
     end
   end
+  for _, b in pairs(hwin.qbtn or {}) do b:SetKind() end
   table.sort(order, function(a, b) return byName[a].n > byName[b].n end)
   if not hsel or not byName[hsel] then hsel = order[1] end
   for _, r in ipairs(hwin.prow) do r:Hide() end
@@ -393,5 +438,5 @@ end)
 S.on("rs", function() if refreshRes then refreshRes() end end)
 
 ns._loot = { reservesOf = reservesOf, myReserves = myReserves, reserve = reserve, unreserve = unreserve, history = history, wonThisWeek = wonThisWeek,
-  tooltipLines = tooltipLines, openReserves = openReserves, openHistory = openHistory, upcoming = upcoming,
+  tooltipLines = tooltipLines, qualityShown = qualityShown, openReserves = openReserves, openHistory = openHistory, upcoming = upcoming,
   win = function() return rwin end, hwin = function() return hwin end }

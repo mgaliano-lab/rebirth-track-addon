@@ -2773,6 +2773,17 @@ do
   local tl = table.concat(L.tooltipLines(18423), "\n")
   assert(tl:find("Reservado por", 1, true) and tl:find("Ya lo tienen", 1, true) and tl:find("Lo pidieron", 1, true), tl)
   L.openReserves(77); L.openHistory("Healz-Nightslayer")
+  -- Filtro por rareza del historial: de entrada épicos o más; lo que el juego no conoce se muestra.
+  local gq = C_Item.GetItemQualityByID
+  C_Item.GetItemQualityByID = function(id) return ({ [1] = 2, [2] = 4, [3] = 5 })[id] end
+  RebirthTrackDB.lootHistQ = nil
+  assert(not L.qualityShown(1) and L.qualityShown(2) and L.qualityShown(3) and L.qualityShown(99), "épicos o más por defecto")
+  local hw = L.hwin()
+  hw.qbtn[2].scripts.OnClick(hw.qbtn[2])
+  assert(L.qualityShown(1) and RebirthTrackDB.lootHistQ[2], "prender Poco común lo muestra y queda guardado")
+  hw.qbtn[4].scripts.OnClick(hw.qbtn[4])
+  assert(not L.qualityShown(2), "apagar Épico lo oculta")
+  RebirthTrackDB.lootHistQ = nil; C_Item.GetItemQualityByID = gq
   print("botín OK")
 end
 
