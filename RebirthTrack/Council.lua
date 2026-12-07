@@ -116,7 +116,9 @@ local TX = {
     chatAward = "[Rebirth Track] %s para %s (%s)", chatDE = "[Rebirth Track] %s: al encantador (%s)", chatBank = "[Rebirth Track] %s: al banco de la guild",
     prev = "<", next = ">", whisperOk = "Anotado: %s para el ítem %d.",
     blockedFor = "No te sirve (%s): solo podés pasar, salvo que el looter lo libere a todos.",
-    limitedFor = "%s: solo Mejora menor o Paso.", freed = "Liberado a todos", free = "Liberar a todos",
+    limitedFor = "%s: solo Mejora menor o Paso.", freed = "Liberado a todos", free = "Liberar a todos", remove = "Quitar", remindYes2 = "Quitar",
+    tipRemove = "Lo saca del consejo: deja de pedirse y no queda en el registro de la noche.",
+    removeAsk = "¿Quitar %s del consejo?\n\nDeja de pedirse, se descarta lo que respondieron y no queda en el registro de la noche.",
     rsnArmor = "armadura de otra clase", rsnLight = "armadura más liviana que la tuya", rsnWeapon = "tu clase no lo usa",
     rsnClasses = "es de otras clases", rsnStats = "estadísticas que no te sirven",
     colPlayer = "Jugador", colResp = "Intención", colIlvl = "ilvl", colHas = "Tiene", colRecv = "Recib.",
@@ -208,7 +210,9 @@ local TX = {
     chatAward = "[Rebirth Track] %s to %s (%s)", chatDE = "[Rebirth Track] %s: to the enchanter (%s)", chatBank = "[Rebirth Track] %s: guild bank",
     prev = "<", next = ">", whisperOk = "Noted: %s for item %d.",
     blockedFor = "Not for you (%s): you can only pass, unless the looter frees it to everyone.",
-    limitedFor = "%s: only Minor upgrade or Pass.", freed = "Freed to everyone", free = "Free to all",
+    limitedFor = "%s: only Minor upgrade or Pass.", freed = "Freed to everyone", free = "Free to all", remove = "Remove", remindYes2 = "Remove",
+    tipRemove = "Takes it out of the council: no longer asked and not kept in the night's record.",
+    removeAsk = "Remove %s from the council?\n\nIt is no longer asked, the answers are dropped and it is not kept in the night's record.",
     rsnArmor = "another class's armor", rsnLight = "lighter armor than yours", rsnWeapon = "your class can't use it",
     rsnClasses = "it's for other classes", rsnStats = "stats you don't use",
     colPlayer = "Player", colResp = "Intention", colIlvl = "ilvl", colHas = "Has", colRecv = "Recv.",
@@ -615,6 +619,11 @@ local function apply(kind, owner, at, f)
     return
   end
   local it = getItem(s, tonumber(f[2]) or 0)
+  if kind == "lk1" then -- quitado del consejo: el número queda ocupado para no reusarlo
+    it.removed, it.item, it.award, it.delivered = at, nil, nil, nil
+    return
+  end
+  if it.removed then return end
   if kind == "ld1" then
     it.item, it.ilvl, it.equipLoc, it.looter = f[3], tonumber(f[4]) or 0, f[5], f[6]
     it.dest = CODE_DEST[f[7] or ""] or "council"
@@ -1242,6 +1251,25 @@ function award(s, n, winner, kind, how)
   end
 end
 
+-- Quitar un ítem del consejo (lo sumaron por error, por ejemplo).
+function P.remove(s, n)
+  local it = s and s.items[n]
+  if not it or not it.item or not isML(s) or s.closed then return end
+  local p = s.sid .. ";" .. n
+  record("lk1", s.ml, p)
+  send("K;" .. p); P.relay(s, n, "K;" .. p)
+end
+function P.confirmRemove(s, n)
+  local it = s and s.items[n]
+  if not it or not it.item then return end
+  if not (StaticPopupDialogs and StaticPopup_Show) then P.remove(s, n); if refresh then refresh() end; return end
+  StaticPopupDialogs.RT_COUNCIL_REMOVE = StaticPopupDialogs.RT_COUNCIL_REMOVE or {
+    text = "%s", button1 = T("remindYes2"), button2 = T("remindNo"), timeout = 0, whileDead = true, hideOnEscape = true,
+    OnAccept = function(self, data) if data then P.remove(data.s, data.n); if refresh then refresh() end end end,
+  }
+  StaticPopup_Show("RT_COUNCIL_REMOVE", T("removeAsk"):format(linkOf(it.item)), nil, { s = s, n = n })
+end
+
 local function closeSession(s)
   if not s or not isML(s) then return end
   record("lx1", s.ml, s.sid)
@@ -1340,6 +1368,7 @@ local function onMessage(prefix, msg, chan, sender)
     end
   elseif kind == "O" and fromML then record("lo1", s.ml, s.sid .. ";" .. (tonumber(f[2]) or 0))
   elseif kind == "Z" and fromML then record("lz1", s.ml, s.sid .. ";" .. (tonumber(f[2]) or 0))
+  elseif kind == "K" and fromML then record("lk1", s.ml, s.sid .. ";" .. (tonumber(f[2]) or 0))
   elseif kind == "W" and fromML then
     local n = tonumber(f[2]) or 0
     local it = s.items[n]
@@ -1369,6 +1398,7 @@ local function onMessage(prefix, msg, chan, sender)
     send("S;" .. lc1(s) .. ";" .. s.ml)
     if #(s.council or {}) > 0 then send("M;" .. membersPayload(s)) end
     for n, it in pairs(s.items) do
+      if it.removed then send("K;" .. s.sid .. ";" .. n) end
       if it.item then send("I;" .. ld1(s, n, it)) end
       if it.asked then send("P;" .. s.sid .. ";" .. n) end
       if it.open then send("O;" .. s.sid .. ";" .. n) end
@@ -1877,10 +1907,13 @@ local function createWindow()
     if s then award(s, win.curN, full(ench), "", "de"); refresh() end
   end)
   win.bank = U.button(win.footer, T("bank"), nil, function() local s = current(); if s then award(s, win.curN, meFull(), "", "bank"); refresh() end end)
+  win.removeBtn = U.button(win.footer, T("remove"), "dng", function() local s = current(); if s then P.confirmRemove(s, win.curN) end end)
+  win.removeBtn.tip = T("tipRemove")
   win.closeAll = U.button(win.footer, T("close"), "dng", function() ns.openCouncilSummary() end)
   win.closeAll:SetPoint("RIGHT", -24, 0)
   win.histBtn = U.button(win.footer, T("histBtn"), nil, function() if ns.openLootHistory then ns.openLootHistory() end end)
   win.histBtn:SetPoint("RIGHT", win.closeAll, "LEFT", -6, 0)
+  win.removeBtn:SetPoint("RIGHT", win.histBtn, "LEFT", -18, 0)
   win.askBtn.tip, win.askAllBtn.tip, win.free.tip, win.keep.tip = T("tipAsk"), T("tipAskAll"), T("tipFree"), T("tipKeep")
   win.de.tip, win.bank.tip, win.closeAll.tip, win.histBtn.tip = T("tipDe"), T("tipBank"), T("tipClose"), T("tipHist")
   -- Se agranda desde abajo a la derecha: las filas del consejo que entran según el alto.
@@ -2115,6 +2148,7 @@ function refresh(open, focusN)
   win.de:SetShown(mlOpen and not FOREVER)
   win.bank:SetShown(mlOpen)
   win.closeAll:SetShown(ml and not s.closed and true or false)
+  win.removeBtn:SetShown(ml and has and not s.closed and true or false)
   local x = 12
   for _, b in ipairs({ win.askBtn, win.askAllBtn, win.remindBtn, win.stopBtn, win.free, win.keep, win.de, win.bank }) do
     if b:IsShown() then
@@ -2767,6 +2801,6 @@ ns._council = { state = state, rebuild = rebuild, current = current, candidates 
   shiftClick = shiftClick, openToAll = openToAll, allowed = allowed, verdict = verdict, destination = destination,
   rules = rules, encodeRules = encodeRules, decodeRules = decodeRules, defaultRules = defaultRules, columnOf = columnOf,
   onTradeShow = onTradeShow, onTradeDone = onTradeDone, inRange = inRange, note = note, letters = letters,
-  setBlocked = function(v) blocked = v end, shiftClick = shiftClick, remind = remind, stopAnswers = stopAnswers, eligible = eligible, opt = opt, setOpt = setOpt,
+  setBlocked = function(v) blocked = v end, shiftClick = shiftClick, remind = remind, stopAnswers = stopAnswers, eligible = eligible, remove = P.remove, confirmRemove = P.confirmRemove, opt = opt, setOpt = setOpt,
   checkExpiry = checkExpiry, allPending = X.allPending, summaryText = X.summaryText, myStatus = X.myStatus, unansweredCount = X.unansweredCount,
   setRoster = function(r) demoRoster = r end, picked = function() return picked end }

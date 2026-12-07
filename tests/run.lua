@@ -1033,6 +1033,35 @@ do
     assert(out and out[2]:match("^Y;Lootero%-Nightslayer;R;fa1;1;") and (out[3] == "WHISPER" or out[3] == "GUILD"), "la respuesta va directo al botín maestro: " .. tostring(out and out[2]))
     LC.onMessage("RTLC", "Y;Roguebash-Nightslayer;X;fa1", "WHISPER", "Lootero-Nightslayer")
   end
+  -- Quitar un ítem del consejo: pide confirmación, deja de estar y el número no se reusa.
+  do
+    local s2, ns2 = LC.addItems({ { item = "item:11135", dest = "council" } })
+    local k = ns2[1]
+    local shownK
+    local oldShow = StaticPopup_Show
+    StaticPopupDialogs = StaticPopupDialogs or {}
+    StaticPopup_Show = function(key, txt, _, data) shownK = key; StaticPopupDialogs[key].OnAccept(nil, data) end
+    sentAddon = {}
+    LC.confirmRemove(s2, k)
+    StaticPopup_Show = oldShow
+    assert(shownK == "RT_COUNCIL_REMOVE" and not s2.items[k].item and s2.items[k].removed, "se quita con confirmación")
+    local sentK = false
+    for _, m in ipairs(sentAddon) do if m[2] == "K;" .. s2.sid .. ";" .. k then sentK = true end end
+    assert(sentK, "se avisa al grupo que se quitó")
+    local _, ns3 = LC.addItems({ { item = "item:11135", dest = "council" } })
+    assert(ns3[1] == k + 1, "el número del quitado no se reusa")
+    local found = false
+    for _, l in ipairs(RebirthTrackDB.council) do if l:match("^lk1;[^;]*;%d+;" .. s2.sid .. ";" .. k .. "$") then found = true end end
+    assert(found, "queda anotado como lk1")
+    -- Del otro lado: lo quita también.
+    local G = "Player-6065-0ABD"
+    for _, m in ipairs({ "S;fb2;Lootero-Nightslayer;0;0;0;;;" .. G, "I;fb2;1;item:11135;35;;Lootero-Nightslayer;c", "K;fb2;1" }) do
+      LC.onMessage("RTLC", m, "RAID", "Lootero-Nightslayer")
+    end
+    local rs = LC.current()
+    assert(rs.sid == "fb2" and rs.items[1] and not rs.items[1].item, "al resto también se le quita")
+    LC.onMessage("RTLC", "X;fb2", "RAID", "Lootero-Nightslayer")
+  end
   GetNumGroupMembers, GetRaidRosterInfo = gn, gri
   StaticPopupDialogs, StaticPopup_Show = oldDlgs, oldShow
 end

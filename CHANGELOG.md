@@ -13,6 +13,15 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.22.2] - 2026-12-07
+
+### Para todos
+- En la ventana del consejo, quien lo lleva tiene el botón «Quitar» para sacar un ítem que se sumó por error. Pide confirmación, a los demás también se les quita y no queda en el registro de la noche.
+
+### Técnico
+- Nueva línea `lk1` (reparto; n) y mensaje `K`: el ítem queda con `removed` y sin `item`/`award`, así el número no se reusa y todo lo que recorre ítems lo saltea. Lo que llegue después para ese número se ignora. También va en la respuesta a `Q` y a los de fuera del grupo. La web lo entiende desde la 0.12.0.
+- `P.remove`/`P.confirmRemove` (StaticPopup `RT_COUNCIL_REMOVE`); botón `win.removeBtn` a la izquierda de «Historial».
+
 ## [0.22.1] - 2026-12-07
 
 ### Para todos
