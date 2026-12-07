@@ -54,7 +54,9 @@ Todo viaja por el canal de addon `RTLC` de la banda. Las líneas se anotan en `R
 | `lz1` | respuestas cerradas (0.21) | reparto; n |
 | `lx1` | consejo cerrado | reparto |
 
-Los mensajes del canal son `S`, `I`, `P`, `R`, `C`, `O`, `A`, `G`, `M` y `X`, y desde la 0.21 también `Z`, `W` y `V`. Si una nota no entra en un mensaje de 255 bytes, va en trozos: `C;reparto;n;jugador;i;total;trozo`. La nota nunca contiene `;` porque `tok()` la limpia.
+Los mensajes del canal son `S`, `I`, `P`, `R`, `C`, `O`, `A`, `G`, `M` y `X`, desde la 0.21 también `Z`, `W` y `V`, y desde la 0.22.1 el sobre `Y` para quien está fuera del grupo. Si una nota no entra en un mensaje de 255 bytes, va en trozos: `C;reparto;n;jugador;i;total;trozo`. La nota nunca contiene `;` porque `tok()` la limpia.
+
+**Fuera del grupo (0.22.1):** el botín maestro anota quién estaba en el grupo al sumar y al pedir cada ítem. Si alguien de esa lista sale del grupo, le sigue mandando lo de ese ítem (pedido, recordatorio, a quién fue, entregado, cierre) en un sobre `Y;destinatario;mensaje`. Va por el canal de la hermandad si es de la hermandad y, si no, por susurro. La primera vez también le manda el consejo (`S`) y el ítem (`I`). La respuesta vuelve igual, en un sobre, y el botín maestro la reenvía al grupo; solo la acepta de quien estuvo en ese ítem. Si gana, para el intercambio hay que tenerlo en el objetivo, dentro de las 2 h.
 
 Si el juego bloquea los mensajes de addon, los ítems se anuncian en el chat de banda y los jugadores responden por susurro: `bis`, `menor` o `paso`, más el enlace del ítem.
 

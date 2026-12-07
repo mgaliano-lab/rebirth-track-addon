@@ -850,7 +850,7 @@ fire("CHAT_MSG_ADDON", "RTLC", "Q;" .. sid, "RAID", "Healz-Nightslayer")
 assert(said[#said][1]:find("Consejo", 1, true), "anuncia los ítems en la banda: " .. said[#said][1])
 fire("CHAT_MSG_WHISPER", "2 mejora la quiero", "Druidito-Nightslayer")
 assert(s.items[2].responses["Druidito-Nightslayer"].kind == "upgrade", "por susurro")
-C_ChatInfo.SendAddonMessage = function(p, msg, chan) table.insert(sentAddon, { p, msg, chan }) end
+C_ChatInfo.SendAddonMessage = function(p, msg, chan, to) table.insert(sentAddon, { p, msg, chan, to }) end
 LC.setBlocked(false)
 
 -- Mientras se esperan respuestas: quiénes faltan, recordarles y cerrar las respuestas (lz1 / Z).
@@ -976,6 +976,62 @@ do
     local w = false; for _, m in ipairs(sentAddon) do if m[2]:match("^W;") then w = true end end
     assert(w, "al aceptar se recuerda")
     assert(shownTxt:find("Faltón", 1, true), "lista a los que faltan")
+  end
+  -- Fuera del grupo: quien estaba al pedirse el ítem y después salió sigue recibiendo el pedido y respondiendo.
+  do
+    local inG = 3
+    GetNumGroupMembers = function() return inG end
+    GetRaidRosterInfo = function(i)
+      local r = ({ { "Roguebash", 2, 1, 60, "Pícaro", "ROGUE" }, { "Faltón", 0, 1, 60, "Guerrero", "WARRIOR" }, { "Healz", 0, 1, 60, "Sacerdote", "PRIEST" } })[i]
+      if r then return table.unpack(r) end
+    end
+    local s1, ns1 = LC.addItems({ { item = "item:16866", dest = "council" } })
+    local k = ns1[1]
+    LC.ask(s1, ns1)
+    inG = 1 -- Faltón (de afuera de la hermandad) y Healz (de la hermandad) se van
+    local _, miss = LC.eligible(s1, s1.items[k])
+    local missTxt = table.concat(miss, ",")
+    assert(missTxt:find("Faltón", 1, true), "los de afuera siguen faltando: " .. missTxt)
+    sentAddon = {}
+    LC.remind(s1, k)
+    local byWho = {}
+    for _, m in ipairs(sentAddon) do
+      local to = m[2]:match("^Y;([^;]*);")
+      if to then byWho[to] = byWho[to] or {}; table.insert(byWho[to], { msg = m[2], chan = m[3], to = m[4] }) end
+    end
+    local fal, hea = byWho["Faltón-Nightslayer"], byWho["Healz-Nightslayer"]
+    assert(fal and fal[1].chan == "WHISPER" and fal[1].to, "a quien no es de la hermandad, por susurro")
+    assert(hea and hea[1].chan == "GUILD", "a la hermandad, por el canal de la hermandad")
+    local kinds = ""
+    for _, e in ipairs(fal) do kinds = kinds .. e.msg:match("^Y;[^;]*;(%u)") end
+    assert(kinds:find("^SIP") and kinds:find("W"), "primero el consejo, el ítem y el pedido, después el recordatorio: " .. kinds)
+    -- Responde de afuera: se anota y el botín maestro la reenvía al grupo.
+    sentAddon = {}
+    LC.onMessage("RTLC", "Y;Roguebash-Nightslayer;R;" .. s1.sid .. ";" .. k .. ";Faltón-Nightslayer;pass;;;", "WHISPER", "Faltón-Nightslayer")
+    assert(s1.items[k].responses["Faltón-Nightslayer"], "la respuesta de afuera cuenta")
+    local relayed = false
+    for _, m in ipairs(sentAddon) do if m[2]:match("^R;" .. s1.sid .. ";" .. k .. ";Faltón") and m[3] ~= "WHISPER" and m[3] ~= "GUILD" then relayed = true end end
+    assert(relayed, "el botín maestro reenvía la respuesta al grupo")
+    -- De afuera, sin haber estado: nada. Por la hermandad sin sobre o con otro destinatario: nada.
+    LC.onMessage("RTLC", "Y;Roguebash-Nightslayer;R;" .. s1.sid .. ";" .. k .. ";Intruso-Nightslayer;pass;;;", "WHISPER", "Intruso-Nightslayer")
+    assert(not s1.items[k].responses["Intruso-Nightslayer"], "quien no estuvo no puede responder de afuera")
+    LC.onMessage("RTLC", "R;" .. s1.sid .. ";" .. k .. ";Healz-Nightslayer;bis;;;", "GUILD", "Healz-Nightslayer")
+    assert(not s1.items[k].responses["Healz-Nightslayer"], "por la hermandad solo valen los mensajes con sobre")
+    LC.onMessage("RTLC", "Y;Otro-Nightslayer;R;" .. s1.sid .. ";" .. k .. ";Healz-Nightslayer;bis;;;", "GUILD", "Healz-Nightslayer")
+    assert(not s1.items[k].responses["Healz-Nightslayer"], "un sobre para otro no se lee")
+    -- Del lado de quien salió: le llega por susurro y responde directo al botín maestro.
+    local G = "Player-6065-0ABC"
+    sentAddon = {}
+    for _, m in ipairs({ "S;fa1;Lootero-Nightslayer;0;0;0;;;" .. G, "I;fa1;1;item:16866;66;INVTYPE_HEAD;Lootero-Nightslayer;c", "P;fa1;1" }) do
+      LC.onMessage("RTLC", "Y;Roguebash-Nightslayer;" .. m, "WHISPER", "Lootero-Nightslayer")
+    end
+    local rs = LC.current()
+    assert(rs and rs.sid == "fa1" and rs.items[1] and rs.items[1].asked, "el pedido llega fuera del grupo")
+    sentAddon = {}
+    LC.respond(rs, 1, "pass")
+    local out = sentAddon[#sentAddon]
+    assert(out and out[2]:match("^Y;Lootero%-Nightslayer;R;fa1;1;") and (out[3] == "WHISPER" or out[3] == "GUILD"), "la respuesta va directo al botín maestro: " .. tostring(out and out[2]))
+    LC.onMessage("RTLC", "Y;Roguebash-Nightslayer;X;fa1", "WHISPER", "Lootero-Nightslayer")
   end
   GetNumGroupMembers, GetRaidRosterInfo = gn, gri
   StaticPopupDialogs, StaticPopup_Show = oldDlgs, oldShow

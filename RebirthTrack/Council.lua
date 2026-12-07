@@ -708,10 +708,10 @@ local function paused()
   return RESTRICTED and IsEncounterInProgress and IsEncounterInProgress() and true or false
 end
 -- Manda y devuelve si el juego lo aceptó (12.0 devuelve un código; 0 = bien; los clásicos, nada).
-local function rawSend(msg, chan)
+local function rawSend(msg, chan, to)
   local ok, res
-  if C_ChatInfo and C_ChatInfo.SendAddonMessage then ok, res = pcall(C_ChatInfo.SendAddonMessage, PREFIX, msg, chan)
-  elseif SendAddonMessage then ok, res = pcall(SendAddonMessage, PREFIX, msg, chan)
+  if C_ChatInfo and C_ChatInfo.SendAddonMessage then ok, res = pcall(C_ChatInfo.SendAddonMessage, PREFIX, msg, chan, to)
+  elseif SendAddonMessage then ok, res = pcall(SendAddonMessage, PREFIX, msg, chan, to)
   else return false end
   if not ok or res == false then return false end
   if type(res) == "number" and res ~= 0 then return false end
@@ -721,10 +721,10 @@ local pump
 function pump()
   if #queue == 0 then pumping = false; return end
   if paused() then C_Timer.After(3, pump); return end
-  local chan = channel()
-  if not chan then queue = {}; pumping = false; return end
   local m = table.remove(queue, 1)
-  if rawSend(m.msg, chan) then
+  local chan = m.chan or channel()
+  if not chan then C_Timer.After(0, pump); return end -- salió del grupo: lo del grupo ya no va
+  if rawSend(m.msg, chan, m.to) then
     failures = 0
   else
     failures = failures + 1
@@ -738,6 +738,37 @@ end
 local function send(msg, force)
   if (demo and demo ~= "remote" and not force) or not channel() or #queue >= 600 then return end
   queue[#queue + 1] = { msg = msg }
+  if not pumping then pumping = true; C_Timer.After(0, pump) end
+end
+
+-- ── Fuera del grupo ───────────────────────────────────────────────────────────────────────
+-- Quien estaba en el grupo al saquearse o pedirse un ítem y después salió sigue recibiendo el pedido
+-- y respondiendo. Va por la hermandad si es de la hermandad y, si no, por susurro; siempre en un
+-- sobre «Y;destinatario;mensaje», porque en la hermandad lo recibe todo el mundo.
+local P = { contacted = {}, guildAt = 0 }
+function P.inGuild(name)
+  if not (IsInGuild and IsInGuild()) or not GetNumGuildMembers or not GetGuildRosterInfo then return false end
+  if not P.guild or time() - P.guildAt > 60 then
+    P.guild, P.guildAt = {}, time()
+    for i = 1, GetNumGuildMembers() or 0 do
+      local n = GetGuildRosterInfo(i)
+      if n then P.guild[full(n):lower()] = true end
+    end
+  end
+  return P.guild[full(name):lower()] or false
+end
+-- A quién se le susurra: en Forever el nombre del personaje (sin apellido); si no, Nombre-Reino.
+function P.whisperName(name)
+  if FOREVER then return (tostring(name):match("^[^%s%-]+")) end
+  return full(name)
+end
+function P.over(name) return 3 + #tok(full(name)) end -- lo que ocupa el sobre
+function P.direct(name, msg)
+  if demo or not name or name == "" or #queue >= 600 then return end
+  local m = "Y;" .. tok(full(name)) .. ";" .. msg
+  if #m > 255 then return end
+  if P.inGuild(name) then queue[#queue + 1] = { msg = m, chan = "GUILD" }
+  else queue[#queue + 1] = { msg = m, chan = "WHISPER", to = P.whisperName(name) } end
   if not pumping then pumping = true; C_Timer.After(0, pump) end
 end
 
@@ -825,6 +856,7 @@ local function addItems(items)
     local row = { item = it.item, ilvl = info.ilvl or 0, equipLoc = equipLocOf(it.item), looter = it.looter or meFull(), dest = it.dest or "council" }
     local p = ld1(s, n, row)
     record("ld1", guid, p); send("I;" .. p)
+    P.mark(s, n)
     nums[#nums + 1] = n
     -- Lo que no va al consejo se resuelve solo: banco y looter al instante; desencantar, al encantador.
     if row.dest == "bank" then award(s, n, meFull(), "", "bank")
@@ -847,6 +879,7 @@ local function ask(s, nums)
     if it and it.item and not it.asked and not it.award then
       local p = s.sid .. ";" .. n
       record("lp1", s.ml, p); send("P;" .. p)
+      P.mark(s, n); P.relay(s, n, "P;" .. p)
       links[#links + 1] = linkOf(it.item)
     end
   end
@@ -878,7 +911,7 @@ local function openToAll(s, n)
   if not it or not isML(s) or it.open then return end
   local p = s.sid .. ";" .. n
   record("lo1", s.ml, p)
-  send("O;" .. p)
+  send("O;" .. p); P.relay(s, n, "O;" .. p)
 end
 
 -- La banda con su clase (en el demo, la gente del demo).
@@ -893,10 +926,55 @@ local function raidRoster()
   if #out == 0 then out[1] = { name = meFull(), cls = select(2, UnitClass("player")) } end
   return out
 end
+-- Quién estaba en el grupo al saquearse o pedirse cada ítem (solo lo lleva el botín maestro; se guarda
+-- para sobrevivir un /reload y se olvida a las 8 h).
+function P.inGroup(name)
+  if same(name, meFull()) then return true end
+  for i = 1, (GetNumGroupMembers and GetNumGroupMembers()) or 0 do
+    local n = GetRaidRosterInfo(i)
+    if n and same(n, name) then return true end
+  end
+  return false
+end
+function P.entry(s, n)
+  local d = saved()
+  d.lcPresent = d.lcPresent or {}
+  return d.lcPresent, s.sid .. ":" .. n
+end
+function P.mark(s, n)
+  if demo or not s or not isML(s) or not n then return end
+  local all, key = P.entry(s, n)
+  local e = all[key] or { at = time(), who = {} }
+  for i = 1, (GetNumGroupMembers and GetNumGroupMembers()) or 0 do
+    local name, _, _, _, _, cls = GetRaidRosterInfo(i)
+    if name then e.who[full(name)] = cls or e.who[full(name)] or "" end
+  end
+  all[key] = e
+  for k, v in pairs(all) do if time() - (v.at or 0) > KEEP_OPEN then all[k] = nil end end
+end
+function P.was(s, n, name)
+  local all, key = P.entry(s, n)
+  for k in pairs(all[key] and all[key].who or {}) do if same(k, name) then return true end end
+  return false
+end
+-- Los que estaban y ya no están en el grupo.
+function P.absent(s, n)
+  local out = {}
+  if demo or not s or not isML(s) then return out end
+  local all, key = P.entry(s, n)
+  for name, cls in pairs(all[key] and all[key].who or {}) do
+    if not P.inGroup(name) then out[#out + 1] = { name = name, cls = cls ~= "" and cls or nil } end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
 -- Quiénes pueden pedirlo (no bloqueados) y quiénes de ellos todavía no respondieron.
 local function eligible(s, it)
   local can, missing = {}, {}
-  for _, p in ipairs(raidRoster()) do
+  local people = {}
+  for _, p in ipairs(raidRoster()) do people[#people + 1] = p end
+  for _, p in ipairs(P.absent(s, it.n)) do people[#people + 1] = p end
+  for _, p in ipairs(people) do
     local v = it.open and 2 or verdict(it.item, p.cls, same(p.name, meFull()))
     if v ~= 0 then
       can[#can + 1] = p.name
@@ -904,6 +982,35 @@ local function eligible(s, it)
     end
   end
   return can, missing
+end
+-- Le pone al día un ítem a alguien fuera del grupo (la primera vez, también el consejo).
+function P.intro(s, n, name)
+  local it = s.items[n]
+  if not it or not it.item then return end
+  local key = s.sid .. ";" .. full(name):lower()
+  if not P.contacted[key] then P.contacted[key] = true; P.direct(name, "S;" .. lc1(s) .. ";" .. s.ml) end
+  if P.contacted[key .. ";" .. n] then return end
+  P.contacted[key .. ";" .. n] = true
+  P.direct(name, "I;" .. ld1(s, n, it))
+  if it.asked then P.direct(name, "P;" .. s.sid .. ";" .. n) end
+  if it.open then P.direct(name, "O;" .. s.sid .. ";" .. n) end
+  if it.stopped then P.direct(name, "Z;" .. s.sid .. ";" .. n) end
+  if it.award then P.direct(name, "A;" .. table.concat({ s.sid, n, tok(it.award.to), it.award.kind or "", it.award.how or "", tok(it.award.by) }, ";")) end
+  if it.delivered and it.award and (it.award.how == "trade" or it.award.how == "de") then P.direct(name, "G;" .. table.concat({ s.sid, n, tok(it.award.to) }, ";")) end
+end
+-- El botín maestro reenvía a los de afuera lo que acaba de mandar al grupo (n = nil: todo el consejo).
+function P.relay(s, n, msg)
+  if demo or not s or not isML(s) then return end
+  local nums = {}
+  if n then nums[1] = n else for k in pairs(s.items) do nums[#nums + 1] = k end end
+  local done = {}
+  for _, k in ipairs(nums) do
+    for _, p in ipairs(P.absent(s, k)) do
+      P.intro(s, k, p.name)
+      local key = p.name:lower()
+      if not done[key] then done[key] = true; P.direct(p.name, msg) end
+    end
+  end
 end
 -- Demo como looter y en grupo: «Recordar» le abre la prueba a la gente del grupo con los ítems del
 -- demo (a ellos les llega como «demo jugador»); lo que respondan vuelve acá. Nada se guarda.
@@ -934,7 +1041,7 @@ local function remind(s, n)
   if demo then if demo == "ml" then ns._councilTestInvite(s, n) end return end
   local _, missing = eligible(s, it)
   if #missing == 0 then return end
-  send("W;" .. s.sid .. ";" .. n)
+  send("W;" .. s.sid .. ";" .. n); P.relay(s, n, "W;" .. s.sid .. ";" .. n)
   local names = {}
   for i, m in ipairs(missing) do if i <= 8 then names[i] = short(m) end end
   announce(T("chatMissing"):format(linkOf(it.item), table.concat(names, ", ") .. (#missing > 8 and " …" or "")))
@@ -960,7 +1067,7 @@ local function stopAnswers(s, n)
   if not it or not isML(s) or not it.asked or it.stopped then return end
   local p = s.sid .. ";" .. n
   record("lz1", s.ml, p)
-  send("Z;" .. p)
+  send("Z;" .. p); P.relay(s, n, "Z;" .. p)
 end
 
 -- Se puede intercambiar 2 h desde que se saqueó: 10 min antes se avisa al looter y al ganador.
@@ -977,7 +1084,7 @@ local function checkExpiry()
         warned[sid .. ":" .. n] = true
         say(T("expireSoon"):format(linkOf(it.item), short(a.to), math.ceil(left / 60)))
         if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound, SOUNDKIT.RAID_WARNING) end
-        send("V;" .. sid .. ";" .. n)
+        send("V;" .. sid .. ";" .. n); P.relay(s, n, "V;" .. sid .. ";" .. n)
       end
     end
   end
@@ -991,18 +1098,20 @@ local function respond(s, n, kind, txt)
   local nt = kind == "bis" and note(txt) or ""
   local p = table.concat({ s.sid, n, meFull(), kind, delta or "", eq, nt }, ";")
   record("lr1", s.ml, p)
-  if #p + 2 <= 250 then send("R;" .. p); return end
+  local out = P.toML(s)
+  local over = out == send and 0 or P.over(s.mlName)
+  if #p + 2 + over <= 250 then out("R;" .. p); return end
   -- La nota no entra en un mensaje: la respuesta va con cuántos trozos vienen y la nota aparte.
   local parts, rest = {}, nt
   while #rest > 0 do
-    local piece = rest:sub(1, CHUNK)
+    local piece = rest:sub(1, CHUNK - over)
     -- no cortar una letra con tilde por la mitad
     while #piece > 0 and #piece < #rest and rest:byte(#piece + 1) and rest:byte(#piece + 1) >= 128 and rest:byte(#piece + 1) < 192 do piece = piece:sub(1, -2) end
     parts[#parts + 1] = piece
     rest = rest:sub(#piece + 1)
   end
-  send("R;" .. table.concat({ s.sid, n, meFull(), kind, delta or "", eq, "", #parts }, ";"))
-  for i, piece in ipairs(parts) do send("C;" .. table.concat({ s.sid, n, meFull(), i, #parts, piece }, ";")) end
+  out("R;" .. table.concat({ s.sid, n, meFull(), kind, delta or "", eq, "", #parts }, ";"))
+  for i, piece in ipairs(parts) do out("C;" .. table.concat({ s.sid, n, meFull(), i, #parts, piece }, ";")) end
 end
 
 -- ── Entregar: intercambio con el ítem puesto ─────────────────────────────────────────────
@@ -1018,8 +1127,23 @@ local function unitOf(name)
   end
   return nil
 end
-local function inRange(name)
+-- Al botín maestro: por el grupo si está en el grupo; si no, directo.
+function P.toML(s)
+  if demo == "remote" or (channel() and (unitOf(s.mlName) or P.inGroup(s.mlName))) then return send end
+  return function(msg) P.direct(s.mlName, msg) end
+end
+-- Fuera del grupo solo se lo puede intercambiar teniéndolo en el objetivo.
+function P.unit(name)
   local u = unitOf(name)
+  if u then return u end
+  if UnitExists and UnitExists("target") and UnitIsPlayer and UnitIsPlayer("target") then
+    local un = (GetUnitName and GetUnitName("target", true)) or UnitName("target")
+    if un and same(un, name) then return "target" end
+  end
+  return nil
+end
+local function inRange(name)
+  local u = P.unit(name)
   if not u or u == "player" then return false end
   if CheckInteractDistance then
     local ok, res = pcall(CheckInteractDistance, u, 2) -- 2 = distancia de intercambio
@@ -1061,12 +1185,12 @@ local function deliver(s, n)
   for _, k in ipairs(pendingFor(s, to)) do if #list < 6 then list[#list + 1] = { s = s, n = k } end end
   trade = { to = to, list = list }
   say(T("tradeIt"):format(short(to), linkOf(it.item)))
-  if InitiateTrade then pcall(InitiateTrade, unitOf(to)) end
+  if InitiateTrade then pcall(InitiateTrade, P.unit(to)) end
   return true
 end
 local function markDelivered(s, n, to)
   local p = table.concat({ s.sid, n, tok(to) }, ";")
-  record("lg1", s.ml, p); send("G;" .. p)
+  record("lg1", s.ml, p); send("G;" .. p); P.relay(s, n, "G;" .. p)
   say(T("deliveredMsg"):format(linkOf(s.items[n].item), short(to)))
 end
 local function onTradeShow()
@@ -1104,7 +1228,7 @@ function award(s, n, winner, kind, how)
   if how == "trade" and same(winner, s.mlName) then how = "self" end
   local p = table.concat({ s.sid, n, tok(winner), kind or "", how, me }, ";")
   record("la1", s.ml, p)
-  send("A;" .. p)
+  send("A;" .. p); P.relay(s, n, "A;" .. p)
   if not isML(s) then return end
   local link = linkOf(it.item)
   if how == "de" then announce(T("chatDE"):format(link, short(winner)))
@@ -1121,7 +1245,7 @@ end
 local function closeSession(s)
   if not s or not isML(s) then return end
   record("lx1", s.ml, s.sid)
-  send("X;" .. s.sid)
+  send("X;" .. s.sid); P.relay(s, nil, "X;" .. s.sid)
   say(T("closed"))
 end
 
@@ -1143,6 +1267,14 @@ local function onMessage(prefix, msg, chan, sender)
   if same(sender, meFull()) then return end
   local kind, rest = msg:match("^(%u);(.*)$")
   if not kind then return end
+  local direct = false
+  if kind == "Y" then -- dirigido a alguien (fuera del grupo)
+    local to, inner = rest:match("^([^;]*);(.*)$")
+    if not to or not same(to, meFull()) then return end
+    kind, rest = inner:match("^(%u);(.*)$")
+    if not kind or kind == "T" then return end
+    direct = true
+  elseif chan == "GUILD" or chan == "WHISPER" then return end
   local f = split(rest)
   if kind == "T" then if ns.councilTest then ns.councilTest(f, sender) end return end
   if kind == "S" then
@@ -1156,10 +1288,15 @@ local function onMessage(prefix, msg, chan, sender)
   end
   local s = state.sessions[f[1]]
   if not s then
-    if kind ~= "Q" and not requested[f[1]] then requested[f[1]] = true; send("Q;" .. f[1]) end
+    if kind ~= "Q" and not requested[f[1]] then
+      requested[f[1]] = true
+      if direct then P.direct(sender, "Q;" .. f[1]) else send("Q;" .. f[1]) end
+    end
     return
   end
   local fromML = same(sender, s.mlName)
+  -- Lo que llega directo al botín maestro: solo de quien estuvo al saquearse o pedirse ese ítem.
+  if direct and isML(s) and kind ~= "Q" and not P.was(s, tonumber(f[2]) or 0, sender) then return end
   if kind == "I" and fromML then
     local isNew = record("ld1", s.ml, rest)
     if isNew and not isML(s) and (f[7] or "c") == "c" and not autoOpened[s.sid] and ns.openMyLoot then
@@ -1175,18 +1312,20 @@ local function onMessage(prefix, msg, chan, sender)
       say(T("askedYou"):format(short(s.mlName), linkOf(it.item)))
       if refresh then refresh(true, n) end
     end
-  elseif kind == "R" and same(f[3], sender) then
+  elseif kind == "R" and (same(f[3], sender) or fromML) then -- (el botín maestro reenvía las de afuera)
     local it = s.items[tonumber(f[2]) or 0]
-    if not it or it.stopped or not allowed(it, sender, f[4]) then return end
+    if not it or it.stopped or not allowed(it, f[3], f[4]) then return end
+    if direct and isML(s) then send("R;" .. rest) end
     local chunks = tonumber(f[8])
-    if chunks and chunks > 0 and chunks <= 4 then
-      local key = f[1] .. ";" .. f[2] .. ";" .. sender:lower()
+    if chunks and chunks > 0 and chunks <= 6 then
+      local key = f[1] .. ";" .. f[2] .. ";" .. full(f[3]):lower()
       notes[key] = { fields = { f[1], f[2], f[3], f[4], f[5], f[6] }, total = chunks, parts = {}, got = 0, at = time() }
     else
       record("lr1", s.ml, table.concat(f, ";", 1, 7))
     end
-  elseif kind == "C" and same(f[3], sender) then
-    local key = f[1] .. ";" .. f[2] .. ";" .. sender:lower()
+  elseif kind == "C" and (same(f[3], sender) or fromML) then
+    if direct and isML(s) then send("C;" .. rest) end
+    local key = f[1] .. ";" .. f[2] .. ";" .. full(f[3]):lower()
     local w = notes[key]
     local i = tonumber(f[4])
     if w and i and not w.parts[i] then
@@ -1214,10 +1353,18 @@ local function onMessage(prefix, msg, chan, sender)
       say(T("expireYou"):format(linkOf(it.item), math.max(1, minutesLeft(it) or 10), short(s.mlName)))
       if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound, SOUNDKIT.RAID_WARNING) end
     end
-  elseif kind == "A" and same(f[6], sender) and isCouncil(s, sender) then record("la1", s.ml, rest)
+  elseif kind == "A" and (fromML or (same(f[6], sender) and isCouncil(s, sender))) then
+    record("la1", s.ml, rest)
+    if isML(s) then P.relay(s, tonumber(f[2]) or 0, "A;" .. rest) end
   elseif kind == "G" and fromML then record("lg1", s.ml, rest)
   elseif kind == "M" and fromML then record("lm1", s.ml, rest)
   elseif kind == "X" and fromML then record("lx1", s.ml, s.sid)
+  elseif kind == "Q" and isML(s) and direct then
+    P.contacted[s.sid .. ";" .. sender:lower()] = nil
+    for n in pairs(s.items) do
+      P.contacted[s.sid .. ";" .. sender:lower() .. ";" .. n] = nil
+      if P.was(s, n, sender) then P.intro(s, n, sender) end
+    end
   elseif kind == "Q" and isML(s) then
     send("S;" .. lc1(s) .. ";" .. s.ml)
     if #(s.council or {}) > 0 then send("M;" .. membersPayload(s)) end

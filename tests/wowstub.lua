@@ -86,7 +86,7 @@ C_GuildInfo = { GuildRoster = function() end }
 sentAddon = {}
 C_ChatInfo = {
   RegisterAddonMessagePrefix = function(p) registeredPrefix = registeredPrefix or p; prefixes = prefixes or {}; prefixes[p] = true end,
-  SendAddonMessage = function(p, msg, chan) table.insert(sentAddon, { p, msg, chan }) end,
+  SendAddonMessage = function(p, msg, chan, to) table.insert(sentAddon, { p, msg, chan, to }) end,
 }
 function InCombatLockdown() return false end
 function Ambiguate(n) return (n:gsub("%-.*", "")) end

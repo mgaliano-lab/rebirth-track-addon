@@ -20,12 +20,16 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 - En Forever, el botín maestro aparece con su nombre completo y ya no sale repetido en la lista de integrantes. Las respuestas de cada uno se cruzan bien con la lista de la banda.
 - Al pasar a botín maestro, el chat avisa que el addon está en modo consejo de botín y que podés sumar ítems con Alt+clic. Al salir, avisa que volvió a lo normal.
 - «Recordar a los que faltan» pregunta antes y muestra la lista de quiénes faltan.
+- Quien estaba en el grupo cuando se saqueó o se pidió un ítem y después se fue igual recibe el pedido y puede responder. Le llega por la hermandad o, si no es de la hermandad, por susurro, y también se entera si lo gana. Para entregárselo tiene que volver a estar cerca dentro de las 2 h: si no está en el grupo, hay que tenerlo en el objetivo para el intercambio.
 
 ### Técnico
 - `Rolls.lua`: `onAnnounce` ignora los mensajes con `[Rebirth Track]`, que eran los anuncios del consejo leídos como llamados a tirar.
 - `Council.lua`: en Forever, `full()` arma «Nombre Apellido-reino» con `GetUnitName(u, true)` buscando la unidad por `UnitName` (`withSurname`) e ignora el reino del remitente; `lr1`, `eligible`, `classOf` y la prueba en grupo comparan con esa forma.
 - `ns._councilConfirmRemind`: StaticPopup `RT_COUNCIL_REMIND` con el ítem, la cantidad y hasta 15 nombres; sin StaticPopup recuerda directo.
 - `ns._councilModeCheck`: mensajes `modeOn`/`modeOff` una sola vez por cambio, con `PARTY_LOOT_METHOD_CHANGED`, `GROUP_ROSTER_UPDATE` y `PARTY_LEADER_CHANGED`.
+- Fuera del grupo (tabla `P` en `Council.lua`): el botín maestro anota quién estaba en el grupo al sumar y al pedir cada ítem (`RebirthTrackDB.lcPresent`, se olvida a las 8 h). A los que ya no están les reenvía `P`, `W`, `O`, `Z`, `A`, `G`, `V` y `X` en un sobre `Y;destinatario;mensaje`: por `GUILD` si es de la hermandad y, si no, por `WHISPER`. Antes del primer mensaje les manda `S` e `I` con el estado del ítem (`P.intro`). Por `GUILD` y `WHISPER` solo se leen mensajes con sobre para uno mismo.
+- Quien está afuera responde (`R`/`C`) y pregunta (`Q`) al botín maestro con el sobre. El botín maestro solo acepta respuestas de quien estuvo en ese ítem y las reenvía al grupo; por eso `R`/`C` también se aceptan del botín maestro en nombre de otro, y `A` del botín maestro aunque la elección la haya hecho otro integrante. Las notas en trozos admiten hasta 6 (el sobre achica cada trozo).
+- `P.unit`: si el ganador no está en el grupo, el intercambio usa el objetivo cuando coincide con su nombre.
 
 ## [0.22.0] - 2026-12-07
 
