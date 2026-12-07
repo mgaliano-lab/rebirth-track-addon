@@ -2758,3 +2758,32 @@ do
   c["cd1:Sastrería"] = nil
   print("cola del canal OK")
 end
+
+-- Al cerrar sesión el juego ya no dice la guild: el personaje no queda anotado «sin guild» (0.19.9).
+do
+  local c = D[ME]
+  assert(c.p1 and c.p1:find(";Rebirth Knights$"), "con guild: " .. tostring(c.p1))
+  local before, saveG, saveIn = c.p1, GetGuildInfo, IsInGuild
+  GetGuildInfo = function() return nil end
+  fire("PLAYER_LOGOUT")
+  assert(c.p1 == before, "al salir no se borra la guild: " .. tostring(c.p1))
+  IsInGuild = function() return false end
+  fire("PLAYER_LOGOUT")
+  assert(c.p1 == before, "tampoco si el juego ya dice que no está en una guild")
+  GetGuildInfo, IsInGuild = saveG, saveIn
+  -- Un personaje propio guardado sin guild (versiones anteriores) igual aparece en Profesiones.
+  local ALT = "Player-6065-0ALT0001"
+  D[ALT] = {
+    p1 = "p1;" .. ALT .. ";1792530000;Altito;Nightslayer;us;" .. (WOW_PROJECT_ID or 2) .. ";MAGE;Human;60;Alliance;",
+    sk1 = "sk1;" .. ALT .. ";1792530000;Minería=150/150",
+  }
+  local found
+  for _, ch in ipairs(ns._professions.chars()) do if ch.guid == ALT then found = true end end
+  assert(found, "el alter propio sin guild aparece")
+  D[ALT].p1 = "@Otro;" .. D[ALT].p1 -- de otro (recibido), sin guild: no
+  found = false
+  for _, ch in ipairs(ns._professions.chars()) do if ch.guid == ALT then found = true end end
+  assert(not found, "lo recibido sin guild no")
+  D[ALT] = nil
+  print("guild al cerrar sesión OK")
+end

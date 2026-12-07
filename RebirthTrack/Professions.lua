@@ -169,7 +169,9 @@ local function chars()
     if type(owner) == "string" and owner:match("^Player%-") and type(c) == "table" and c.p1 then
       local p = fields(c.p1)
       local proj = tonumber(p[7])
-      local inGuild = guild and norm(p[12] or "") == guild
+      -- Tus otros personajes (lo anotado por este addon, sin «@») cuentan aunque se hayan guardado sin
+      -- guild: hasta la 0.19.9 el cierre de sesión la borraba.
+      local inGuild = guild and (norm(p[12] or "") == guild or (c.p1:sub(1, 1) ~= "@" and (p[12] or "") == ""))
       if (owner == mine or inGuild) and (not proj or not WOW_PROJECT_ID or proj == WOW_PROJECT_ID) then
         local ch = { guid = owner, name = p[4] or "?", realm = p[5] or "", class = p[8] or "", skills = {}, recipes = {}, cds = {}, mine = owner == mine }
         for _, line in pairs(c) do
