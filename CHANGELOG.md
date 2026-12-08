@@ -13,6 +13,18 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.19.11] - 2026-12-07
+
+### Para todos
+
+- **Eventos al calendario del juego con un botón**: en el detalle de un evento (/rt eventos), el GM, los oficiales y el Dungeon Master tienen «Crear en el calendario». Crea el evento de guild ya listo: nombre, día y hora del reino, ícono de la instancia, cupos y dónde anotarse. Si ya está ese día, no lo repite.
+- **Ventana de Banda más clara (pestaña Notas)**: la instancia se elige arriba, en la cabecera (antes parecía un jefe más). A la izquierda, «Nota general» y los jefes con un punto que dice si tienen nota; «Agregar jefe» es un botón. Si un jefe no tiene nota, el panel explica para qué sirve y ofrece escribirla. Abajo queda una sola acción principal, «Mostrar a la banda», que dice qué falta cuando no se puede usar. Chau a la barra de desplazamiento del juego (esos íconos sueltos a la derecha): el texto se mueve con la rueda.
+
+### Técnico
+
+- `Events.lua`: `createCalendarEvent(e)` con `C_Calendar` (CreateGuildSignUpEvent → título ≤31, descripción ≤255, tipo banda, textura por nombre de instancia, fecha/hora del reino vía `C_DateAndTime.GetCurrentCalendarTime` → AddEvent). Permiso: `ns.iAmOfficer()` o rango de guild «Dungeon Master»/«DM»; el botón no aparece si la versión del juego no tiene la API, si el evento ya empezó o se borró. Evita duplicados mirando los eventos de ese día (`GetDayEvent`).
+- `Raid.lua` (pestaña Nota): selector de instancia con menú en `win.header`, estado de la banda al lado; lista con secciones y estado de nota por jefe; estado vacío (`win.empty`) con «Escribir nota»/«En la web»; `ScrollFrame` sin `UIPanelScrollFrameTemplate` (rueda del mouse); pie alineado a la derecha (`footerRight`) con la acción principal en la punta y tooltip con lo que falta. `UI.lua`: tipo de botón `sel` (elegido en una lista, borde dorado) en vez del verde de «activado».
+
 ## [0.19.10] - 2026-12-07
 
 ### Para todos
