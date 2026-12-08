@@ -26,6 +26,8 @@
 --   "Y;rv1;…"  lista de revisores (solo vale la del GM)
 --   "R;desde"  al entrar: «mandenme lo que cambió desde esta hora»
 local ADDON, ns = ...
+-- En WoW Forever (y Retail 12.0) no existe la global GetItemInfo: solo C_Item.GetItemInfo.
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 ns = ns or {}
 
 local MAX_LINES, MAX_ITEMS, MAX_REPLY, KEEP_CLOSED = 400, 8, 60, 30 * 86400

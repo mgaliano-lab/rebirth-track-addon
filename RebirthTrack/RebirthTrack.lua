@@ -61,8 +61,10 @@ local TEXTS = {
     stOn = "Registrando", stOff = "Registro apagado",
     tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlRolls = "Tiradas", tlRaid = "Banda", tlGuild = "Guild", tlHistory = "Historial", tlReserves = "Reservas", tlProfs = "Profesiones", tlPositions = "Posiciones",
     tlRecruit = "Invitador", tlRanks = "Rangos", tlLink = "Vincular",
-    chipLinked = "Vinculado", tLinked = "Este personaje ya está vinculado a tu usuario en rebirthknights.fun.",
-    bLoot = "Reparto de botín", tLoot = "El reparto por consejo: responder por los ítems del jefe y, si sos del consejo, votar (/rt reparto).",
+    chipLinked = "Vinculado", chipCouncil = "Consejo de botín", chipMine = "Mi botín",
+    tCouncilMine = "Abre la lista de los ítems por los que te piden la intención en esta instancia, para responder.",
+    tCouncilBtn = "Llevás el consejo de botín de este grupo. Abre la herramienta: Alt+clic en un ítem para sumarlo y pedir intenciones; lo que lootees en la instancia brilla en tus bolsas.", tLinked = "Este personaje ya está vinculado a tu usuario en rebirthknights.fun.",
+    bLoot = "Consejo de botín", tLoot = "Con botín maestro: mandar tu intención (BiS, Mejora menor o Paso) por lo que pide el looter y, si sos del consejo, elegir a quién va (/rt loot).",
     bPlan = "Plan del personaje", tPlan = "Tu plan del sitio (ruta de profesión, talentos y Legado) contra tu avance real (/rt plan).",
     bRanks = "Rangos (oficiales)", tRanksBtn = "Aplicar los rangos de la guild que sugiere el sitio (/rt rangos).",
     bRecruit = "Invitador", tRecruit = "Mensaje para sumar gente a la guild (web y Discord): gritarlo o mandarlo al canal de Mundo, e invitar a la guild (/rt invitar).",
@@ -72,7 +74,7 @@ local TEXTS = {
     tProfs = "Profesiones de la guild: quién tiene cada una y a qué nivel, y todas las recetas con quién las sabe hacer, como en la web (/rt profesiones).",
     tRaid = "Herramientas de banda: nota por jefe, revisión antes del pull, enfriamientos, grupos y asistencia (/rt banda).",
     tGuild = "La guild: miembros con sus alts, registro de entradas y rangos, inactivos y ascensos sugeridos (/rt guild).",
-    tHistory = "Historial del consejo: qué recibió y pidió cada uno en las últimas 8 semanas (/rt historial).",
+    tHistory = "Historial de botín: qué recibió y pidió cada uno en las últimas 8 semanas (/rt historial).",
     tReserves = "Tus reservas de botín para el próximo evento: hasta 2 ítems (/rt reservas).",
     tRolls = "Las tiradas de la noche (Necesidad/Codicia y /roll) y quién ganó cada ítem, con un botón para tirar (/rt tiradas).",
     tEvents = "Eventos con inscripción: anotate con este personaje. Lo recomendado es anotarse por Discord (#calendario-raids), que te avisa cuando te confirman (/rt eventos).",
@@ -123,7 +125,7 @@ local TEXTS = {
       "/rt minimapa · minimap",
       "/rt idioma · language (es / en)",
       "/rt plan · plan del personaje",
-      "/rt reparto · reparto de botín (agregar [ítem] · cerrar)",
+      "/rt loot · consejo de botín (agregar [ítem] · pedir [ítem] · reglas · cerrar)",
       "/rt datos · data",
       "/rt alerta [profesion] · alert (prueba del aviso de logros; solo GM y Baldor)",
       "/rt ayuda · help",
@@ -168,8 +170,10 @@ local TEXTS = {
     stOn = "Recording", stOff = "Logging off",
     tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlRolls = "Rolls", tlRaid = "Raid", tlGuild = "Guild", tlHistory = "History", tlReserves = "Reserves", tlProfs = "Professions", tlPositions = "Positions",
     tlRecruit = "Recruit", tlRanks = "Ranks", tlLink = "Link",
-    chipLinked = "Linked", tLinked = "This character is already linked to your user on rebirthknights.fun.",
-    bLoot = "Loot council", tLoot = "Council loot: answer for the boss items and, if you're on the council, vote (/rt loot).",
+    chipLinked = "Linked", chipCouncil = "Loot council", chipMine = "My loot",
+    tCouncilMine = "Opens the list of items you are asked about in this instance, to answer.",
+    tCouncilBtn = "You run this group's loot council. Opens the tool: Alt+click an item to add it and ask for intentions; what you loot in the instance glows in your bags.", tLinked = "This character is already linked to your user on rebirthknights.fun.",
+    bLoot = "Loot council", tLoot = "With master loot: send your intention (BiS, Minor upgrade or Pass) for what the looter asks and, if you're on the council, choose who gets it (/rt loot).",
     bPlan = "Character plan", tPlan = "Your plan from the site (profession route, talents and Legacy) against your real progress (/rt plan).",
     bRanks = "Ranks (officers)", tRanksBtn = "Apply the guild ranks the site suggests (/rt ranks).",
     bRecruit = "Recruiter", tRecruit = "Message to bring people into the guild (website and Discord): yell it or send it to the World channel, and invite to the guild (/rt invite).",
@@ -179,7 +183,7 @@ local TEXTS = {
     tProfs = "Guild professions: who has each one and at what level, and every recipe with who can craft it, like on the site (/rt professions).",
     tRaid = "Raid tools: boss notes, pre-pull check, cooldowns, groups and attendance (/rt raid).",
     tGuild = "The guild: members with their alts, join and rank log, inactives and suggested promotions (/rt guild).",
-    tHistory = "Council history: what each player got and asked for in the last 8 weeks (/rt history).",
+    tHistory = "Loot history: what each player got and asked for in the last 8 weeks (/rt history).",
     tReserves = "Your loot reserves for the next event: up to 2 items (/rt reserves).",
     tRolls = "Tonight's rolls (Need/Greed and /roll) and who won each item, with a button to roll (/rt rolls).",
     tEvents = "Events with sign-up: sign up with this character. Signing up on Discord (#calendario-raids) is recommended: it lets you know when you're confirmed (/rt events).",
@@ -230,7 +234,7 @@ local TEXTS = {
       "/rt minimap · minimapa",
       "/rt language · idioma (es / en)",
       "/rt plan · character plan",
-      "/rt loot · loot council (add [item] · close)",
+      "/rt loot · loot council (add [item] · pedir [item] · reglas · close)",
       "/rt data · datos",
       "/rt alert [profession] · alerta (test of the achievement alert; GM and Baldor only)",
       "/rt help · ayuda",
@@ -793,6 +797,12 @@ local function refreshUI()
   local linked = isLinked()
   ui.linked:SetShown(linked); ui.linked:SetLabel(ns.ui.ICON.check .. L("chipLinked")); ui.linked.tip = L("tLinked")
   ui.linked:ClearAllPoints(); ui.linked:SetPoint("LEFT", ui.dun, "RIGHT", 6, 0)
+  -- Quien lleva el consejo (botín maestro o líder): entra a la herramienta de reparto.
+  -- El resto: la lista de lo que le piden.
+  local runner = ns.councilDecides and ns.councilDecides() or false
+  ui.council:SetShown(ns.openCouncilTool and true or false); ui.council:SetLabel(runner and L("chipCouncil") or L("chipMine"))
+  ui.council.tip = runner and L("tCouncilBtn") or L("tCouncilMine")
+  ui.council:ClearAllPoints(); ui.council:SetPoint("LEFT", linked and ui.linked or ui.dun, "RIGHT", 6, 0)
   local n = linked and 2 or 3
   local mw = math.floor((UI_W - 24 - (n - 1) * 6) / n)
   for i, t in ipairs(ui.meTiles) do
@@ -924,8 +934,10 @@ local function createUI()
   -- Ya vinculado: sin «Vincular» (Plan y Banco ocupan la fila) y la etiqueta «✓ Vinculado».
   ui.linked = U.button(ui.body, "", "on", nil)
   ui.linked:SetPoint("LEFT", ui.dun, "RIGHT", 6, 0)
+  ui.council = U.button(ui.body, "", "pri", function() if ns.openCouncilTool then ns.openCouncilTool() end end)
+  ui.council:Hide()
   ui.secGuild = U.label(ui.body, ""); ui.secGuild:SetPoint("TOPLEFT", 12, -190)
-  tile("tlLoot", "Interface\\Icons\\INV_Misc_Coin_01", "tLoot", slash("reparto"), 0, -206)
+  tile("tlLoot", "Interface\\Icons\\INV_Misc_Coin_01", "tLoot", slash("reparto"), 0, -206, function() return ns.councilBadge and ns.councilBadge() or 0 end)
   tile("tlRequests", "Interface\\Icons\\INV_Crate_01", "tRequests", slash("pedidos"), 1, -206, function() return ns.requestsBadge and ns.requestsBadge() or 0 end)
   tile("tlProfs", "Interface\\Icons\\Trade_BlackSmithing", "tProfs", slash("profesiones"), 2, -206)
   tile("tlPositions", "Interface\\Icons\\INV_Misc_Map_01", "tPositions", slash("posiciones"), 0, -274)
@@ -936,7 +948,6 @@ local function createUI()
   tile("tlRaid", "Interface\\Icons\\INV_Misc_Head_Dragon_01", "tRaid", slash("banda"), 2, -342)
   tile("tlGuild", "Interface\\Icons\\INV_Misc_TabardPVP_01", "tGuild", slash("guild"), 0, -410)
   tile("tlHistory", "Interface\\Icons\\INV_Scroll_03", "tHistory", slash("historial"), 1, -410)
-  tile("tlReserves", "Interface\\Icons\\INV_Misc_Gem_Pearl_04", "tReserves", slash("reservas"), 2, -410)
 
   -- Pie: versión, ayuda y opciones.
   local ft = U.footer(ui, 36)

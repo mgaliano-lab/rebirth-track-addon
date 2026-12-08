@@ -14,6 +14,8 @@
 -- alguien, con el nombre y el icono que da el juego. Las listas mezcladas de versiones viejas del addon
 -- se limpian como en el sitio (shared/professions.ts › cleanRecipeList).
 local ADDON, ns = ...
+-- En WoW Forever (y Retail 12.0) no existe la global GetItemInfo: solo C_Item.GetItemInfo.
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 ns = ns or {}
 
 local TEXTS = {
@@ -440,6 +442,7 @@ local function targetName(ch)
   if rk == "" or rk == home then return name end
   return name .. "-" .. rk
 end
+ns.targetName = targetName
 local function colorOf(ch) return ns.ui.classColor(ch and ch.class) end
 local function hex(c) return string.format("%02x%02x%02x", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255)) end
 

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Botín · 4 Recibir (jugador)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Marcellus&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#e6e8ec}
+.scr{width:1080px;height:620px;box-sizing:border-box;background:#22252b;padding:26px 30px;display:flex;gap:24px;align-items:flex-start;position:relative;overflow:hidden}
+.win{background:#0d0f14;border:1px solid #6b5527;box-shadow:0 10px 28px rgba(0,0,0,.55);display:flex;flex-direction:column;flex:none}
+.hd{height:32px;background:#161a22;border-bottom:1px solid #2a2f3a;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 6px 0 12px;flex:none}
+.tt{font-family:Marcellus,Georgia,serif;color:#f2c14e;font-size:14px;margin:0;font-weight:400}
+.btn{height:22px;padding:0 10px;border:1px solid #3a404d;background:#1c2029;color:#e6e8ec;font:11px Arial,sans-serif;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;box-sizing:border-box;margin:0}
+.pri{background:#c9962e;border-color:#e0b04a;color:#17130a}.dng{background:#1e1416;border-color:#5a2a2d;color:#ff7a7e}
+.on{background:#1a3329;border-color:#2e6b4a;color:#5fd49b}.off{background:#161a22;color:#8a909d}.sq{width:22px;padding:0;justify-content:center;font-size:14px}
+.dis{opacity:.4}
+.lbl{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#8a909d}
+.tabs{display:flex;gap:18px;padding:0 12px;border-bottom:1px solid #2a2f3a;height:30px;align-items:flex-end;flex:none}
+.tab{padding-bottom:7px;color:#8a909d}.tab.a{color:#f2c14e;border-bottom:2px solid #f2c14e;padding-bottom:5px}
+.row{display:flex;align-items:center;gap:8px;padding:0 12px;min-height:24px;border-bottom:1px solid #191d26}.alt{background:#11141b}.sel{background:#1b2030;box-shadow:inset 2px 0 0 #f2c14e}
+.ft{min-height:36px;background:#12151c;border-top:1px solid #2a2f3a;display:flex;align-items:center;gap:6px;padding:0 10px;margin-top:auto;flex:none}
+.mut{color:#8a909d}.gr{color:#5fd49b}.am{color:#f0b64f}.rd{color:#ff7a7e}.gd{color:#f2c14e}.dim{color:#5c6270}
+.wa{color:#C69B6D}.pa{color:#F48CBA}.hu{color:#AAD372}.ro{color:#FFF468}.pr{color:#fff}.sh{color:#2f8ef0}.ma{color:#3FC7EB}.wl{color:#8788EE}.dr{color:#FF7C0A}
+.ep{color:#c35cf0}.lg{color:#ff8000}.cm{color:#e6e8ec}
+.ic{width:26px;height:26px;border:1px solid #a335ee;background:#262033;flex:none;box-sizing:border-box}.ic.s{width:20px;height:20px}.ic.leg{border-color:#ff8000;background:#33240f}.ic.com{border-color:#8a909d;background:#1c2029}
+.badge{font-size:10px;padding:1px 6px;border:1px solid #2e6b4a;color:#5fd49b;background:#12251d;white-space:nowrap}
+.bwait{border-color:#6b5527;color:#f0b64f;background:#241d0e}.bclose{border-color:#3a404d;color:#8a909d;background:#161a22}.bno{border-color:#5a2a2d;color:#ff7a7e;background:#1e1416}.bblue{border-color:#2a4a6b;color:#7fb4ff;background:#121c2a}
+.chk{display:inline-flex;width:12px;height:12px;border:1px solid #3a404d;background:#0a0c10;flex:none;align-items:center;justify-content:center;font-size:10px;color:#5fd49b;box-sizing:border-box}
+.card{background:#0d0f14;border:1px solid #3a404d;padding:8px 10px;line-height:17px}
+.note{line-height:17px;color:#a9aeb8}
+.bar{height:6px;background:#191d26;position:relative;flex:none}.bar i{position:absolute;left:0;top:0;bottom:0;background:#2e6b4a}.bar i.w{background:#c9962e}
+.chat{background:rgba(0,0,0,.45);padding:6px 8px;line-height:17px;font-size:12px}
+.chat .r{color:#ff7d0a}
+.cap{position:absolute;left:30px;bottom:14px;right:30px;color:#8a909d;font-size:11px;line-height:15px}
+.step{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:9px;background:#c9962e;color:#17130a;font-weight:700;font-size:11px;flex:none}
+.grid{border-collapse:collapse}
+</style>
+</helmet>
+<div class="scr"><div style="width:440px;display:flex;flex-direction:column;gap:12px"><div class="lbl" style="color:#c7cbd3">Al ganador</div><div class="win" style="width:440px;border-color:#c9962e"><div class="hd"><h1 class="tt">¡Es tuyo!</h1><button type="button" class="btn sq" aria-label="Cerrar">×</button></div><div class="row" style="height:56px;gap:12px;border:0"><span class="ic" style="width:36px;height:36px"></span><div style="flex:1;line-height:18px"><div class="ep" style="font-size:13px">[Leotardos de Némesis]</div><div class="mut">El consejo te lo dio como BiS</div></div></div><div style="padding:0 12px 10px;line-height:18px"><span class="wa">Ghordran Ironguard</span> te lo pasa por intercambio. <span class="am">Acercate a él</span>: está a 22 m.</div><div class="ft"><button type="button" class="btn">Marcar en el mapa</button><button type="button" class="btn pri" style="margin-left:auto">Listo</button></div></div><div class="lbl" style="color:#c7cbd3;margin-top:4px">El intercambio que se abre solo</div><div class="win" style="width:440px"><div class="hd" style="height:28px"><h1 class="tt" style="font-size:13px">Intercambio con Ghordran Ironguard</h1></div><div style="display:flex;gap:0"><div style="flex:1;padding:8px 12px;border-right:1px solid #2a2f3a;line-height:18px"><div class="lbl">Te da</div><div style="display:flex;gap:8px;align-items:center;margin-top:4px"><span class="ic s"></span><span class="ep">[Leotardos de Némesis]</span></div></div><div style="flex:1;padding:8px 12px;line-height:18px"><div class="lbl">Vos das</div><div class="mut" style="margin-top:4px">nada</div></div></div><div class="ft"><button type="button" class="btn pri">Aceptar</button><span class="mut">El addon no acepta por vos</span></div></div></div><div style="width:520px;display:flex;flex-direction:column;gap:12px"><div class="lbl" style="color:#c7cbd3">A los demás que lo pidieron</div><div class="win" style="width:520px"><div class="row" style="height:46px;gap:10px;border:0"><span class="ic s"></span><div style="flex:1;line-height:17px"><div><span class="ep">[Anillo de Accuria]</span> → <span class="ro">Dnorx Psychofuu</span></div><div class="mut">Pediste Mejora menor · ganó por BiS</div></div><button type="button" class="btn">OK</button></div></div><div class="lbl" style="color:#c7cbd3;margin-top:6px">Toda la banda</div><div class="chat"><span class="r">[Banda] [Rebirth Track]:</span> <span class="ep">[Leotardos de Némesis]</span> → Baldor Dwimorberg (BiS)</div><div class="chat"><span class="r">[Banda] [Rebirth Track]:</span> <span class="ep">[Anillo de Accuria]</span> → Dnorx Psychofuu (BiS)</div><div class="chat"><span class="r">[Banda] [Rebirth Track]:</span> <span class="lg">[Ojo de Sulfuras]</span> → Majuhl Ravencrest (Mejora menor)</div><div class="note">El aviso de «Es tuyo» queda en «Mis pedidos» hasta que el intercambio se completa. Si el ítem no te llega antes de las 2 h, el addon te avisa a vos y al looter.</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1080,"height":620}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

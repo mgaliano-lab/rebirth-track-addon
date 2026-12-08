@@ -51,6 +51,8 @@
 -- Las tiradas (rl1) y el botín de instancias (lt1) también viajan por el canal y se reenvían a quien
 -- entra (ver «Reenvío»): así llegan al sitio aunque quien estuvo en la instancia no tenga la app.
 local ADDON, ns = ...
+-- En WoW Forever (y Retail 12.0) no existe la global GetItemInfo: solo C_Item.GetItemInfo.
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 ns = ns or {}
 
 local SHARED = { p1 = true, sk1 = true, r1 = true, cd1 = true, eq1 = true, t1 = true, pos1 = true, tt1 = true, rd1 = true }
@@ -817,6 +819,7 @@ local function onLoot(msg)
       if id and quality(link) >= 2 then
         local name, _, difficulty, _, _, _, _, instanceId = GetInstanceInfo()
         event("lt1", (p.self and me() or UnitGUID(who)) or "", J(tok(who), instanceId or 0, difficulty or 0, id, tonumber(count) or 1, tok(name)))
+        if p.self and ns.lootGlowAdd then pcall(ns.lootGlowAdd, tonumber(id)) end -- brilla en las bolsas
       end
       return
     end

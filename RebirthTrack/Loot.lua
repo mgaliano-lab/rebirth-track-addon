@@ -17,21 +17,23 @@ local MAX_RES = 2
 local TX = {
   es = {
     reserves = "Mis reservas", reservedN = "reservado ×%d", reserved = "reservado", reservedBy = "Reservado por: %s", onlyThey = "solo ellos tiran",
-    have = "Ya lo tienen: %s", asked = "Lo pidieron: %s", plusOne = "+1 esta semana: %s", remove = "Sacar", none = "—",
+    have = "Ya lo tienen: %s", mineSince = "Tuyo desde el %s (%s)", council = "consejo", asked = "Lo pidieron: %s", plusOne = "+1 esta semana: %s", remove = "Sacar", none = "—",
     hint = "Pegá el link o el número del ítem y Enter", free = "Libre: Mayús+clic en un ítem para reservarlo", howTo = "También desde el chat, una guía de botín o la web.", noEvent = "No hay eventos para reservar.", full = "Ya reservaste %d ítems: sacá uno.",
     added = "Reservaste %s para %s.", needGuid = "Todavía no se sabe tu personaje.", slots = "%d de %d", event = "Evento",
-    history = "Historial del consejo", player = "Jugador", items = "ítems · asist.", date = "Fecha", item = "Ítem", resp = "Respuesta", votes = "Votos", how = "Cómo",
+    history = "Historial de botín", player = "Jugador", items = "ítems · asist.", date = "Fecha", item = "Ítem", resp = "Respuesta", votes = "Votos", how = "Cómo",
     search = "Buscar jugador o ítem…", fromSite = "Viene del sitio (8 semanas) y se suma lo de esta noche", lost = "Pidió y no le tocó: %s",
     tonight = "esta noche", roll = "tirada", att = "asistencia %d/%d", plus = "+1 esta semana", empty = "Todavía no hay historial.",
+    quality = { [0] = "Pobre", "Común", "Poco común", "Raro", "Épico", "Legendario" }, qTip = "Mostrar u ocultar los ítems de esta rareza",
   },
   en = {
     reserves = "My reserves", reservedN = "reserved ×%d", reserved = "reserved", reservedBy = "Reserved by: %s", onlyThey = "only they roll",
-    have = "Already have it: %s", asked = "Asked for it: %s", plusOne = "+1 this week: %s", remove = "Remove", none = "—",
+    have = "Already have it: %s", mineSince = "Yours since %s (%s)", council = "council", asked = "Asked for it: %s", plusOne = "+1 this week: %s", remove = "Remove", none = "—",
     hint = "Paste the item link or number and press Enter", free = "Free: Shift+click an item to reserve it", howTo = "Also from chat, a loot guide or the website.", noEvent = "No events to reserve for.", full = "You already reserved %d items: remove one.",
     added = "You reserved %s for %s.", needGuid = "Your character isn't known yet.", slots = "%d of %d", event = "Event",
-    history = "Council history", player = "Player", items = "items · att.", date = "Date", item = "Item", resp = "Response", votes = "Votes", how = "How",
+    history = "Loot history", player = "Player", items = "items · att.", date = "Date", item = "Item", resp = "Response", votes = "Votes", how = "How",
     search = "Search player or item…", fromSite = "From the site (8 weeks) plus tonight", lost = "Asked and didn't get it: %s",
     tonight = "tonight", roll = "roll", att = "attendance %d/%d", plus = "+1 this week", empty = "No history yet.",
+    quality = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }, qTip = "Show or hide items of this rarity",
   },
 }
 local function T(k) local l = ns.lang and ns.lang() or "es"; return (TX[l] or TX.es)[k] or TX.es[k] or k end
@@ -43,6 +45,12 @@ local function itemId(s) return tonumber(tostring(s or ""):match("item:(%d+)")) 
 local function itemLink(id)
   local _, link = (C_Item and C_Item.GetItemInfo or GetItemInfo or function() end)(id)
   return link or ("[item:" .. id .. "]")
+end
+-- Rareza del ítem (nil si el juego todavía no lo tiene en cache: se muestra y se redibuja al llegar).
+local function itemQuality(id)
+  local q = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
+  if q == nil then q = select(3, (C_Item and C_Item.GetItemInfo or GetItemInfo or function() end)(id)) end
+  return tonumber(q)
 end
 local function colored(name)
   local cc = U.classColor(U.classOf(name))
@@ -157,6 +165,20 @@ local function tooltipLines(id)
     for i, r in ipairs(res) do names[i] = colored(r.name) .. (#res > 1 and (" (" .. r.order .. "º)") or "") end
     lines[#lines + 1] = T("reservedBy"):format(table.concat(names, ", "))
   end
+  -- Desde cuándo es mío: lo de esta noche (consejo) o lo último que trae el historial de la web.
+  local me = lower(short(UnitName and UnitName("player") or ""))
+  local yours = ns.councilYours and ns.councilYours(id)
+  if yours then
+    lines[#lines + 1] = T("mineSince"):format(date("%d/%m", yours.at), yours.kind ~= "" and (T("council") .. ", " .. yours.kind) or T("council"))
+  else
+    for _, x in ipairs(h) do
+      if x.won and x.item == id and lower(short(x.name)) == me then
+        local how = (x.how ~= "" and x.how or T("council")) .. (x.resp ~= "" and (", " .. x.resp) or "")
+        lines[#lines + 1] = T("mineSince"):format(date("%d/%m", x.at), how)
+        break
+      end
+    end
+  end
   local have, asked, seen = {}, {}, {}
   for _, x in ipairs(h) do
     if x.item == id and not seen[x.name .. (x.won and "1" or "0")] then
@@ -269,10 +291,46 @@ end
 -- ── Ventana: Historial ───────────────────────────────────────────────────────────────────────
 local hwin, hsel, hfilter = nil, nil, ""
 local refreshHist
+-- Rarezas que se muestran (quedan guardadas); de entrada, épicos o más.
+local function qualities()
+  local d = ns.db and ns.db() or {}
+  if type(d.lootHistQ) ~= "table" then d.lootHistQ = { [4] = true, [5] = true } end
+  return d.lootHistQ
+end
+local function qualityShown(id)
+  local q = itemQuality(id)
+  if q == nil then return true end
+  local on = qualities()
+  return on[math.min(math.max(q, 0), 5)] and true or false
+end
 local function buildHist()
   hwin = U.window("RebirthTrackLootHistoryWin", 680, 440, T("history"), { point = { "CENTER", 0, 30 } })
   ns.ui.scalable(hwin, "lootHistory") -- se agranda/achica desde la esquina de abajo a la derecha
-  hwin.search = U.input(hwin, 240, 22, T("search")); hwin.search:SetPoint("TOPLEFT", 10, hwin.top - 8)
+  hwin.search = U.input(hwin, 200, 22, T("search")); hwin.search:SetPoint("TOPLEFT", 10, hwin.top - 8)
+  -- Filtro por rareza: un botón por color, prendido = se muestra.
+  hwin.qbtn = {}
+  local prev
+  for q = 0, 5 do
+    local b = U.button(hwin, "", nil, function(self)
+      local on = qualities(); on[self.q] = not on[self.q] or nil
+      refreshHist()
+    end, { h = 22 })
+    b.q, b.tip = q, T("qTip")
+    local c = U.QUALITY[q]
+    b:SetLabel(("|cff%02x%02x%02x%s|r"):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), T("quality")[q]))
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", hwin.search, "RIGHT", 10, 0) end
+    b.SetKind = function(self)
+      local on = qualities()[self.q]
+      local cc = U.QUALITY[self.q]
+      if self.bgT.SetVertexColor then
+        if on then self.bgT:SetVertexColor(cc[1] * 0.3, cc[2] * 0.3, cc[3] * 0.3, 1) else self.bgT:SetVertexColor(C.btn[1], C.btn[2], C.btn[3], 1) end
+      end
+      if on then self.edgeT:SetColor(cc[1], cc[2], cc[3], 1) else self.edgeT:SetColor(C.btnLine[1], C.btnLine[2], C.btnLine[3], 1) end
+      self:SetAlpha(on and 1 or 0.55)
+    end
+    hwin.qbtn[q] = b
+    prev = b
+  end
   hwin.search:SetScript("OnTextChanged", function(self) hfilter = lower(self:GetText()); if self.updatePlaceholder then self:updatePlaceholder() end; refreshHist() end)
   hwin.left = CreateFrame("Frame", nil, hwin); hwin.left:SetPoint("TOPLEFT", 1, hwin.top - 38); hwin.left:SetPoint("BOTTOMLEFT", 1, 37); hwin.left:SetWidth(230)
   U.fill(hwin.left, C.sub, 1)
@@ -303,13 +361,14 @@ function refreshHist()
   end
   for _, x in ipairs(h) do
     local k = x.name
-    local match = hfilter == "" or lower(k):find(hfilter, 1, true) or lower(itemLink(x.item)):find(hfilter, 1, true)
+    local match = (hfilter == "" or lower(k):find(hfilter, 1, true) or lower(itemLink(x.item)):find(hfilter, 1, true)) and qualityShown(x.item)
     if match then
       if not byName[k] then byName[k] = { n = 0, list = {} }; order[#order + 1] = k end
       if x.won then byName[k].n = byName[k].n + 1 end
       table.insert(byName[k].list, x)
     end
   end
+  for _, b in pairs(hwin.qbtn or {}) do b:SetKind() end
   table.sort(order, function(a, b) return byName[a].n > byName[b].n end)
   if not hsel or not byName[hsel] then hsel = order[1] end
   for _, r in ipairs(hwin.prow) do r:Hide() end
@@ -334,7 +393,7 @@ function refreshHist()
     if i > 14 then break end
     local r = line(hwin.right, hwin.drow, i, y, 22)
     r.a:SetPoint("LEFT", 10, 0); r.a:SetWidth(300)
-    r.a:SetText(hex(U.HEX.muted, date("%d/%m", x.at)) .. "  " .. itemLink(x.item) .. (x.won and "" or (" " .. hex(U.HEX.red, "✕"))))
+    r.a:SetText(hex(U.HEX.muted, date("%d/%m", x.at)) .. "  " .. itemLink(x.item) .. (x.won and "" or (" " .. U.ICON.cross)))
     r.b:SetPoint("RIGHT", -10, 0); r.b:SetText(table.concat({ x.resp, x.votes, x.how }, " · "):gsub("^ · ", ""):gsub(" ·  · ", " · "):gsub(" · $", ""))
     if not x.won then lost[#lost + 1] = itemLink(x.item) end
     y = y - 22
@@ -366,9 +425,18 @@ ns.loot = {
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
-f:SetScript("OnEvent", function() pcall(hookTooltips); pcall(hookShiftClick) end)
+f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+-- La primera vez el juego no tiene los ítems en cache y salen como [item:N]: cuando llegan, se redibuja
+-- (una vez por tanda, no por cada ítem).
+local pendingRedraw = false
+f:SetScript("OnEvent", function(_, ev)
+  if ev == "PLAYER_LOGIN" then pcall(hookTooltips); pcall(hookShiftClick); return end
+  if pendingRedraw or not (hwin and hwin:IsShown()) then return end
+  pendingRedraw = true
+  C_Timer.After(0.2, function() pendingRedraw = false; if refreshHist then pcall(refreshHist) end end)
+end)
 S.on("rs", function() if refreshRes then refreshRes() end end)
 
 ns._loot = { reservesOf = reservesOf, myReserves = myReserves, reserve = reserve, unreserve = unreserve, history = history, wonThisWeek = wonThisWeek,
-  tooltipLines = tooltipLines, openReserves = openReserves, openHistory = openHistory, upcoming = upcoming,
+  tooltipLines = tooltipLines, qualityShown = qualityShown, openReserves = openReserves, openHistory = openHistory, upcoming = upcoming,
   win = function() return rwin end, hwin = function() return hwin end }

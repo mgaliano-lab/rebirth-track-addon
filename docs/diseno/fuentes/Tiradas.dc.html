@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Botín · Tipos de tirada</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Marcellus&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#e6e8ec}
+.scr{width:1080px;height:620px;box-sizing:border-box;background:#22252b;padding:30px;display:flex;gap:28px;align-items:flex-start;position:relative;overflow:hidden}
+.win{background:#0d0f14;border:1px solid #6b5527;box-shadow:0 10px 28px rgba(0,0,0,.55);display:flex;flex-direction:column;flex:none}
+.hd{height:32px;background:#161a22;border-bottom:1px solid #2a2f3a;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 12px;flex:none}
+.tt{font-family:Marcellus,Georgia,serif;color:#f2c14e;font-size:14px;margin:0;font-weight:400}
+.btn{height:22px;padding:0 10px;border:1px solid #3a404d;background:#1c2029;color:#e6e8ec;font:11px Arial,sans-serif;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;box-sizing:border-box}
+.pri{background:#c9962e;border-color:#e0b04a;color:#17130a}.dng{background:#1e1416;border-color:#5a2a2d;color:#ff7a7e}
+.on{background:#1a3329;border-color:#2e6b4a;color:#5fd49b}.off{background:#161a22;color:#8a909d}.sq{width:22px;padding:0;justify-content:center;font-size:14px}
+.lbl{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#8a909d}
+.tabs{display:flex;gap:18px;padding:0 12px;border-bottom:1px solid #2a2f3a;height:30px;align-items:flex-end;flex:none}
+.tab{padding-bottom:7px;color:#8a909d}.tab.a{color:#f2c14e;border-bottom:2px solid #f2c14e;padding-bottom:5px}
+.row{display:flex;align-items:center;gap:8px;padding:0 12px;min-height:24px;border-bottom:1px solid #191d26}.alt{background:#11141b}.sel{background:#1b2030}
+.ft{height:36px;background:#12151c;border-top:1px solid #2a2f3a;display:flex;align-items:center;gap:6px;padding:0 10px;margin-top:auto;flex:none}
+.mut{color:#8a909d}.gr{color:#5fd49b}.am{color:#f0b64f}.rd{color:#ff7a7e}.gd{color:#f2c14e}.me{background:#3a2f12;color:#f2c14e;padding:0 3px}
+.wa{color:#C69B6D}.pa{color:#F48CBA}.hu{color:#AAD372}.ro{color:#FFF468}.pr{color:#fff}.sh{color:#2f8ef0}.ma{color:#3FC7EB}.wl{color:#8788EE}.dr{color:#FF7C0A}
+.ic{width:26px;height:26px;border:1px solid #a335ee;background:#262033;flex:none;box-sizing:border-box}.rare{border-color:#0070dd;background:#1a2433}
+.pill{font-size:10px;padding:1px 6px;border-radius:2px}
+</style>
+<style>
+.chk{display:inline-block;width:12px;height:12px;border:1px solid #3a404d;background:#0a0c10;position:relative;flex:none}
+.x{text-decoration:line-through;color:#5c6270}
+.badge{font-size:10px;padding:1px 6px;border:1px solid #2e6b4a;color:#5fd49b;background:#12251d}
+.bwait{border-color:#6b5527;color:#f0b64f;background:#241d0e}.bclose{border-color:#3a404d;color:#8a909d;background:#161a22}
+.dis{opacity:.45}
+.card{background:#0d0f14;border:1px solid #3a404d;padding:8px 10px;line-height:17px}
+.rule{line-height:17px;color:#c7cbd3}
+.ico{width:22px;height:22px;border:1px solid #3a404d;background:#161a22;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none;box-sizing:border-box;position:relative}
+.ico.need{color:#ff9a3c}.ico.greed{color:#f2c14e}.ico.pass{color:#ff7a7e}.ico.dice{color:#e6e8ec}
+.grip{position:absolute;right:3px;bottom:3px;width:12px;height:12px;background:linear-gradient(135deg,transparent 50%,#8a909d 50%,#8a909d 58%,transparent 58%,transparent 70%,#8a909d 70%,#8a909d 78%,transparent 78%)}
+.tipbox{background:#0d0f14;border:1px solid #3a404d;padding:6px 8px;line-height:16px;width:250px}
+</style>
+</helmet>
+<div class="scr">
+<div class="win" style="width:560px;height:560px">
+<div class="hd"><h1 class="tt">Tiradas</h1><span class="btn sq" aria-label="Cerrar">×</span></div>
+<div class="row" style="height:52px;gap:10px"><span class="ic rare"></span><div style="flex:1;line-height:17px"><div><span style="color:#2f8ef0">[Espaldares de la cripta]</span> <span class="badge bwait">Necesidad / Codicia · 0:48</span></div><div class="mut">Elegiste <span class="gd">Necesidad</span> · faltan 2 de 5</div></div><span class="ico need" title="Necesidad">⚔</span><span class="ico greed dis" title="Codicia">●</span><span class="ico pass dis" title="Paso">✕</span></div>
+<div class="row alt" style="height:52px;gap:10px"><span class="ic rare"></span><div style="flex:1;line-height:17px"><div><span style="color:#2f8ef0">[Anillo del guardián]</span> <span class="badge bclose">Necesidad / Codicia</span></div><div class="mut"><span class="pa">Majuhl Ravencrest</span> Cod. 88 · <span class="wl">Baldor Dwimorberg</span> Cod. 41 · nadie eligió Necesidad</div></div><span class="gr">→ Majuhl Ravencrest</span></div>
+<div class="row" style="height:52px;gap:10px"><span class="ic rare"></span><div style="flex:1;line-height:17px"><div><span style="color:#2f8ef0">[Brazales de la llama]</span> <span class="badge bclose">Necesidad / Codicia</span></div><div class="mut"><span class="hu">Hashtag Doomshot</span> Nec. 71 · <span class="ro">Dnorx Psychofuu</span> Cod. 90 · <span class="sh">Don Gotera</span> Paso</div></div><span class="ico need" title="Necesidad">⚔</span><span class="ico greed" title="Codicia">●</span><span class="ico pass" title="Paso">✕</span></div>
+<div class="row alt" style="height:52px;gap:10px"><span class="ic rare"></span><div style="flex:1;line-height:17px"><div><span style="color:#2f8ef0">[Botas de cuero viejo]</span> <span class="badge bclose">/roll · botín de grupo</span></div><div class="mut">anunciado por <span class="wa">Ghordran Ironguard</span> · <span class="ro">Dnorx Psychofuu</span> 64 · <span class="hu">Hashtag Doomshot</span> 40 <span class="x">99</span> <span class="rd">otra vez, no cuenta</span></div></div><span class="gr">→ Dnorx Psychofuu</span></div>
+<div class="row" style="height:40px;gap:10px"><div style="flex:1;line-height:17px"><span class="lbl">Tiradas sueltas</span> <span class="mut">· <span class="ma">Cj Bearg</span> <span class="x">23</span> <span class="rd">no cuenta: no había ítem anunciado</span></span></div></div>
+<div class="ft" style="position:relative"><span class="btn pri">⚄ Tirar 1-100</span><span class="btn on">Abrir sola</span><span class="mut">Esta noche: 4 ítems</span><span class="btn" style="margin-left:auto;margin-right:14px">Mis reservas</span><span class="grip"></span></div>
+</div>
+<div style="width:400px;display:flex;flex-direction:column;gap:10px">
+<div class="lbl" style="color:#c7cbd3">Íconos (con tooltip al pasar el mouse)</div>
+<div class="card rule">
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span class="ico need" title="Necesidad">⚔</span><span><b>Necesidad</b> <span class="mut">— lo querés para tu rol principal; gana la más alta</span></span></div>
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span class="ico greed" title="Codicia">●</span><span><b>Codicia</b> <span class="mut">— solo gana si nadie eligió Necesidad</span></span></div>
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span class="ico pass" title="Paso">✕</span><span><b>Paso</b> <span class="mut">— no lo querés</span></span></div>
+<div style="display:flex;gap:8px;align-items:center"><span class="ico dice" title="Tirar">⚄</span><span><b>Tirar</b> <span class="mut">— /roll 1-100 de un ítem anunciado</span></span></div>
+</div>
+<div class="lbl" style="color:#c7cbd3">Reglas de las tiradas</div>
+<div class="card rule">
+<div class="gd" style="margin-bottom:4px">Esta ventana es solo para botín de grupo</div>
+<div>• Necesidad / Codicia: lo que diga el juego.</div>
+<div>• /roll de un ítem anunciado: cuenta la primera de cada uno, como hoy.</div>
+<div class="gd" style="margin:8px 0 4px">Con master looter</div>
+<div>• No se usa esta ventana: se abre la del consejo de botín (BiS con nota, Mejora menor o Paso). Sin dados.</div>
+</div>
+<div class="rule mut">La ventana se agranda desde la esquina de abajo a la derecha (entran más ítems). Quién tiró y qué sacó viajan al instante por la red de addons de la banda; con la app suben a la web junto al reparto.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1080,"height":620}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

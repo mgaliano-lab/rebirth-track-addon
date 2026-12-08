@@ -11,6 +11,8 @@
 --   { id = contenedor, slots = casilleros, name, icon, link (la bolsa), items = { [casillero] = {
 --     id = ítem, n = cantidad, link, icon, q = calidad } } } } }
 local ADDON, ns = ...
+-- En WoW Forever (y Retail 12.0) no existe la global GetItemInfo: solo C_Item.GetItemInfo.
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 ns = ns or {}
 
 local TEXTS = {

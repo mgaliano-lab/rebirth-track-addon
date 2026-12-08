@@ -5,6 +5,8 @@
 -- calidad, etiquetas de estado y barras. Solo texturas planas (WHITE8x8): se ve igual en todas las
 -- versiones del juego y no depende de BackdropTemplate.
 local ADDON, ns = ...
+-- En WoW Forever (y Retail 12.0) no existe la global GetItemInfo: solo C_Item.GetItemInfo.
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 ns = ns or {}
 
 local U = {}
@@ -33,6 +35,11 @@ U.ICON = {
   down = glyph("Interface\\Buttons\\Arrow-Down-Up", 14),
   star = glyph("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", 12),
   play = glyph("Interface\\ChatFrame\\ChatFrameExpandArrow", 12),
+  -- ● y ✕ tampoco están: puntos de estado (verde/gris/rojo) y cruz de «no».
+  dotOn = glyph("Interface\\COMMON\\Indicator-Green", 12),
+  dotOff = glyph("Interface\\COMMON\\Indicator-Gray", 12),
+  dotRed = glyph("Interface\\COMMON\\Indicator-Red", 12),
+  cross = glyph("Interface\\RaidFrame\\ReadyCheck-NotReady", 12),
 }
 -- «→» tampoco está en la fuente: los textos lo escriben y se cambia por esta flecha al mostrarlo.
 U.ICON.arrow = U.ICON.play
@@ -308,6 +315,19 @@ function U.scalable(f, key)
   g:SetScript("OnDoubleClick", function() f:SetScale(1); d.winScale[key] = nil end)
   f.grip = g
   return g
+end
+
+-- Si la ventana (de diseño fijo) todavía no tiene una escala guardada, la achica lo justo para que
+-- entre en la pantalla. Así abre con un tamaño acorde aunque la interfaz esté muy agrandada.
+function U.fitScreen(f, key)
+  local d = ns.db and ns.db() or {}
+  if (d.winScale or {})[key] or not f.SetScale then return end
+  local sw = UIParent.GetWidth and UIParent:GetWidth()
+  local sh = UIParent.GetHeight and UIParent:GetHeight()
+  local w, h = f:GetWidth(), f:GetHeight()
+  if not (type(sw) == "number" and type(sh) == "number" and type(w) == "number" and type(h) == "number") or w <= 0 or h <= 0 then return end
+  local sc = math.min(1, sw * 0.95 / w, sh * 0.9 / h)
+  if sc < 1 then f:SetScale(math.max(0.6, sc)) end
 end
 
 -- Ventana que se agranda desde la esquina de abajo a la derecha; el tamaño queda guardado.

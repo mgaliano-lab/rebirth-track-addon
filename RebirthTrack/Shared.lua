@@ -3,7 +3,8 @@ ns = ns or {}
 
 -- ── Datos compartidos (sx1) ──────────────────────────────────────────────────────────────────
 -- Lo que varios tienen que ver igual (notas por jefe, reservas, registro y fichas de la guild,
--- disposiciones de grupos, hechizos que se siguen, reglas de ascenso, revisión antes del pull) va en
+-- disposiciones de grupos, hechizos que se siguen, reglas de ascenso, revisión antes del pull, reglas
+-- de botín del consejo) va en
 -- un solo formato (docs/shared-sync.md):
 --   sx1;kind;key;at;guid;nombre;data      (key y data con «%» para ; | " \ y saltos de línea)
 -- 1. En el juego, en vivo: cada cambio sale por el canal de addons de la guild (RTK1) y todos lo ven.
@@ -22,8 +23,8 @@ local KEEP_DEAD = 30 * 86400         -- borrados: se olvidan al mes
 local MAX_ITEMS = 3000
 
 -- Quién puede escribir cada clase (el sitio vuelve a validarlo).
-S.OFFICER = { bn = true, gm = true, gd = true, cs = true, pr = true }
-S.KINDS = { bn = true, rs = true, gl = true, gm = true, gd = true, cs = true, pr = true, rv = true }
+S.OFFICER = { bn = true, gm = true, gd = true, cs = true, pr = true, lr = true }
+S.KINDS = { bn = true, rs = true, gl = true, gm = true, gd = true, cs = true, pr = true, rv = true, lr = true }
 
 local function db()
   local d = ns.db and ns.db() or {}

@@ -13,6 +13,200 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.22.5] - 2026-12-07
+
+### Para todos
+- En el mapa del mundo, clic derecho sobre el punto de alguien de la guild abre un menú para susurrarle o invitarlo al grupo. El tooltip del punto lo recuerda.
+
+### Técnico
+- `Positions.lua`: los puntos registran `RightButtonUp` y abren `RebirthTrackPinMenu` (estrato FULLSCREEN_DIALOG, por encima del mapa), que se cierra al elegir, con Escape o al sacar el mouse 1,5 s. El nombre sale de `ns.targetName` (expuesto desde `Professions.lua`: en Forever «Nombre Apellido» si el apellido es otro). Prueba en `tests/run.lua`.
+
+## [0.22.4] - 2026-12-07
+
+### Para todos
+- El consejo de botín va atado a una instancia: solo se arranca adentro de una mazmorra o una banda. Afuera, Alt+clic no suma nada, el botón de la ventana principal muestra «Mi botín» y el aviso de modo consejo sale al entrar a la instancia. Si ya hay un consejo abierto, quien lo lleva lo puede terminar de entregar aunque haya salido.
+
+### Técnico
+- `P.inInstance()` (`IsInInstance` de tipo `party` o `raid`): `openSession()` no crea un consejo nuevo afuera (avisa `needInstance`, salvo en el demo) y `addItems` devuelve `nil` en ese caso. `ns.councilCanRun()` pide estar en la instancia o tener un consejo propio abierto. `onLootOpened` y `_councilModeCheck` también lo piden; el aviso se vuelve a evaluar con `PLAYER_ENTERING_WORLD` y `ZONE_CHANGED_NEW_AREA`.
+
+## [0.22.3] - 2026-12-07
+
+### Para todos
+- La nota de BiS es de cada ítem: al pasar a otro ítem el campo arranca vacío (o con la nota que ya mandaste por ese ítem), y al volver está lo que habías escrito.
+- La ventana principal ya no tiene el mosaico «Reservas»: la guild no usa reservas de botín.
+- En Banda › Grupos los botones de abajo ya no se salen de la ventana: si no entran en una fila, siguen en una segunda.
+
+### Técnico
+- `refresh()`: `win.noteKey` (reparto:n) y `win.drafts`; al cambiar de ítem se guarda el borrador y se carga el del nuevo, o la nota de la respuesta propia, o vacío. Responder borra el borrador de ese ítem.
+- Sin el mosaico `tlReserves` (el código de reservas y `/rt reservas` siguen, sin entrada en la ventana principal).
+- `Raid.lua`: `footerButtons`/`footerRight` pasan por `footerLayout`, que corta en filas según el ancho de la ventana, agranda el pie (28 px por fila) y reacomoda el panel.
+
+## [0.22.2] - 2026-12-07
+
+### Para todos
+- La vista del consejo es solo para quienes deciden (quien lo lleva y los integrantes). En la ventana principal ellos tienen el botón «Consejo de botín»; el resto tiene «Mi botín», con la lista de los ítems por los que le piden la intención. Quien no decide tampoco llega a la vista del consejo con `/rt loot`, y al responder ve la ventana «Tu intención», solo con lo suyo y sin el botón «Reglas».
+- Cuando el botín maestro pide intenciones, a quien no es del consejo se le abre esa misma lista para responder. El recordatorio, en cambio, abre directo la ventana para responder ese ítem, así no queda solo en el chat.
+- En la ventana del consejo, quien lo lleva tiene el botón «Quitar» para sacar un ítem que se sumó por error. Pide confirmación, a los demás también se les quita y no queda en el registro del consejo.
+- El consejo ya no habla de «la noche» sino de la instancia: «Consejo de esta instancia», «Resumen del consejo», «Terminar el consejo», la pestaña «Esta instancia» de Mi botín y «Recordar para las próximas instancias».
+- La lista de integrantes del consejo muestra a todos uno debajo del otro, con la rueda del mouse para ver más, y la ventana se puede agrandar desde la esquina. El nombre del botín maestro ya no se encima con el de al lado.
+
+### Técnico
+- Nueva línea `lk1` (reparto; n) y mensaje `K`: el ítem queda con `removed` y sin `item`/`award`, así el número no se reusa y todo lo que recorre ítems lo saltea. Lo que llegue después para ese número se ignora. También va en la respuesta a `Q` y a los de fuera del grupo. La web lo entiende desde la 0.12.0.
+- `W` abre siempre `refresh(true, n)` (la ventana de responder ese ítem). `ns._councilOpenFor(s, n)` (para `P` y la prueba en grupo) y `ns.openCouncilTool()`: si decide (`councilCanRun`, botín maestro o integrante) abre la ventana del consejo; si no, `ns.openMyLoot("tonight")`. `ns.councilDecides()` elige la etiqueta («Consejo de botín» o «Mi botín», `chipMine`) y el tooltip del botón `ui.council`. `/rt loot` sin argumentos pasa por `ns.openCouncilTool()`. En `refresh()`, quien no decide ve el título `titleMine` y no ve `rulesBtn`.
+- Lista de integrantes (`mwin`): una columna virtual (60 filas reusadas, `mwin.off` con `OnMouseWheel`, `mwin.fill()` según el alto) y lo marcado en `mwin.sel` por nombre, así no se pierde al desplazar; «Guardar» toma `mwin.sel`. `U.resizable(mwin, "councilMembers", 340, 360)`; texto `mMore` con el rango visible.
+- `decides` pasa a `P.decides`: como local, `Council.lua` superaba el tope de 200 variables locales (Lua 5.1/5.4). Para probarlo como en CI: `lua5.4 tests/run.lua`.
+- `P.remove`/`P.confirmRemove` (StaticPopup `RT_COUNCIL_REMOVE`); botón `win.removeBtn` a la izquierda de «Historial».
+
+## [0.22.1] - 2026-12-07
+
+### Para todos
+- Arreglado: al pedir intenciones con botín maestro se abría la ventana de Tiradas en vez de la del consejo.
+- En Forever, el botín maestro aparece con su nombre completo y ya no sale repetido en la lista de integrantes. Las respuestas de cada uno se cruzan bien con la lista de la banda.
+- Al pasar a botín maestro, el chat avisa que el addon está en modo consejo de botín y que podés sumar ítems con Alt+clic. Al salir, avisa que volvió a lo normal.
+- «Recordar a los que faltan» pregunta antes y muestra la lista de quiénes faltan.
+- Quien estaba en el grupo cuando se saqueó o se pidió un ítem y después se fue igual recibe el pedido y puede responder. Le llega por la hermandad o, si no es de la hermandad, por susurro, y también se entera si lo gana. Para entregárselo tiene que volver a estar cerca dentro de las 2 h: si no está en el grupo, hay que tenerlo en el objetivo para el intercambio.
+
+### Técnico
+- `Rolls.lua`: `onAnnounce` ignora los mensajes con `[Rebirth Track]`, que eran los anuncios del consejo leídos como llamados a tirar.
+- `Council.lua`: en Forever, `full()` arma «Nombre Apellido-reino» con `GetUnitName(u, true)` buscando la unidad por `UnitName` (`withSurname`) e ignora el reino del remitente; `lr1`, `eligible`, `classOf` y la prueba en grupo comparan con esa forma.
+- `ns._councilConfirmRemind`: StaticPopup `RT_COUNCIL_REMIND` con el ítem, la cantidad y hasta 15 nombres; sin StaticPopup recuerda directo.
+- `ns._councilModeCheck`: mensajes `modeOn`/`modeOff` una sola vez por cambio, con `PARTY_LOOT_METHOD_CHANGED`, `GROUP_ROSTER_UPDATE` y `PARTY_LEADER_CHANGED`.
+- Fuera del grupo (tabla `P` en `Council.lua`): el botín maestro anota quién estaba en el grupo al sumar y al pedir cada ítem (`RebirthTrackDB.lcPresent`, se olvida a las 8 h). A los que ya no están les reenvía `P`, `W`, `O`, `Z`, `A`, `G`, `V` y `X` en un sobre `Y;destinatario;mensaje`: por `GUILD` si es de la hermandad y, si no, por `WHISPER`. Antes del primer mensaje les manda `S` e `I` con el estado del ítem (`P.intro`). Por `GUILD` y `WHISPER` solo se leen mensajes con sobre para uno mismo.
+- Quien está afuera responde (`R`/`C`) y pregunta (`Q`) al botín maestro con el sobre. El botín maestro solo acepta respuestas de quien estuvo en ese ítem y las reenvía al grupo; por eso `R`/`C` también se aceptan del botín maestro en nombre de otro, y `A` del botín maestro aunque la elección la haya hecho otro integrante. Las notas en trozos admiten hasta 6 (el sobre achica cada trozo).
+- `P.unit`: si el ganador no está en el grupo, el intercambio usa el objetivo cuando coincide con su nombre.
+
+## [0.22.0] - 2026-12-07
+
+### Para todos
+- El consejo de botín lo lleva el botín maestro y, si no hay botín maestro, el líder del grupo o de la banda. A esa persona le aparece el botón «Consejo de botín» en la ventana principal, que abre la herramienta.
+- Para sumar un ítem al consejo y pedir intenciones ahora es **Alt+clic** sobre cualquier ítem (bolsas, cadáver o un link del chat). Mayús+clic vuelve a ser solo el link al chat.
+- Lo que looteás en una instancia brilla en tus bolsas si llevás el consejo, hasta que lo sumás o pasan las 2 h para intercambiarlo.
+- Las notas de BiS se ven enteras, en una línea debajo de cada intención.
+- En la lista de integrantes del consejo el botín maestro aparece primero, marcado.
+- El modo de prueba (`/rt loot demo`) ya no trae ítems inventados: arranca vacío y lo llenás con Alt+clic sobre ítems de verdad. En grupo, pedir intenciones o recordar le abre la ventana a todos.
+
+### Técnico
+- `iAmLooter()`: con botín maestro, el botín maestro; si no, `UnitIsGroupLeader` estando en grupo. Levantar del cadáver sigue pidiendo botín maestro real. `ns.councilCanRun()` (también en el demo de looter) decide el botón `ui.council` de la ventana principal, que se refresca con `GROUP_ROSTER_UPDATE`, `PARTY_LEADER_CHANGED` y `PARTY_LOOT_METHOD_CHANGED`.
+- `shiftClick` pasa a Alt (sin Mayús ni Ctrl) sobre `HandleModifiedItemClick`.
+- Nuevo `LootGlow.lua`: Collect avisa lo que lootea uno mismo en la instancia (`ns.lootGlowAdd`), se guarda por id en `RebirthTrackDB.lootGlow` (vence a las 2 h) y se dibuja un borde dorado latiendo sobre los botones de las bolsas (`ContainerFrame_Update` o `UpdateItems`/`EnumerateValidItems`). Sumarlo al consejo lo apaga (`ns.lootGlowDone`).
+- Filas del consejo de alto variable: la nota va en una segunda línea (`r.noteT`, hasta 140 letras); los controles se anclan a la primera línea.
+- Demo: se sacaron `DEMO_ITEMS`, `demoPeople` y los roles `consejo`/`jugador`. `ask()` en el demo también manda la prueba (`_councilTestInvite(s, n, quiet)`), y un `T;demo;start` repetido del mismo looter no rehace la sesión del que la recibe (no se pierden sus respuestas).
+
+## [0.21.5] - 2026-12-07
+
+### Para todos
+- Modo de prueba como botín maestro (`/rt loot demo`): Mayús+clic sobre cualquier ítem (bolsas, cadáver o un link del chat) lo suma al consejo de prueba y pide intenciones. Después, «Recordar a los que faltan» se lo manda al grupo junto con el resto.
+
+### Técnico
+- `shiftClick` acepta `demo == "ml"` además de `iAmLooter()`; `addItems`/`ask` ya trabajan sobre la sesión `demo` sin guardar ni mandar nada. Exportado en `ns._council.shiftClick` para las pruebas.
+- Release: las notas del release final (GitHub, CurseForge y Discord) juntan todo lo que salió desde el último release final, las de prueba incluidas (`scripts/changelog-section.sh X public|all --since-release`, que toma el último tag `vX.Y.Z` sin `-pre` del remoto). Lo técnico va agrupado por versión. El anuncio se corta en un ítem entero si pasa los 7600 caracteres (el sitio acepta hasta 8000).
+
+## [0.21.4] - 2026-12-07
+
+### Para todos
+- Historial de botín: filtros por rareza al lado del buscador (Pobre, Común, Poco común, Raro, Épico, Legendario). De entrada muestra épicos o más; tocá un color para mostrarlo u ocultarlo, y la elección queda guardada. Los conteos de la izquierda siguen al filtro.
+- Modo de prueba (`/rt loot demo`) estando en grupo: «Recordar a los que faltan» le abre la ventana del consejo a la gente del grupo con los ítems de mentira, y lo que responden te llega como en una raid. No se guarda ni se sube nada, y se les cierra cuando salís del demo (o solo, a los 15 minutos).
+
+### Técnico
+- `Loot.lua`: `itemQuality` (`C_Item.GetItemQualityByID`, si no la 3ª de `GetItemInfo`), `qualities()` en `RebirthTrackDB.lootHistQ` (default `{4,5}`) y `qualityShown`, que se aplica junto con la búsqueda antes de agrupar. Un ítem sin cache se muestra y se refiltra con `GET_ITEM_INFO_RECEIVED`.
+- Prueba con el grupo: mensaje nuevo `T;demo;start|item|ask|end` (los addons viejos lo ignoran). En el demo de looter, `remind()` llama a `ns._councilTestInvite`, que manda con `send(msg, true)` los ítems pedidos sin elegir y suma la gente real del grupo al roster del demo. Quien la recibe (solo de alguien de su grupo) entra en `demo = "remote"`: arma la sesión `demo` con el looter real, no guarda líneas y sus `R` sí salen. Un `S` real o `T;demo;end` la apagan.
+- Botones con borde y fondo del color de la rareza cuando están prendidos (override de `SetKind`, así `OnLeave` no les pisa el estilo).
+
+## [0.21.3] - 2026-12-07
+
+### Para todos
+- La ventana de Reglas de botín ya no se desborda: los nombres de las armas entran en dos líneas y la parte de rareza, el encantador y los ítems «siempre al consejo» quedan dentro.
+- Se agranda o achica desde la esquina de abajo a la derecha (doble clic vuelve al tamaño original), y la primera vez abre con un tamaño que entra en la pantalla.
+
+### Técnico
+- `openLootRules`: celdas de 40 px y etiquetas de 96; los encabezados se anclan abajo con salto de línea; el ancho sale de la grilla de armas (mínimo 724) y la parte de rareza se reacomodó en dos columnas sin superposición.
+- `U.scalable(rwin, "lootRules")` y nuevo `U.fitScreen(f, key)`: si no hay escala guardada, la ventana se achica (hasta 0,6) para entrar en el 95 % × 90 % de `UIParent`.
+
+## [0.21.2] - 2026-12-07
+
+### Para todos
+
+- **Consejo de botín en WoW Forever**: los ítems salían como «item:número», «Tenés» decía «nada en esa ranura» y las reglas no se aplicaban, así que a un sacerdote le salía «Para vos» en unas placas. Ahora se ven el nombre, la comparación con lo que tenés y lo que podés pedir.
+- El mismo arreglo vale para nombres y tipos de ítem en Banco, Pedidos, Profesiones y la recolección de datos.
+
+### Técnico
+
+- En Forever (y en Retail 12.0) la global `GetItemInfo` no existe; solo está `C_Item.GetItemInfo`. `Council.lua` (`itemInfo`), `Bank`, `BankCraft`, `Collect`, `Professions`, `Requests` y `UI` usan `C_Item.GetItemInfo` y caen en la global solo si no está. `Loot.lua` ya lo hacía, y por eso el tooltip y el historial sí andaban.
+- Prueba: `verdict` sin la global `GetItemInfo`.
+
+## [0.21.1] - 2026-12-07
+
+### Para todos
+
+- **Botones BiS / Mejora menor / Paso**: ahora tienen ícono (estrella, flecha y cruz), y solo se marca el que elegiste. Si todavía no respondiste, no se marca ninguno.
+- **«Tenés»** encuentra la ranura aunque el juego todavía no haya cargado el ítem, y muestra también lo mejor que tenés en las bolsas para esa ranura.
+- **Demo del consejo**: usa ítems que ya cayeron en WoW Forever, así salen con su nombre y no como «item:número». Trae de todo para probar las reglas: placas, malla, cuero y tela; armas que un sacerdote puede usar (daga, maza de una mano, bastón) y armas que no (espada, arco, arma de asta).
+
+### Técnico
+
+- `respStyle`: los botones que no están elegidos usan `C.btn`/`C.btnLine` y texto claro. Los botones de intención pisan `SetKind`, porque si no el `OnLeave` de `U.button` les devolvía el estilo de botón común.
+- `equipLocOf(item)`: si el ítem no está en cache, toma la ranura de `GetItemInfoInstant`. Se usa al anotar `ld1` y al comparar. `bagBest(equipLoc)` busca en las bolsas 0–4.
+- `DEMO_ITEMS` sale de `raid_loot` de Forever (12 ítems, tres pedidos más).
+
+## [0.21.0] - 2026-12-07
+
+### Para todos
+
+- **Mi botín**: una ventana nueva (`/rt loot mio`) con lo que va al consejo esta noche: si te sirve, si solo podés pedir Mejora menor o si no podés usarlo, y en qué está cada pedido tuyo. Se puede ver antes de que el looter pida intenciones. Se abre sola la primera vez que el looter suma ítems. En otra pestaña, tu historial: lo que recibiste en 30 días contra el promedio de la banda, tu asistencia y lo que pediste sin suerte.
+- **¡Es tuyo!**: cuando el consejo te da un ítem aparece un aviso con lo que te tocó, quién te lo pasa y si ya está en rango para el intercambio. Si pediste algo y fue para otro, te avisa en el chat.
+- **El mosaico «Reparto»** de la ventana principal muestra cuántos ítems te pidieron y todavía no respondiste.
+- **Para el looter**:
+  - Mientras se esperan respuestas, la ventana dice cuántos respondieron y quiénes faltan. Hay dos botones nuevos: «Recordar a los que faltan» y «Cerrar respuestas». Con las respuestas cerradas, los que faltan aparecen como «sin respuesta».
+  - Casillas en la tira de ítems para pedir solo algunos («Pedir seleccionados»).
+  - Ajustes de la sesión en la ventana del consejo: ocultar los «Paso» de quien no puede usar el ítem, avisar en el chat de banda y abrir el intercambio apenas se elige.
+  - Aviso 10 minutos antes de que vencen las 2 h para intercambiar un ítem, al looter y al ganador.
+  - «Cerrar consejo» abre ahora el resumen de la noche: se puede copiar, muestra las entregas pendientes (también de consejos ya cerrados, `/rt loot pendientes`) con su botón «Entregar», y desde ahí se termina la noche.
+- **Regla «Único»**: si el ítem es Único y ya lo tenés puesto, no lo podés pedir.
+- **Tooltip**: los ítems que recibiste dicen «Tuyo desde el D/M» y cómo te llegaron.
+- **Demo**: `/rt loot demo jugador` muestra también «¡Es tuyo!» y «Mi botín», y un ítem con respuestas cerradas.
+
+### Técnico
+
+- Protocolo: línea `lz1;ml;at;sid;n` (respuestas cerradas; las `R`/`lr1` posteriores se descartan) y mensajes `Z;sid;n` (cerradas), `W;sid;n` (recordatorio) y `V;sid;n` (vence el intercambio). La resincronización `Q` reenvía `Z`. Requiere 0.21 en toda la banda para que los recordatorios y avisos lleguen; un addon 0.20 ignora esos mensajes sin romperse.
+- `ld1` guarda `addedAt` (2 h de intercambio). Un ticker de 30 s (`checkExpiry`) avisa una vez por ítem.
+- `record()` llama a `onLive(kind, f)` después de aplicar una línea (no durante `rebuild()`): de ahí salen «¡Es tuyo!» y «fue para otro».
+- Ajustes en `RebirthTrackDB.councilOpts` (`hide`, `chat`, `trade`; por defecto, todos prendidos). `announce()` respeta `chat`; `award()` abre el intercambio solo con `trade`.
+- `verdict(item, cls, mine)`: Único y puesto (`ITEM_UNIQUE` en el tooltip + `IsEquippedItem`) → 0, motivo `rsnUnique`.
+- Resumen, Mi botín y ¡Es tuyo! viven en una función aparte en `Council.lua`: el archivo llegó al tope de 200 locales de Lua 5.1.
+- `ns.councilBadge()` (mosaico `tlLoot`) y `ns.councilYours(id)` (tooltip de `Loot.lua`).
+- Pruebas: recordatorio, respuestas cerradas, «sin respuesta», ajustes, aviso de vencimiento, resumen y cierre desde el resumen, demo como jugador.
+
+## [0.20.1] - 2026-12-07
+
+### Para todos
+
+- **Íconos arreglados**: en Banda (notas por jefe y su leyenda) y en el historial salían cuadraditos en lugar de los puntos verde/gris y la cruz roja; ahora son íconos del juego.
+- **Historial de botín**: la ventana que antes se llamaba «Historial del consejo» ahora se llama así, porque muestra todo el botín, no solo el del consejo. Y la primera vez que se abre ya no salen ítems como `[item:12345]`: se completan solos apenas el juego los carga.
+- **Modo demo del consejo** (`/rt loot demo`): abre un consejo de mentira, solo en tu pantalla, con ítems en todos los estados (sin pedir, pedidos con respuestas y notas, entrega pendiente, entregado, abierto a todos, al banco, a desencantar) para ver cómo funciona sin estar en raid. `/rt loot demo consejo` lo muestra como miembro del consejo, `/rt loot demo jugador` como alguien a quien le piden intenciones, `/rt loot demo off` lo cierra.
+
+### Técnico
+
+- `U.ICON.dotOn/dotOff/dotRed/cross` (texturas `Interface\\COMMON\\Indicator-*` y `ReadyCheck-NotReady`): `●` y `✕` no existen en Friz Quadrata (sí la puntuación de cp1252 como `…`, `—`, `•`).
+- `Loot.lua`: `GET_ITEM_INFO_RECEIVED` redibuja el historial (una vez cada 0,2 s como mucho).
+- Modo demo: `apply` directo sobre una sesión `demo`; mientras está prendido `record` no escribe en `RebirthTrackDB.council`, `send`/`chat` no mandan y `deliver` no abre intercambios. Usa hasta 8 miembros de la guild para que salgan con su clase. Test en `tests/run.lua`.
+
+## [0.20.0] - 2026-12-07
+
+### Para todos
+
+- **Consejo de botín nuevo (botín maestro)**: sin votos ni dados. El looter levanta todo lo del jefe y el addon lo reparte según la rareza: lo épico va al consejo, lo poco común y raro al encantador para desencantar, el resto al banco (lo configuran los oficiales). Por lo del consejo, el looter pide intenciones con Shift+clic sobre el ítem (en las bolsas o en el cadáver) o desde la ventana, y cada uno responde **BiS** (con una nota de hasta 300 letras para contar por qué), **Mejora menor** o **Paso**, sin apuro: no hay tiempo límite.
+- **Lo que podés pedir sale de las reglas de la guild**: si es armadura de otra clase o un arma que tu clase no usa, solo podés pasar; si es una armadura más liviana que la tuya (o con estadísticas que no te sirven), solo Mejora menor o Paso. El looter puede liberar un ítem a todos. Las reglas las editan oficiales y GM en el juego (botón «Reglas») y los administradores en la web, y quedan iguales en todos lados.
+- **El consejo decide y el looter entrega**: el looter elige quién integra el consejo (y puede recordarlo para las próximas noches). Al elegir, si el ganador está cerca se abre el intercambio con el ítem ya puesto; si no, queda anotado y la entrega pendiente hasta que esté en rango. Si el looter se lo queda, se registra al instante.
+- **Todo queda en la web**: en la raid, pestaña Botín, se ve que fue por consejo, a quién fue cada ítem, por qué y quién lo eligió, lo que pidió cada uno (con sus notas) y si la entrega se completó.
+- La ventana de Tiradas queda solo para el botín de grupo (Necesidad/Codicia y /roll); con botín maestro, las tiradas no cuentan.
+
+### Técnico
+
+- `Council.lua` reescrito: respuestas `bis|upgrade|pass` (las viejas `offspec|transmog` se leen igual); líneas nuevas `lp1` (pedido), `lg1` (entregado), `lm1` (consejo); `ld1` suma el destino (`c|d|b|l`) y `la1` el `cómo` `trade|self|de|bank` (`trade`/`de` quedan pendientes hasta `lg1`). Se ignoran `lv1/ln1/le1/lt1` (votos y dados). Canal RTLC: `P`, `G`, `M`; la nota que no entra en 255 bytes va en trozos `C;reparto;n;jugador;i;total;trozo`.
+- Reglas como dato compartido sx1 `lr` (clave `rules`, solo oficiales): matriz clase × 19 columnas (Tela, Cuero, Malla, Placas + 15 armas; 2/1/0) y rareza (consejo desde, desencantar desde, lo demás, por rareza, encantador, ids siempre al consejo). Recetas, materiales y misión nunca a desencantar. «Clases:» del tooltip y estadísticas principales (`GetItemStats`) también restringen.
+- Entrega: `InitiateTrade` + `TRADE_SHOW` (pone hasta 6 ítems pendientes del mismo ganador con `PickupContainerItem`/`ClickTradeButton`) y `UI_INFO_MESSAGE` = `ERR_TRADE_COMPLETE` → `lg1`. Rango con `CheckInteractDistance(unit, 2)`; la ventana revisa cada segundo mientras haya pendientes. Shift+clic: gancho a `HandleModifiedItemClick` (solo el master looter y sin un chat abierto).
+- `ns.councilRoll` solo marca que con botín maestro las tiradas no cuentan; se fueron las tiradas habilitadas por el ML.
+
 ## [0.19.11] - 2026-12-07
 
 ### Para todos

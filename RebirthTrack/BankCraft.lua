@@ -9,6 +9,8 @@
 -- En las ventanas clásicas (TradeSkillFrame y, en Vanilla, CraftFrame de Encantamiento) y en la nueva
 -- (ProfessionsFrame), que es la que usa WoW Forever. En Retail no: el juego ya cuenta los bancos solo.
 local ADDON, ns = ...
+-- En WoW Forever (y Retail 12.0) no existe la global GetItemInfo: solo C_Item.GetItemInfo.
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 ns = ns or {}
 
 local TEXTS = {

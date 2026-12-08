@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Botín · Reservas</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Marcellus&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#e6e8ec}
+.scr{width:1080px;height:620px;box-sizing:border-box;background:#22252b;padding:30px;display:flex;gap:28px;align-items:flex-start;position:relative;overflow:hidden}
+.win{background:#0d0f14;border:1px solid #6b5527;box-shadow:0 10px 28px rgba(0,0,0,.55);display:flex;flex-direction:column;flex:none}
+.hd{height:32px;background:#161a22;border-bottom:1px solid #2a2f3a;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 12px;flex:none}
+.tt{font-family:Marcellus,Georgia,serif;color:#f2c14e;font-size:14px;margin:0;font-weight:400}
+.btn{height:22px;padding:0 10px;border:1px solid #3a404d;background:#1c2029;color:#e6e8ec;font:11px Arial,sans-serif;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;box-sizing:border-box}
+.pri{background:#c9962e;border-color:#e0b04a;color:#17130a}.dng{background:#1e1416;border-color:#5a2a2d;color:#ff7a7e}
+.on{background:#1a3329;border-color:#2e6b4a;color:#5fd49b}.off{background:#161a22;color:#8a909d}.sq{width:22px;padding:0;justify-content:center;font-size:14px}
+.lbl{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#8a909d}
+.tabs{display:flex;gap:18px;padding:0 12px;border-bottom:1px solid #2a2f3a;height:30px;align-items:flex-end;flex:none}
+.tab{padding-bottom:7px;color:#8a909d}.tab.a{color:#f2c14e;border-bottom:2px solid #f2c14e;padding-bottom:5px}
+.row{display:flex;align-items:center;gap:8px;padding:0 12px;min-height:24px;border-bottom:1px solid #191d26}.alt{background:#11141b}.sel{background:#1b2030}
+.ft{height:36px;background:#12151c;border-top:1px solid #2a2f3a;display:flex;align-items:center;gap:6px;padding:0 10px;margin-top:auto;flex:none}
+.mut{color:#8a909d}.gr{color:#5fd49b}.am{color:#f0b64f}.rd{color:#ff7a7e}.gd{color:#f2c14e}.me{background:#3a2f12;color:#f2c14e;padding:0 3px}
+.wa{color:#C69B6D}.pa{color:#F48CBA}.hu{color:#AAD372}.ro{color:#FFF468}.pr{color:#fff}.sh{color:#2f8ef0}.ma{color:#3FC7EB}.wl{color:#8788EE}.dr{color:#FF7C0A}
+.ic{width:26px;height:26px;border:1px solid #a335ee;background:#262033;flex:none;box-sizing:border-box}.rare{border-color:#0070dd;background:#1a2433}
+.pill{font-size:10px;padding:1px 6px;border-radius:2px}
+</style>
+</helmet>
+<div class="scr">
+<div class="win" style="width:500px;height:440px">
+<div class="hd"><h1 class="tt">Tiradas</h1><span class="btn sq" aria-label="Cerrar">×</span></div>
+<div class="row" style="height:46px;gap:10px"><span class="ic"></span><div style="flex:1;line-height:17px"><div><span style="color:#c35cf0">[Cabeza de Onyxia]</span> <span class="pill" style="background:#3a2f12;color:#f2c14e">reservado ×2</span></div><div class="mut">reservado: <span class="wl">Baldor Dwimorberg</span>, <span class="ma">Cj Bearg</span> · solo ellos tiran</div></div><span class="btn pri">Tirar</span></div>
+<div class="row alt" style="height:46px;gap:10px"><span class="ic"></span><div style="flex:1;line-height:17px"><div><span style="color:#c35cf0">[Escamas de dragón de Onyxia]</span></div><div class="mut"><span class="am">en curso</span> · <span class="hu">Hashtag Doomshot</span> 88 · <span class="ro">Dnorx Psychofuu</span> 41</div></div><span class="btn pri">Tirar</span></div>
+<div class="row" style="height:46px;gap:10px"><span class="ic"></span><div style="flex:1;line-height:17px"><div><span style="color:#c35cf0">[Anillo de Binding]</span> <span class="pill" style="background:#3a2f12;color:#f2c14e">reservado</span></div><div class="mut">→ <span class="wl">Baldor Dwimorberg</span> <span class="gd">(única reserva)</span></div></div><span class="gr">→ Baldor Dwimorberg</span></div>
+<div class="row alt" style="height:46px;gap:10px"><span class="ic rare"></span><div style="flex:1;line-height:17px"><div><span style="color:#2f8ef0">[Capa de escamas de dragón]</span></div><div class="mut"><span class="pa">Majuhl Ravencrest</span> 97 · <span class="wa">Mcrouge Forsaken</span> 62 · <span class="pr">Ziiko Piko</span> 12</div></div><span class="gr">→ Majuhl Ravencrest <span class="gd">97</span></span></div>
+<div class="ft"><span class="btn pri">▶ Tirar 1-100</span><span class="btn on">✓ Abrir sola</span><span class="mut">Esta noche: 4 ítems</span><span class="btn" style="margin-left:auto">Mis reservas</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:14px;width:420px">
+<div class="lbl" style="color:#c7cbd3">Tooltip del ítem (bolsas, enlaces, botín)</div>
+<div style="background:#0d0f14;border:1px solid #3a404d;padding:8px 10px;line-height:17px;width:300px">
+<div style="color:#c35cf0">Cabeza de Onyxia</div>
+<div>Ligado al recogerlo</div>
+<div class="mut">Inicia una misión</div>
+<div style="border-top:1px solid #2a2f3a;margin-top:6px;padding-top:6px" class="gd">Rebirth Track</div>
+<div>Reservado por: <span class="wl">Baldor Dwimorberg</span> (1º), <span class="ma">Cj Bearg</span></div>
+<div>Prioridad del consejo: <span class="wa">Ghordran Ironguard</span> (BiS)</div>
+<div class="mut">Ya lo tienen: <span class="pa">Majuhl Ravencrest</span></div>
+<div class="mut">+1 esta semana: <span class="hu">Hashtag Doomshot</span></div>
+</div>
+<div class="lbl" style="color:#c7cbd3">Mis reservas (en el detalle del evento)</div>
+<div class="win" style="width:400px">
+<div class="row alt"><span class="lbl">Onyxia · dom 21:00</span><span class="mut" style="margin-left:auto">2 de 2</span></div>
+<div class="row"><span class="ic" style="width:18px;height:18px"></span><span style="color:#c35cf0">[Cabeza de Onyxia]</span><span class="btn dng" style="margin-left:auto">Sacar</span></div>
+<div class="row alt"><span class="ic" style="width:18px;height:18px"></span><span style="color:#c35cf0">[Anillo de Binding]</span><span class="btn dng" style="margin-left:auto">Sacar</span></div>
+<div class="row"><span class="mut">Shift+clic en un ítem para reservarlo · también en la web</span></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1080,"height":620}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

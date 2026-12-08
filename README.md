@@ -49,7 +49,7 @@ addon **no sube nada** (no puede: los addons de WoW no tienen acceso a internet)
   | `/rt borrar` · `reset` | Borra las sesiones guardadas. |
   | `/rt minimapa` · `minimap` | Muestra u oculta el botón del minimapa (clic: ventana · clic derecho: vincular · arrastrar: mover). |
   | `/rt datos` · `data` | Cuenta qué datos del juego hay anotados (personajes, profesiones, eventos) para que la app los suba. Ver el encabezado de `RebirthTrack/Collect.lua`. |
-  | `/rt reparto` · `loot` | Reparto de botín por consejo: responder por los ítems del jefe, votar (consejo) y adjudicar (master looter). `agregar [ítem]` suma ítems desde las bolsas; `cerrar` lo cierra. Ver el encabezado de `RebirthTrack/Council.lua`. |
+  | `/rt loot` · `reparto` | Consejo de botín (botín maestro): el looter levanta todo (cada rareza a su destino), pide intenciones (Alt+clic sobre el ítem o desde la ventana; lo lleva el botín maestro o, sin botín maestro, el líder), cada uno responde BiS (con nota de hasta 300 letras), Mejora menor o Paso según las reglas de la guild, el consejo elige y el looter entrega por intercambio. `agregar [ítem]` y `pedir [ítem]` lo suman desde las bolsas; `reglas` abre las reglas (oficiales y GM); `cerrar` lo cierra. Ver el encabezado de `RebirthTrack/Council.lua`. |
   | `/rt pedidos` · `requests` | Pedidos de materiales a la guild: «Solicitar a la Guild» (checkbox y cantidad) al lado de cada componente de la receta, panel con pestañas (Mis pedidos · Pendientes · En la guild · Revisores) donde el GM, los oficiales y los revisores trasladan, cierran o ponen vencimiento; «Requerido por» en el tooltip (Alt+clic copia los nombres) y aviso al vender o destruir. Ver el encabezado de `RebirthTrack/Requests.lua`. |
 
 - El juego escribe lo anotado en
@@ -129,3 +129,10 @@ Release y Discord como siempre, y `latest.json` pasa a apuntar al mismo zip que 
 ## Pruebas
 
 `lua tests/run.lua` corre el addon con una simulación mínima de la API de WoW (ventana, botones, comandos y que `/rt` quede registrado).
+
+## Documentación
+
+- [docs/consejo-botin.md](docs/consejo-botin.md): consejo de botín (botín maestro). Decisiones, reglas, protocolo, modo demo y lo que falta del diseño.
+- [docs/diseno/](docs/diseno/README.md): pantallas del diseño de Banda, Botín y Guild, en imagen y en HTML.
+- [docs/shared-sync.md](docs/shared-sync.md): datos compartidos (sx1) entre el addon, la red de la guild, la app y la web.
+- [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md): versiones anteriores a la 0.2.0.

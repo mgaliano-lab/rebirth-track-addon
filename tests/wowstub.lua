@@ -26,7 +26,7 @@ local function newObj()
     end
   end })
 end
-function CreateFrame(kind, name, parent, tmpl) local f = newObj(); f.SetBackdrop = function() end; f.StartMoving = function() end; table.insert(frames, f); return f end
+function CreateFrame(kind, name, parent, tmpl) local f = newObj(); f.SetBackdrop = function() end; f.StartMoving = function() end; table.insert(frames, f); if name then _G[name] = f end; return f end
 UIParent = newObj(); CharacterFrame = newObj(); GameTooltip = newObj(); Minimap = newObj()
 function GetCursorPosition() return 1050, 760 end
 BackdropTemplateMixin = {}
@@ -86,7 +86,7 @@ C_GuildInfo = { GuildRoster = function() end }
 sentAddon = {}
 C_ChatInfo = {
   RegisterAddonMessagePrefix = function(p) registeredPrefix = registeredPrefix or p; prefixes = prefixes or {}; prefixes[p] = true end,
-  SendAddonMessage = function(p, msg, chan) table.insert(sentAddon, { p, msg, chan }) end,
+  SendAddonMessage = function(p, msg, chan, to) table.insert(sentAddon, { p, msg, chan, to }) end,
 }
 function InCombatLockdown() return false end
 function Ambiguate(n) return (n:gsub("%-.*", "")) end

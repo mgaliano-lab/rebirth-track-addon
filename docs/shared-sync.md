@@ -43,6 +43,7 @@ sx1;kind;key;at;guid;name;data
 | `pr` regla de ascenso | rango de origen (índice) | `rango destino⇥días mínimos⇥% de asistencia mínimo` | GM / admins |
 | `pr` inactividad | `inactive` | días | GM / admins |
 | `rv` revisión | `AAAAMMDD\|nombre` | `comida⇥frasco⇥elixires⇥buffs⇥encantamientos⇥durabilidad⇥listo` (1/0, n/m, %) | el propio jugador |
+| `lr` reglas de botín | `rules` | `v1⇥clases⇥consejo desde⇥desencantar desde⇥lo demás⇥por rareza⇥encantador⇥siempre al consejo` (ver `RebirthTrack/Council.lua` y `shared/lootRules.ts` del sitio) | oficiales y GM (en la web: admins) |
 
 Tipos de `gl`: `j` entró · `l` se fue · `k` expulsado · `p` ascendido · `d` descendido · `r` volvió ·
 `n` nota cambiada · `v` subió de nivel. `detalle`: rango nuevo («Recluta → Caballero»), nivel, etc.

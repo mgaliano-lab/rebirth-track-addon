@@ -2,7 +2,7 @@
 ## Title: |TInterface\AddOns\RebirthTrack\icon:16:16|t Rebirth Track
 ## Notes: Prende el registro de combate avanzado al entrar a una banda o mazmorra y anota la sesión.
 ## Author: Rebirth Knights
-## Version: 0.19.11
+## Version: 0.22.5
 ## X-Curse-Project-ID: 1757092
 ## SavedVariables: RebirthTrackDB
 ## SavedVariablesPerCharacter: RebirthTrackBank
@@ -21,6 +21,7 @@ Recruit.lua
 Plans.lua
 Plan.lua
 Council.lua
+LootGlow.lua
 Requests.lua
 Events.lua
 Rolls.lua
