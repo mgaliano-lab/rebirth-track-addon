@@ -26,7 +26,8 @@ local TEXTS = {
     none = "Todavía no llegó ninguna posición. Se necesita que otros miembros tengan el addon (0.6.0 o más nuevo) y estén conectados.",
     map = "Mapa", pins = "Puntos en el mapa", ago = { s = "hace %d s", m = "hace %d min", h = "hace %d h", d = "hace %d días" },
     tipMap = "Abre el mapa del mundo en esa zona.", tipPins = "Mostrar u ocultar los puntos de la guild en el mapa del juego.",
-    level = "nivel %d",
+    level = "nivel %d", rightClick = "Clic derecho: susurrar o invitar",
+    whisper = "Susurrar", invite = "Invitar al grupo",
   },
   en = {
     title = "Guild positions", you = "you", channel = "over the channel", off = "not sharing", instance = "in an instance",
@@ -38,7 +39,8 @@ local TEXTS = {
     none = "No position has arrived yet. Other members need the addon (0.6.0 or newer) and to be online.",
     map = "Map", pins = "Dots on the map", ago = { s = "%d s ago", m = "%d min ago", h = "%d h ago", d = "%d days ago" },
     tipMap = "Opens the world map on that zone.", tipPins = "Show or hide the guild's dots on the game's map.",
-    level = "level %d",
+    level = "level %d", rightClick = "Right-click: whisper or invite",
+    whisper = "Whisper", invite = "Invite to group",
   },
 }
 local function T(key) local l = ns.lang and ns.lang() or "es"; return (TEXTS[l] or TEXTS.es)[key] or TEXTS.es[key] end
@@ -123,6 +125,56 @@ local function ago(s)
 end
 local function fullName(p) return (p.who.name or "?") .. ((p.who.realm and p.who.realm ~= "" and ns.splitSurname and p.who.realm ~= GetRealmName()) and (" " .. p.who.realm) or "") end
 
+-- ── Clic derecho en un punto: susurrar o invitar ─────────────────────────────────────────
+local function targetOf(p)
+  local w = p.who or {}
+  if ns.targetName then return ns.targetName(w) end
+  return w.name or ""
+end
+local function whisper(p)
+  local n = targetOf(p)
+  if n == "" then return end
+  if ChatFrame_SendTell then ChatFrame_SendTell(n) elseif ChatFrame_OpenChat then ChatFrame_OpenChat("/w " .. n .. " ") end
+end
+local function invite(p)
+  local n = targetOf(p)
+  if n == "" then return end
+  local f = (C_PartyInfo and C_PartyInfo.InviteUnit) or rawget(_G, "InviteUnit")
+  if f then pcall(f, n) end
+end
+local menu
+local function openMenu(anchor, p)
+  local U = ns.ui
+  if not menu then
+    menu = CreateFrame("Frame", "RebirthTrackPinMenu", UIParent)
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:SetSize(150, 80)
+    U.fill(menu, U.C.bg, 0.97)
+    U.edge(menu, U.C.border, 1)
+    menu.title = U.font(menu, "GameFontNormalSmall", nil, "LEFT")
+    menu.title:SetPoint("TOPLEFT", 8, -7); menu.title:SetPoint("RIGHT", -8, 0)
+    local function act(fn) return function() local q = menu.p; menu:Hide(); if q then fn(q) end end end
+    menu.whisper = U.button(menu, T("whisper"), nil, act(whisper), { w = 134 })
+    menu.whisper:SetPoint("TOPLEFT", 8, -24)
+    menu.invite = U.button(menu, T("invite"), nil, act(invite), { w = 134 })
+    menu.invite:SetPoint("TOPLEFT", menu.whisper, "BOTTOMLEFT", 0, -4)
+    -- Se cierra solo al sacar el mouse un rato (como los menús del juego) o con Escape.
+    menu:SetScript("OnUpdate", function(self, el)
+      if MouseIsOver and MouseIsOver(self) then self.away = 0; return end
+      self.away = (self.away or 0) + (el or 0)
+      if self.away > 1.5 then self:Hide() end
+    end)
+    if U.escClose then U.escClose(menu) end
+  end
+  menu.p = p
+  menu.away = 0
+  menu.title:SetText(fullName(p))
+  menu.title:SetTextColor(classColor(p.who.class))
+  menu:ClearAllPoints()
+  menu:SetPoint("TOPLEFT", anchor, "BOTTOMRIGHT", 2, 2)
+  menu:Show()
+end
+
 -- ── Puntos en el mapa del mundo ──────────────────────────────────────────────────────────
 local Pins = LibStub and LibStub("HereBeDragons-Pins-2.0", true)
 local dots = {}
@@ -163,9 +215,14 @@ local function dot(owner)
     if p.who.level then GameTooltip:AddLine(T("level"):format(p.who.level), 1, 1, 1) end
     GameTooltip:AddLine(p.zone or "", 1, 1, 1)
     GameTooltip:AddLine(ago(p.age), 0.7, 0.7, 0.7)
+    GameTooltip:AddLine(T("rightClick"), 0.6, 0.8, 1)
     GameTooltip:Show()
   end)
   d:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  if d.RegisterForClicks then d:RegisterForClicks("RightButtonUp") end
+  d:SetScript("OnClick", function(self, button)
+    if button == "RightButton" and self.p then GameTooltip:Hide(); openMenu(self, self.p) end
+  end)
   -- En WoW un marco nuevo arranca visible: sin esto, el punto de alguien que se conecta con el mapa
   -- cerrado queda flotando en el medio de la pantalla (HereBeDragons lo muestra al ponerlo en el mapa).
   d:Hide()
@@ -372,4 +429,4 @@ f:SetScript("OnEvent", function()
 end)
 
 -- Para las pruebas.
-ns._positions = { positions = positions, drawPins = drawPins, dots = dots, window = function() return win end, rows = function() return rows end }
+ns._positions = { menu = function() return menu end, positions = positions, drawPins = drawPins, dots = dots, window = function() return win end, rows = function() return rows end }

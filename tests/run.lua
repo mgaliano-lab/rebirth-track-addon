@@ -1385,6 +1385,27 @@ assert(#placed == 1 and placed[1].map == 1454 and placed[1].x == 0.502 and place
 assert(placed[1].p.who.name == "Healz" and placed[1].p.who.class == "PRIEST", "con nombre y clase de la lista de la guild")
 for _, d in pairs(ns._positions.dots) do assert(d.pingAnim, "el destello se arma (SetLooping con un valor válido)") end
 for _, d in pairs(ns._positions.dots) do assert(not d.shown, "con el mapa cerrado el punto no queda flotando en la pantalla") end
+-- Clic derecho en un punto: menú con «Susurrar» e «Invitar al grupo».
+do
+  local d = next(mapPins)
+  local told, invited
+  local oldTell, oldInv = ChatFrame_SendTell, InviteUnit
+  local oldCPI = C_PartyInfo
+  ChatFrame_SendTell = function(n) told = n end
+  C_PartyInfo = nil
+  InviteUnit = function(n) invited = n end
+  d.scripts.OnClick(d, "LeftButton")
+  assert(not (ns._positions.menu() and ns._positions.menu().shown), "el clic izquierdo no abre el menú")
+  d.scripts.OnClick(d, "RightButton")
+  local m = ns._positions.menu()
+  assert(m and m.shown, "el clic derecho abre el menú")
+  m.whisper.scripts.OnClick(m.whisper)
+  assert(told == "Healz" and not m.shown, "susurrar a Healz y cerrar el menú: " .. tostring(told))
+  d.scripts.OnClick(d, "RightButton")
+  m.invite.scripts.OnClick(m.invite)
+  assert(invited == "Healz" and not m.shown, "invitar a Healz: " .. tostring(invited))
+  ChatFrame_SendTell, InviteUnit, C_PartyInfo = oldTell, oldInv, oldCPI
+end
 local list = ns._positions.positions()
 assert(#list == 3, "la lista tiene las 3: " .. #list)
 -- Apagar los puntos los saca del mapa.

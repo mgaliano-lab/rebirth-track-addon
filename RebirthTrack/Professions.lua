@@ -442,6 +442,7 @@ local function targetName(ch)
   if rk == "" or rk == home then return name end
   return name .. "-" .. rk
 end
+ns.targetName = targetName
 local function colorOf(ch) return ns.ui.classColor(ch and ch.class) end
 local function hex(c) return string.format("%02x%02x%02x", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255)) end
 

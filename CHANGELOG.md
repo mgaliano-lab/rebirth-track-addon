@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.22.5] - 2026-12-07
+
+### Para todos
+- En el mapa del mundo, clic derecho sobre el punto de alguien de la guild abre un menú para susurrarle o invitarlo al grupo. El tooltip del punto lo recuerda.
+
+### Técnico
+- `Positions.lua`: los puntos registran `RightButtonUp` y abren `RebirthTrackPinMenu` (estrato FULLSCREEN_DIALOG, por encima del mapa), que se cierra al elegir, con Escape o al sacar el mouse 1,5 s. El nombre sale de `ns.targetName` (expuesto desde `Professions.lua`: en Forever «Nombre Apellido» si el apellido es otro). Prueba en `tests/run.lua`.
+
 ## [0.22.4] - 2026-12-07
 
 ### Para todos
