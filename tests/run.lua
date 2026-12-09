@@ -1159,15 +1159,15 @@ do
   ns.lootGlowAdd(19019)
   local b1, b2 = CreateFrame("Button"), CreateFrame("Button")
   G.decorate(b1, 0, 1); G.decorate(b2, 0, 2)
-  assert(b1.rtGlow and b1.rtGlow:IsShown() and not b2.rtGlow, "brilla lo saqueado y nada más")
+  assert(G.glow(b1) and G.glow(b1):IsShown() and not G.glow(b2) and not rawget(b1, "rtGlow"), "brilla lo saqueado y nada más, sin escribir en el botón")
   local lead = UnitIsGroupLeader; local m = GetLootMethod
   GetLootMethod = function() return "group" end; UnitIsGroupLeader = function() return false end
   G.decorate(b1, 0, 1)
-  assert(not b1.rtGlow:IsShown(), "a quien no lleva el consejo no le brilla")
+  assert(not G.glow(b1):IsShown(), "a quien no lleva el consejo no le brilla")
   GetLootMethod, UnitIsGroupLeader = m, lead
   RebirthTrackDB.lootGlow[19019] = time() - 7300
   G.decorate(b1, 0, 1)
-  assert(not b1.rtGlow:IsShown() and not RebirthTrackDB.lootGlow[19019], "pasadas las 2 h deja de brillar")
+  assert(not G.glow(b1):IsShown() and not RebirthTrackDB.lootGlow[19019], "pasadas las 2 h deja de brillar")
   C_Container = cc
 end
 -- Prueba con el grupo: en el demo, «Recordar» le abre la ventana al grupo con los ítems de mentira.
