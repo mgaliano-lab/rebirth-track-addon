@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.22.6] - 2026-12-08
+
+### Para todos
+- Arreglado: usar ítems de las bolsas (tomar agua, comer, abrir cosas) podía quedar bloqueado con el aviso «RebirthTrack ha intentado llamar a una función protegida». Venía del brillo que marca en las bolsas lo saqueado para el consejo.
+
+### Técnico
+- `LootGlow.lua`: el brillo ya no escribe en los botones de Blizzard (`btn.rtGlow`) ni llama a sus métodos mixin (`EnumerateValidItems`, `GetBagID`) desde código de addon, que ensuciaba (taint) el `OnClick` de `ContainerFrameItemButton` y hacía bloquear `UseContainerItem`. Ahora los brillos viven en una tabla propia de claves débiles, son frames hijos de `UIParent` anclados al botón (se esconden solos cuando el botón deja de verse) y los botones se recorren solo leyendo `frame.Items` / `bagID` / `GetParent():GetID()`.
+
 ## [0.22.5] - 2026-12-07
 
 ### Para todos

@@ -28,16 +28,25 @@ local function itemIdAt(bag, slot)
   return nil
 end
 
--- El brillo: el borde dorado de los botones de acción, en modo aditivo y latiendo suave.
+-- El brillo vive en NUESTRA tabla (claves débiles), nunca como campo del botón de Blizzard: escribir
+-- en los botones de las bolsas o llamar a sus métodos «mixin» desde código de addon ensucia (taint) el
+-- clic y el juego bloquea UseContainerItem («RebirthTrack ha intentado llamar a la función protegida»:
+-- no se podía ni tomar agua). Acá solo se LEE de Blizzard (frame.Items, GetID, GetParent).
+local glows = setmetatable({}, { __mode = "k" })
+
 local function glowOf(btn)
-  if btn.rtGlow then return btn.rtGlow end
-  local g = btn:CreateTexture(nil, "OVERLAY")
-  g:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-  if g.SetBlendMode then g:SetBlendMode("ADD") end
-  g:SetVertexColor(1, 0.82, 0.25, 1)
+  local g = glows[btn]
+  if g then return g end
   local w = (btn.GetWidth and btn:GetWidth()) or 37
+  g = CreateFrame("Frame", nil, UIParent)
+  g:SetFrameStrata("HIGH")
   g:SetSize(w * 1.8, w * 1.8)
   g:SetPoint("CENTER", btn, "CENTER", 0, 0)
+  local t = g:CreateTexture(nil, "OVERLAY")
+  t:SetAllPoints(g)
+  t:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+  if t.SetBlendMode then t:SetBlendMode("ADD") end
+  t:SetVertexColor(1, 0.82, 0.25, 1)
   if g.CreateAnimationGroup then
     local ag = g:CreateAnimationGroup()
     if ag.SetLooping then ag:SetLooping("BOUNCE") end
@@ -46,27 +55,41 @@ local function glowOf(btn)
     if a.SetDuration then a:SetDuration(0.9) end
     g.anim = ag
   end
+  g.btn = btn
+  -- Va colgado de UIParent (no del botón): se esconde solo cuando el botón deja de verse.
+  g:SetScript("OnUpdate", function(self)
+    local b = self.btn
+    if not (b and b.IsVisible and b:IsVisible()) then self:Hide() end
+  end)
   g:Hide()
-  btn.rtGlow = g
+  glows[btn] = g
   return g
 end
 
 local function decorate(btn, bag, slot)
   if not btn or bag == nil or slot == nil then return end
   local on = shown(itemIdAt(bag, slot))
-  if not on and not btn.rtGlow then return end
+  if not on and not glows[btn] then return end
   local g = glowOf(btn)
   g:SetShown(on)
   if g.anim then if on then g.anim:Play() else g.anim:Stop() end end
 end
 
--- Recorre los botones de una bolsa (interfaz nueva: EnumerateValidItems; vieja: NombreItemN).
+-- La bolsa de un botón, solo leyendo: los botones «extendidos» guardan bagID; si no, es el id del padre.
+local function bagOf(b)
+  local id = rawget(b, "bagID")
+  if id ~= nil then return id end
+  local p = b.GetParent and b:GetParent()
+  return p and p.GetID and p:GetID()
+end
+
+-- Recorre los botones de una bolsa (interfaz nueva: frame.Items; vieja: NombreItemN). Solo lectura.
 local function updateFrame(frame)
   if not frame then return end
-  if frame.EnumerateValidItems then
-    for _, b in frame:EnumerateValidItems() do
-      local bag = (b.GetBagID and b:GetBagID()) or (b.GetParent and b:GetParent() and b:GetParent():GetID())
-      pcall(decorate, b, bag, b:GetID())
+  local items = rawget(frame, "Items")
+  if type(items) == "table" then
+    for _, b in ipairs(items) do
+      if b.IsShown and b:IsShown() then pcall(decorate, b, bagOf(b), b:GetID()) end
     end
     return
   end
@@ -115,7 +138,7 @@ function ns.lootGlowDone(id)
   marks()[id] = nil
   refreshAll()
 end
-ns._lootGlow = { marks = marks, shown = shown, decorate = decorate, updateFrame = updateFrame }
+ns._lootGlow = { marks = marks, shown = shown, decorate = decorate, updateFrame = updateFrame, glow = function(b) return glows[b] end }
 
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED", "PARTY_LOOT_METHOD_CHANGED" }) do
