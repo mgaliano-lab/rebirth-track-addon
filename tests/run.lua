@@ -1151,6 +1151,23 @@ do
   assert(not ns.councilCanRun(), "solo no hay consejo")
   GetLootMethod, UnitIsGroupLeader, IsInGroup = m, lead, grp
 end
+-- Esc en combate: SetPropagateKeyboardInput está bloqueada; la ventana armada peleando lo prepara al salir.
+do
+  local U = ns.ui
+  local oldIC = InCombatLockdown
+  local combat = true
+  InCombatLockdown = function() return combat end
+  local calls = 0
+  local w = CreateFrame("Frame")
+  w.SetPropagateKeyboardInput = function() if combat then error("ADDON_ACTION_BLOCKED") end calls = calls + 1 end
+  w.EnableKeyboard = function() if combat then error("teclado tomado en combate") end end
+  U.escClose(w)
+  assert(calls == 0 and not w.scripts.OnKeyDown, "en combate no toca el teclado")
+  combat = false
+  fire("PLAYER_REGEN_ENABLED")
+  assert(calls == 1 and w.scripts.OnKeyDown, "al salir de combate prepara el Esc")
+  InCombatLockdown = oldIC
+end
 -- Brillo en las bolsas: lo saqueado en la instancia brilla para quien lleva el consejo, hasta sumarlo.
 do
   local cc = C_Container

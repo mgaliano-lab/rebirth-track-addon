@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.22.7] - 2026-12-10
+
+### Para todos
+- Arreglado: cuando la ventana del consejo de botín se abría en pleno combate, salía el aviso «RebirthTrack ha intentado llamar a una función protegida». Ahora el Esc para cerrarla se activa al terminar la pelea.
+
+### Técnico
+- `UI.lua` (`U.escClose`): `SetPropagateKeyboardInput` está bloqueada en combate y da `ADDON_ACTION_BLOCKED` aunque vaya en `pcall`. Si la ventana se arma en combate (el consejo se abre al morir el jefe), no se toca el teclado y el Esc se prepara en `PLAYER_REGEN_ENABLED`.
+
 ## [0.22.6] - 2026-12-08
 
 ### Para todos

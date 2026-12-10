@@ -48,8 +48,24 @@ function U.arrows(s) return (tostring(s or ""):gsub(" ?→ ?", " " .. U.ICON.arr
 -- un addon contamina el menú del juego (Esc → SpellStopCasting da ADDON_ACTION_FORBIDDEN y, al abrir
 -- el libro de profesiones, sus cooldowns salen «secretos»). La ventana toma el Esc ella misma y deja
 -- pasar el resto de las teclas; en combate no se puede cambiar eso, así que ahí Esc sigue al juego.
+-- SetPropagateKeyboardInput está bloqueada en combate (ADDON_ACTION_BLOCKED aunque vaya en pcall): si
+-- la ventana se arma peleando (el consejo se abre al morir el jefe), el Esc se prepara al salir de combate.
+local escPending, escWatch = {}, nil
+local function inCombat() return InCombatLockdown and InCombatLockdown() end
 function U.escClose(f)
   if not (f.EnableKeyboard and f.SetPropagateKeyboardInput) then return end
+  if inCombat() then
+    escPending[f] = true
+    if not escWatch and CreateFrame then
+      escWatch = CreateFrame("Frame")
+      escWatch:RegisterEvent("PLAYER_REGEN_ENABLED")
+      escWatch:SetScript("OnEvent", function()
+        local list = escPending; escPending = {}
+        for w in pairs(list) do U.escClose(w) end
+      end)
+    end
+    return
+  end
   f:EnableKeyboard(true)
   pcall(f.SetPropagateKeyboardInput, f, true)
   f:SetScript("OnKeyDown", function(self, key)
