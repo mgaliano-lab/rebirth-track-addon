@@ -808,13 +808,21 @@ local function quality(link)
   return 0
 end
 
+-- El propio nombre como el chat nombra a los demás: en Forever «Nombre Apellido» (UnitName da solo el
+-- nombre, y la tirada que anota el ganador quedaba distinta de la que anotan los demás del grupo).
+local function selfName()
+  local n = GetUnitName and GetUnitName("player", true)
+  if type(n) ~= "string" or n == "" then n = UnitName("player") end
+  return n
+end
+
 local function onLoot(msg)
   if type(msg) ~= "string" or not inInstance() then return end
   for _, p in ipairs(getLootPatterns()) do
     local a, b, c = msg:match(p.pat)
     if a then
       local who, link, count
-      if p.self then who, link, count = UnitName("player"), a, b else who, link, count = a, b, c end
+      if p.self then who, link, count = selfName(), a, b else who, link, count = a, b, c end
       local id = link:match("item:(%d+)")
       if id and quality(link) >= 2 then
         local name, _, difficulty, _, _, _, _, instanceId = GetInstanceInfo()
@@ -976,7 +984,7 @@ local function onRollMsg(msg)
         local role, v = p.roles:sub(k, k), args[k]
         if role == "w" then who = v elseif role == "i" then link = v elseif role == "r" then n = tonumber(v) end
       end
-      if p.self then who = UnitName("player") end
+      if p.self then who = selfName() end
       if not link or not link:match("item:%d+") then return end
       flushStaleRolls()
       if p.what == "chose" then
