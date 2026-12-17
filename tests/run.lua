@@ -16,6 +16,8 @@ LibStub = function(name)
   }
 end
 assert(loadfile("RebirthTrack/Positions.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/BisData.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Bis.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Recruit.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Plan.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Council.lua"))("RebirthTrack", ns)
@@ -3341,4 +3343,64 @@ do
   assert(not ns._canCalendar(), "sin calendario")
   ns.iAmOfficer, GetGuildInfo = saveOff, saveGI
   print("calendario del juego OK")
+end
+
+-- BiS de tier (solo WoW Forever): arranca con tu spec según los talentos y muestra la lista de wowtbc.
+do
+  local B = ns._bis
+  local saveProj, saveClass = WOW_PROJECT_ID, UnitClass
+  local saveTabs, saveN, saveInfo = GetNumTalentTabs, GetNumTalents, GetTalentInfo
+  local said
+  local saveSay = ns.say
+  ns.say = function(m) said = m end
+  -- Fuera de Forever: ni ventana ni botón.
+  WOW_PROJECT_ID = 5
+  ns.openBis()
+  assert(said and said:find("Forever"), "avisa que es solo para Forever: " .. tostring(said))
+  assert(not B.window(), "no arma la ventana")
+  assert(not ns.bisAvailable(), "sin el botón BiS")
+  -- En Forever, un sacerdote con 31 puntos en Sagrado.
+  WOW_PROJECT_ID = 18
+  UnitClass = function() return "Sacerdote", "PRIEST" end
+  GetNumTalentTabs = function() return 3 end
+  GetNumTalents = function() return 2 end
+  local pts = { { 5, 0 }, { 5, 5 }, { 1, 0 } }
+  GetTalentInfo = function(tab, i) return "t", "i", 1, i, pts[tab][i] end
+  assert(ns.bisAvailable(), "en Forever hay botón")
+  assert(B.mySpec() == "holy-priest", "la rama con más puntos: " .. tostring(B.mySpec()))
+  ns.db().bis = nil
+  ns.openBis()
+  local w = B.window()
+  assert(w and w.shown, "abre la ventana")
+  assert(B.cur.spec == "holy-priest" and B.cur.auto, "preseleccionado desde los talentos")
+  assert(w.heroName.text:find("Sagrado", 1, true), w.heroName.text)
+  -- T0.5 por defecto: las piezas del set Virtuous resaltadas.
+  local shown, tagged = 0, 0
+  for _, r in ipairs(B.rows()) do if r.shown then shown = shown + 1; if r.tag.shown then tagged = tagged + 1 end end end
+  assert(shown >= 15, "un ítem por slot: " .. shown)
+  local bis = B.counts(B.cur and (function() for _, s in ipairs(ns.BIS.specs) do if s.key == "holy-priest" then return s end end end)(), "T0.5")
+  assert(tagged == bis and bis >= 5, ("las piezas del T0.5 marcadas: %d de %d"):format(tagged, bis))
+  -- Cómo se consigue.
+  local kind, where = B.how({ s = "Tailoring", st = "Crafted" })
+  assert(kind == "craft" and where == "Tailoring")
+  assert(B.howText({ s = "Tailoring", st = "Crafted" }):find("Sastrería", 1, true), "la profesión en castellano")
+  local k2, w2, zone, _, chance = B.how({ s = "General Drakkisath", st = "Blackrock Spire: Upper", dc = 12.5 })
+  assert(k2 == "drop" and w2 == "General Drakkisath" and zone == "Blackrock Spire: Upper" and chance == 12.5)
+  assert(select(4, B.how({ s = "X", st = "Quest (Horde)" })) == "horde")
+  -- Cambiar a T0 (se recuerda) y a otra clase.
+  w.tabs.byKey["T0"].scripts.OnClick(w.tabs.byKey["T0"])
+  assert(ns.db().bis.tier == "T0", "se recuerda el tier")
+  for _, b in ipairs(w.classBtns) do if b.cls == "warrior" then b.scripts.OnClick(b) end end
+  assert(B.cur.spec == "arms-warrior" and not B.cur.auto, "otra clase: su primera spec, elegida a mano")
+  assert(w.mine.shown, "aparece «Mi spec»")
+  w.mine.scripts.OnClick(w.mine)
+  assert(B.cur.spec == "holy-priest" and B.cur.auto, "vuelve a la tuya")
+  assert(w.web.text:find("spec=holy-priest&tier=T0", 1, true), w.web.text)
+  -- /rt bis la cierra.
+  SlashCmdList.REBIRTHTRACK("bis")
+  assert(not w.shown, "/rt bis la cierra")
+  WOW_PROJECT_ID, UnitClass = saveProj, saveClass
+  GetNumTalentTabs, GetNumTalents, GetTalentInfo = saveTabs, saveN, saveInfo
+  ns.say = saveSay
+  print("BiS de tier OK")
 end

@@ -13,6 +13,16 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.23.0] - 2026-12-17
+
+### Para todos
+- Nuevo botón **BiS** en la ventana del addon (solo WoW Forever, también con `/rt bis`): la lista BiS de wowtbc de tu spec, slot por slot, con las piezas del set T0, T0.5 o T1 resaltadas y cómo se consigue cada ítem (de qué jefe cae, qué misión o reputación lo da, qué profesión lo fabrica). Arranca con tu clase y la rama donde tenés más talentos; con los emblemas de clase y los botones de rama se ve cualquier otra. Abajo está el link a la página de la web, que además tiene los materiales y el Excel.
+
+### Técnico
+- `Bis.lua`: ventana nueva (tarjeta de la spec, 9 emblemas de clase con `UI-Classes-Circles`, ramas con su ícono, pestañas T0/T0.5/T1 con cuántas piezas BiS de cada una, lista con `U.icon` + tooltip del ítem y dos alternativas). El tier elegido se guarda en `RebirthTrackDB.bis.tier`; la spec sale de la rama con más puntos (`GetTalentInfo`), el druida feral arranca en DPS. Cada tier mira su lista de wowtbc: T0 la «pre-raid realista», T0.5 la «pre-raid», T1 la de fase T1.
+- `BisData.lua` (`ns.BIS`): lo genera `raidtrack/scripts/gen-bis-forever.mjs --lua`; solo va en los `.toc` que carga Forever (`RebirthTrack.toc` y `_Camelot`). `Bis.lua` está en todos y fuera de Forever no muestra nada.
+- `RebirthTrack.lua`: la fila «tu personaje» (Plan, Banco, BiS, Vincular) reparte el ancho entre los mosaicos visibles; `/rt bis` (alias `tier`).
+
 ## [0.22.8] - 2026-12-17
 
 ### Para todos
