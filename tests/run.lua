@@ -454,6 +454,29 @@ function IsInInstance() return false end
 function GetInstanceInfo() return "Minas de la Muerte", "party", 1, "Normal", 5, 0, false, 36 end
 print("Forever (|cnIQ) OK")
 
+-- Forever: el propio nombre va con apellido, como lo nombra el chat a los demás. Antes quedaba
+-- «Roguebash» (lo propio) y «Roguebash Piedrafría» (el ganador) en la misma tirada, y el sitio
+-- la tomaba por otra distinta de la que anotó el resto del grupo: el ítem salía dos veces.
+do
+  local savedGUN = GetUnitName
+  GetUnitName = function(u, withRealm) return u == "player" and "Roguebash Piedrafría" or nil end
+  function IsInInstance() return true, "party" end
+  function GetInstanceInfo() return "Stratholme", "party", 1, "Normal", 5, 0, false, 329 end
+  local shield = "|cnIQ3:|Hitem:13358::::::::60:::::|h[Escudo de Balnazzar]|h|r"
+  fire("CHAT_MSG_LOOT", "Has seleccionado Codicia para: " .. shield)
+  fire("CHAT_MSG_LOOT", "Tirada de Codicia - Roguebash Piedrafría saca 81 por " .. shield)
+  fire("CHAT_MSG_LOOT", "Roguebash Piedrafría gana: " .. shield)
+  fire("CHAT_MSG_LOOT", "Recibes botín: " .. shield .. ".")
+  local r = events("^rl1;")
+  assert(r[#r]:match(";13358;3;Escudo de Balnazzar;w;Roguebash Piedrafría;g;81;[^;]*;Roguebash Piedrafría:g:81$"), r[#r])
+  local l = events("^lt1;")
+  assert(l[#l]:match(";Roguebash Piedrafría;329;1;13358;1;Stratholme$"), l[#l])
+  GetUnitName = savedGUN
+  function IsInInstance() return false end
+  function GetInstanceInfo() return "Minas de la Muerte", "party", 1, "Normal", 5, 0, false, 36 end
+end
+print("Forever: nombre propio con apellido OK")
+
 -- Motor nuevo: cada texto de tirada empieza con el link al historial de botín («|HlootHistory:%d|h…»),
 -- que corre todos los argumentos uno. Antes no se entendía ninguno y las tiradas quedaban abiertas.
 do

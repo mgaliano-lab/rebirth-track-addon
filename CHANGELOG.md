@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.22.8] - 2026-12-17
+
+### Para todos
+- Arreglado (WoW Forever): en el resumen de la instancia de la web, cada ítem ganado por tirada aparecía dos veces (una como «Baldor» y otra como «Baldor Dwimorberg»). Ahora tu propio nombre se anota con apellido, igual que el de los demás.
+
+### Técnico
+- `Collect.lua`: los mensajes propios del chat de botín («Has seleccionado…», «Has ganado…», «Recibes botín…») usan `selfName()` = `GetUnitName("player", true)` (en Forever «Nombre Apellido»), con `UnitName` como respaldo. Antes `UnitName("player")` daba solo el nombre: en el `rl1` del ganador quedaban «Baldor» y «Baldor Dwimorberg» como dos jugadores y el sitio no la juntaba con la que mandó el resto. El sitio también lo tolera desde su lado (compara por nombre de pila), para los clientes desactualizados.
+
 ## [0.22.7] - 2026-12-10
 
 ### Para todos
