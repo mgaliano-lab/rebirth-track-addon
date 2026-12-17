@@ -59,7 +59,7 @@ local TEXTS = {
     optAlphaTip = "Qué tan opaco es el fondo de las ventanas del addon (80–100 %, por defecto 96 %).",
     sPerson = "Personaje", sGuild = "Guild", chipDun = "Mazmorras", recStart = "Registrar", recStop = "Detener",
     stOn = "Registrando", stOff = "Registro apagado",
-    tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlRolls = "Tiradas", tlRaid = "Banda", tlGuild = "Guild", tlHistory = "Historial", tlReserves = "Reservas", tlProfs = "Profesiones", tlPositions = "Posiciones",
+    tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlRolls = "Tiradas", tlRaid = "Banda", tlGuild = "Guild", tlHistory = "Historial", tlReserves = "Reservas", tlProfs = "Profesiones", tlPositions = "Posiciones", tlBis = "BiS",
     tlRecruit = "Invitador", tlRanks = "Rangos", tlLink = "Vincular",
     chipLinked = "Vinculado", chipCouncil = "Consejo de botín", chipMine = "Mi botín",
     tCouncilMine = "Abre la lista de los ítems por los que te piden la intención en esta instancia, para responder.",
@@ -68,6 +68,7 @@ local TEXTS = {
     bPlan = "Plan del personaje", tPlan = "Tu plan del sitio (ruta de profesión, talentos y Legado) contra tu avance real (/rt plan).",
     bRanks = "Rangos (oficiales)", tRanksBtn = "Aplicar los rangos de la guild que sugiere el sitio (/rt rangos).",
     bRecruit = "Invitador", tRecruit = "Mensaje para sumar gente a la guild (web y Discord): gritarlo o mandarlo al canal de Mundo, e invitar a la guild (/rt invitar).",
+    tBis = "BiS de tier de WoW Forever: qué piezas de T0, T0.5 y T1 lleva tu spec según wowtbc y cómo se consigue cada ítem (/rt bis).",
     bPositions = "Posiciones de la guild", tPositions = "Lista de las posiciones que llegaron por el canal (zona, coordenadas y hace cuánto) para ver que se esté sincronizando (/rt posiciones).",
     optPins = "Mostrar a la guild en el mapa del juego", optPinsTip = "Un punto del color de su clase por cada miembro que comparte su posición, en el mapa del mundo (el de Blizzard o el addon de mapa que uses). No reemplaza tu mapa.",
     bBank = "Banco personal", tBank = "Lo que tenés en el banco, sin ir al banco (/rt banco). Se anota cada vez que lo abrís y queda solo en tu PC.",
@@ -116,6 +117,7 @@ local TEXTS = {
       "/rt detener · stop",
       "/rt mazmorras · dungeons",
       "/rt posiciones · positions (lista de la guild; tu posición se comparte siempre)",
+      "/rt bis (WoW Forever: BiS de tier de tu spec y cómo conseguir cada ítem)",
       "/rt profesiones · professions (profesiones y recetas de la guild)",
       "/rt invitar · invite (invitador: mensaje de reclutamiento e invitar a la guild)",
       "/rt opciones · options (Esc › Opciones › AddOns)",
@@ -168,7 +170,7 @@ local TEXTS = {
     optAlphaTip = "How opaque the addon windows' background is (80–100 %, 96 % by default).",
     sPerson = "Character", sGuild = "Guild", chipDun = "Dungeons", recStart = "Record", recStop = "Stop",
     stOn = "Recording", stOff = "Logging off",
-    tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlRolls = "Rolls", tlRaid = "Raid", tlGuild = "Guild", tlHistory = "History", tlReserves = "Reserves", tlProfs = "Professions", tlPositions = "Positions",
+    tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlRolls = "Rolls", tlRaid = "Raid", tlGuild = "Guild", tlHistory = "History", tlReserves = "Reserves", tlProfs = "Professions", tlPositions = "Positions", tlBis = "BiS",
     tlRecruit = "Recruit", tlRanks = "Ranks", tlLink = "Link",
     chipLinked = "Linked", chipCouncil = "Loot council", chipMine = "My loot",
     tCouncilMine = "Opens the list of items you are asked about in this instance, to answer.",
@@ -177,6 +179,7 @@ local TEXTS = {
     bPlan = "Character plan", tPlan = "Your plan from the site (profession route, talents and Legacy) against your real progress (/rt plan).",
     bRanks = "Ranks (officers)", tRanksBtn = "Apply the guild ranks the site suggests (/rt ranks).",
     bRecruit = "Recruiter", tRecruit = "Message to bring people into the guild (website and Discord): yell it or send it to the World channel, and invite to the guild (/rt invite).",
+    tBis = "WoW Forever tier BiS: which T0, T0.5 and T1 pieces your spec wears according to wowtbc and how to get each item (/rt bis).",
     bPositions = "Guild positions", tPositions = "List of the positions that arrived over the channel (zone, coordinates and how long ago) to check it's syncing (/rt positions).",
     optPins = "Show the guild on the game's map", optPinsTip = "A class-coloured dot for each member sharing their position, on the world map (Blizzard's or whatever map addon you use). It doesn't replace your map.",
     bBank = "Personal bank", tBank = "What's in your bank, without going there (/rt bank). Recorded every time you open it; stays on your PC only.",
@@ -225,6 +228,7 @@ local TEXTS = {
       "/rt stop · detener",
       "/rt dungeons · mazmorras",
       "/rt positions · posiciones (guild list; your position is always shared)",
+      "/rt bis (WoW Forever: your spec's tier BiS and how to get each item)",
       "/rt professions · profesiones (guild professions and recipes)",
       "/rt invite · invitar (recruiter: recruiting message and guild invite)",
       "/rt options · opciones (Esc › Options › AddOns)",
@@ -803,10 +807,16 @@ local function refreshUI()
   ui.council:SetShown(ns.openCouncilTool and true or false); ui.council:SetLabel(runner and L("chipCouncil") or L("chipMine"))
   ui.council.tip = runner and L("tCouncilBtn") or L("tCouncilMine")
   ui.council:ClearAllPoints(); ui.council:SetPoint("LEFT", linked and ui.linked or ui.dun, "RIGHT", 6, 0)
-  local n = linked and 2 or 3
+  -- Fila «tu personaje»: Plan y Banco siempre; BiS en Forever; Vincular hasta vincularlo. Se reparten el ancho.
+  local shown = {}
+  for _, t in ipairs(ui.meTiles) do
+    local on = not t.show or t.show()
+    t:SetShown(on and true or false)
+    if on then shown[#shown + 1] = t end
+  end
+  local n = #shown
   local mw = math.floor((UI_W - 24 - (n - 1) * 6) / n)
-  for i, t in ipairs(ui.meTiles) do
-    t:SetShown(i <= n)
+  for i, t in ipairs(shown) do
     t:SetWidth(mw); t.fs:SetWidth(mw - 8)
     t:ClearAllPoints(); t:SetPoint("TOPLEFT", 12 + (i - 1) * (mw + 6), -118)
   end
@@ -929,9 +939,12 @@ local function createUI()
   ui.meTiles = {
     tile("tlPlan", "Interface\\Icons\\INV_Misc_Book_09", "tPlan", slash("plan"), 0, -118),
     tile("tlBank", "Interface\\Icons\\INV_Misc_Bag_08", "tBank", slash("banco"), 1, -118),
+    tile("tlBis", "Interface\\Icons\\INV_Helmet_03", "tBis", slash("bis"), 2, -118),
     tile("tlLink", "Interface\\Icons\\INV_Misc_Key_03", "tLink", linkCharacter, 2, -118),
   }
-  -- Ya vinculado: sin «Vincular» (Plan y Banco ocupan la fila) y la etiqueta «✓ Vinculado».
+  ui.meTiles[3].show = function() return ns.bisAvailable and ns.bisAvailable() end -- BiS: solo en WoW Forever
+  ui.meTiles[4].show = function() return not isLinked() end
+  -- Ya vinculado: sin «Vincular» (los otros ocupan la fila) y la etiqueta «✓ Vinculado».
   ui.linked = U.button(ui.body, "", "on", nil)
   ui.linked:SetPoint("LEFT", ui.dun, "RIGHT", 6, 0)
   ui.council = U.button(ui.body, "", "pri", function() if ns.openCouncilTool then ns.openCouncilTool() end end)
@@ -1494,6 +1507,7 @@ local COMMANDS = {
   pedidos = "requests", pedido = "requests", requests = "requests", request = "requests", requeridos = "requests",
   profesiones = "professions", profesion = "professions", ["profesión"] = "professions", professions = "professions", profs = "professions", recetas = "professions", recipes = "professions",
   posiciones = "positions", positions = "positions", ubicaciones = "positions",
+  bis = "bis", tier = "bis", tiers = "bis",
   invitar = "recruit", invitador = "recruit", reclutar = "recruit", recruit = "recruit", invite = "recruit",
   borrar = "reset", reset = "reset",
   minimapa = "minimap", minimap = "minimap",
@@ -1530,6 +1544,8 @@ SlashCmdList.REBIRTHTRACK = function(msg)
     say(L("posAlways"))
   elseif cmd == "positions" then
     if ns.openPositions then ns.openPositions() end
+  elseif cmd == "bis" then
+    if ns.openBis then ns.openBis() end
   elseif cmd == "alerttest" then
     if ns.milestoneTest then ns.milestoneTest(arg) end
   elseif cmd == "diag" then

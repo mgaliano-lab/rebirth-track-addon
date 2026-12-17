@@ -1,0 +1,399 @@
+-- Rebirth Track · BiS de tier (solo WoW Forever)
+-- La misma idea que rebirthknights.fun/bis, sin exportar: para una spec, la lista BiS de wowtbc slot
+-- por slot, qué piezas son del set del tier elegido (T0, T0.5 o T1) y cómo se consigue cada ítem.
+-- Arranca con tu clase y la rama donde tenés más puntos de talento; después se elige cualquier otra.
+-- Los datos vienen de BisData.lua (lo genera el sitio desde wowtbc, ns.BIS).
+local ADDON, ns = ...
+ns = ns or {}
+
+local W, H = 460, 660
+local ROW_H = 40
+local TIERS = { "T0", "T0.5", "T1" }
+local PHASE = { T0 = "real", ["T0.5"] = "pre", T1 = "t1" } -- en qué lista de wowtbc se mira cada tier
+local SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet", "finger 1", "finger 2", "trinket 1", "trinket 2", "weapon", "off hand", "ranged" }
+local CLASSES = { "warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "druid" }
+-- Rama de talentos (1, 2, 3) → spec de wowtbc. El druida feral arranca en DPS (el tanque se elige).
+local BY_TAB = {
+  warrior = { "arms-warrior", "fury-warrior", "protection-warrior" },
+  paladin = { "holy-paladin", "protection-paladin", "retribution-paladin" },
+  hunter = { "beast-mastery-hunter", "marksmanship-hunter", "survival-hunter" },
+  rogue = { "assassination-rogue", "combat-rogue", "subtlety-rogue" },
+  priest = { "discipline-priest", "holy-priest", "shadow-priest" },
+  shaman = { "elemental-shaman", "enhancement-shaman", "restoration-shaman" },
+  mage = { "arcane-mage", "fire-mage", "frost-mage" },
+  warlock = { "affliction-warlock", "demonology-warlock", "destruction-warlock" },
+  druid = { "balance-druid", "feral-dps-druid", "restoration-druid" },
+}
+local SPEC_ICON = {
+  ["arms-warrior"] = "Ability_Warrior_SavageBlow", ["fury-warrior"] = "Ability_Warrior_InnerRage", ["protection-warrior"] = "Ability_Warrior_DefensiveStance",
+  ["holy-paladin"] = "Spell_Holy_HolyBolt", ["protection-paladin"] = "Spell_Holy_DevotionAura", ["retribution-paladin"] = "Spell_Holy_AuraOfLight", ["shockadin-paladin"] = "Spell_Holy_SearingLight",
+  ["beast-mastery-hunter"] = "Ability_Hunter_BeastTaming", ["marksmanship-hunter"] = "Ability_Marksmanship", ["survival-hunter"] = "Ability_Hunter_SwiftStrike", ["survival-melee-hunter"] = "Ability_Hunter_MongooseBite",
+  ["assassination-rogue"] = "Ability_Rogue_Eviscerate", ["combat-rogue"] = "Ability_BackStab", ["subtlety-rogue"] = "Ability_Stealth",
+  ["discipline-priest"] = "Spell_Holy_WordFortitude", ["holy-priest"] = "Spell_Holy_GuardianSpirit", ["shadow-priest"] = "Spell_Shadow_ShadowWordPain",
+  ["elemental-shaman"] = "Spell_Nature_Lightning", ["enhancement-shaman"] = "Spell_Nature_LightningShield", ["restoration-shaman"] = "Spell_Nature_MagicImmunity",
+  ["arcane-mage"] = "Spell_Holy_MagicalSentry", ["fire-mage"] = "Spell_Fire_FireBolt02", ["frost-mage"] = "Spell_Frost_FrostBolt02",
+  ["affliction-warlock"] = "Spell_Shadow_DeathCoil", ["demonology-warlock"] = "Spell_Shadow_Metamorphosis", ["destruction-warlock"] = "Spell_Shadow_RainOfFire",
+  ["balance-druid"] = "Spell_Nature_StarFall", ["feral-dps-druid"] = "Ability_Druid_CatForm", ["feral-tank-druid"] = "Ability_Racial_BearForm", ["restoration-druid"] = "Spell_Nature_HealingTouch",
+}
+local PROFS = { alchemy = 1, blacksmithing = 1, enchanting = 1, engineering = 1, tailoring = 1, leatherworking = 1, jewelcrafting = 1 }
+
+local TEXTS = {
+  es = {
+    title = "BiS de tier · WoW Forever", onlyForever = "El BiS de tier es solo para WoW Forever.", noData = "Faltan los datos de BiS (BisData.lua).",
+    auto = "preseleccionado desde tus talentos", manual = "elegido a mano", mine = "Mi spec", tipMine = "Volver a la spec de tu personaje.",
+    summary = "%s BiS · %s alternativas del set %s", none = "Ninguna pieza del set %s en esta lista.",
+    t1Note = "En la fase T1 de Forever nadie usa piezas de T1: el BiS es equipo propio de Forever.",
+    web = "En la web:", tipWeb = "Con el Excel y los materiales: copiá el link (Ctrl+C) y abrilo en el navegador.",
+    alt = "Alternativas", set = "Set %s",
+    kind = { drop = "Botín", quest = "Misión", craft = "Profesión", rep = "Reputación", vendor = "Vendedor", unknown = "Sin dato" },
+    horde = "Horda", alliance = "Alianza", chance = "%s%% de botín",
+    classes = { warrior = "Guerrero", paladin = "Paladín", hunter = "Cazador", rogue = "Pícaro", priest = "Sacerdote", shaman = "Chamán", mage = "Mago", warlock = "Brujo", druid = "Druida" },
+    specs = {
+      affliction = "Aflicción", arcane = "Arcano", arms = "Armas", assassination = "Asesinato", balance = "Equilibrio", ["beast-mastery"] = "Bestias", combat = "Combate",
+      demonology = "Demonología", destruction = "Destrucción", discipline = "Disciplina", elemental = "Elemental", enhancement = "Mejora", ["feral-dps"] = "Feral DPS",
+      ["feral-tank"] = "Feral tanque", fire = "Fuego", frost = "Escarcha", fury = "Furia", holy = "Sagrado", marksmanship = "Puntería", protection = "Protección",
+      restoration = "Restauración", retribution = "Reprensión", shadow = "Sombra", shockadin = "Shockadin", subtlety = "Sutileza", survival = "Supervivencia", ["survival-melee"] = "Superv. melé",
+    },
+    slots = { head = "Cabeza", neck = "Cuello", shoulder = "Hombros", back = "Espalda", chest = "Pecho", wrist = "Muñecas", hands = "Manos", waist = "Cintura", legs = "Piernas", feet = "Pies", ["finger 1"] = "Anillo 1", ["finger 2"] = "Anillo 2", ["trinket 1"] = "Abalorio 1", ["trinket 2"] = "Abalorio 2", weapon = "Arma", ["off hand"] = "Mano izq.", ranged = "A distancia" },
+    profs = { alchemy = "Alquimia", blacksmithing = "Herrería", enchanting = "Encantamiento", engineering = "Ingeniería", tailoring = "Sastrería", leatherworking = "Peletería", jewelcrafting = "Joyería" },
+  },
+  en = {
+    title = "Tier BiS · WoW Forever", onlyForever = "Tier BiS is only for WoW Forever.", noData = "The BiS data is missing (BisData.lua).",
+    auto = "preset from your talents", manual = "picked by hand", mine = "My spec", tipMine = "Back to your character's spec.",
+    summary = "%s BiS · %s alternatives from the %s set", none = "No %s set piece in this list.",
+    t1Note = "In Forever's T1 phase nobody uses T1 pieces: BiS is Forever's own gear.",
+    web = "On the web:", tipWeb = "With the Excel and materials: copy the link (Ctrl+C) and open it in the browser.",
+    alt = "Alternatives", set = "%s set",
+    kind = { drop = "Drop", quest = "Quest", craft = "Profession", rep = "Reputation", vendor = "Vendor", unknown = "No data" },
+    horde = "Horde", alliance = "Alliance", chance = "%s%% drop chance",
+    classes = { warrior = "Warrior", paladin = "Paladin", hunter = "Hunter", rogue = "Rogue", priest = "Priest", shaman = "Shaman", mage = "Mage", warlock = "Warlock", druid = "Druid" },
+    specs = {
+      affliction = "Affliction", arcane = "Arcane", arms = "Arms", assassination = "Assassination", balance = "Balance", ["beast-mastery"] = "Beast Mastery", combat = "Combat",
+      demonology = "Demonology", destruction = "Destruction", discipline = "Discipline", elemental = "Elemental", enhancement = "Enhancement", ["feral-dps"] = "Feral DPS",
+      ["feral-tank"] = "Feral Tank", fire = "Fire", frost = "Frost", fury = "Fury", holy = "Holy", marksmanship = "Marksmanship", protection = "Protection",
+      restoration = "Restoration", retribution = "Retribution", shadow = "Shadow", shockadin = "Shockadin", subtlety = "Subtlety", survival = "Survival", ["survival-melee"] = "Melee Surv.",
+    },
+    slots = { head = "Head", neck = "Neck", shoulder = "Shoulder", back = "Back", chest = "Chest", wrist = "Wrist", hands = "Hands", waist = "Waist", legs = "Legs", feet = "Feet", ["finger 1"] = "Ring 1", ["finger 2"] = "Ring 2", ["trinket 1"] = "Trinket 1", ["trinket 2"] = "Trinket 2", weapon = "Weapon", ["off hand"] = "Off hand", ranged = "Ranged" },
+    profs = { alchemy = "Alchemy", blacksmithing = "Blacksmithing", enchanting = "Enchanting", engineering = "Engineering", tailoring = "Tailoring", leatherworking = "Leatherworking", jewelcrafting = "Jewelcrafting" },
+  },
+}
+local function T(key) local l = ns.lang and ns.lang() or "es"; local v = (TEXTS[l] or TEXTS.es)[key]; if v == nil then v = TEXTS.es[key] end return v end
+
+local function isForever() return WOW_PROJECT_ID == (WOW_PROJECT_CAMELOT or 18) end
+ns.bisAvailable = function() return isForever() and ns.BIS ~= nil end
+
+-- ── Datos ────────────────────────────────────────────────────────────────────────────────
+local function specByKey(key)
+  for _, s in ipairs(ns.BIS and ns.BIS.specs or {}) do if s.key == key then return s end end
+  return nil
+end
+local function specsOf(cls)
+  local out = {}
+  for _, s in ipairs(ns.BIS and ns.BIS.specs or {}) do if s.cls == cls then out[#out + 1] = s end end
+  return out
+end
+-- items[id] = { nombre, ícono, calidad, fuente, tipo de fuente, % de botín, set, tier, ilvl }
+local function item(id)
+  local it = id and ns.BIS and ns.BIS.items[id]
+  if not it then return nil end
+  return { id = id, name = it[1], icon = it[2], q = it[3] or 1, s = it[4], st = it[5], dc = it[6], set = it[7], tier = it[8], ilvl = it[9] }
+end
+
+-- Cómo se consigue (las mismas reglas que bisHow en el sitio).
+local function how(it)
+  local s, st = it.s or "", it.st or ""
+  if st == "Crafted" then return "craft", s end
+  if st:sub(1, 5) == "Quest" then return "quest", s, nil, (st:find("Horde") and "horde") or (st:find("Alliance") and "alliance") or nil end
+  if st == "Reputation" then return "rep", s end
+  if st:find("Vendor") or st:find("Undermine Real") then return "vendor", s ~= "" and s or st, s ~= "" and st or nil end
+  if s == "" and st == "" then return "unknown", "" end
+  return "drop", s ~= "" and s or st, s ~= "" and st ~= "" and st or nil, nil, it.dc
+end
+local function profName(name)
+  local k = (name or ""):lower():gsub("[^a-z]", "")
+  return PROFS[k] and T("profs")[k] or name
+end
+-- «Botín · Jefe» corto para la fila y el detalle entero para el tooltip.
+local function howText(it)
+  local kind, where, zone, faction, chance = how(it)
+  if kind == "craft" then where = profName(where) end
+  local short = T("kind")[kind] .. ((where and where ~= "") and (" · " .. where) or "")
+  local extra = {}
+  if zone then extra[#extra + 1] = zone end
+  if faction then extra[#extra + 1] = T(faction) end
+  if chance then extra[#extra + 1] = T("chance"):format(tostring(chance)) end
+  return short, (#extra > 0) and (short .. " (" .. table.concat(extra, " · ") .. ")") or short
+end
+
+local function counts(spec, tier)
+  local bis, alt = 0, 0
+  for _, u in pairs(spec and spec.use and spec.use[tier] or {}) do
+    if u[2] == 0 then bis = bis + 1 else alt = alt + 1 end
+  end
+  return bis, alt
+end
+
+-- Rama con más puntos de talento → spec de wowtbc (sin talentos: la primera de la clase).
+local function mySpec()
+  local _, token = UnitClass("player")
+  local cls = token and token:lower()
+  local tabs = BY_TAB[cls or ""]
+  if not tabs then return nil end
+  local best, bestPts = 1, -1
+  if GetNumTalentTabs and GetNumTalents and GetTalentInfo then
+    for tab = 1, math.min(3, GetNumTalentTabs() or 0) do
+      local pts = 0
+      for i = 1, GetNumTalents(tab) or 0 do
+        local _, _, _, _, rank = GetTalentInfo(tab, i)
+        pts = pts + (rank or 0)
+      end
+      if pts > bestPts then best, bestPts = tab, pts end
+    end
+  end
+  return tabs[best]
+end
+
+local function state()
+  local d = ns.db()
+  d.bis = d.bis or {} -- { tier = "T0.5" }: el último tier elegido
+  return d.bis
+end
+
+-- ── Ventana ──────────────────────────────────────────────────────────────────────────────
+local win, rows = nil, {}
+local cur = { spec = nil, auto = true }
+
+local function classTexture(tex, cls)
+  local tc = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[cls:upper()]
+  if tc then
+    tex:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+    if tex.SetTexCoord then tex:SetTexCoord(tc[1], tc[2], tc[3], tc[4]) end
+  else
+    tex:SetTexture("Interface\\Icons\\ClassIcon_" .. cls:sub(1, 1):upper() .. cls:sub(2))
+  end
+end
+local function hex(c) return string.format("%02x%02x%02x", math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)) end
+local function qcolor(q) local c = ns.ui.QUALITY[q] or ns.ui.QUALITY[1]; return c end
+
+local function row(i)
+  if rows[i] then return rows[i] end
+  local U = ns.ui
+  local r = U.row(win.child, ROW_H, i)
+  r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H); r:SetPoint("RIGHT", win.child, "RIGHT", 0, 0)
+  r.icon = U.icon(r, 32); r.icon:SetPoint("LEFT", 10, 0)
+  r.name = U.font(r, "GameFontNormalSmall", U.C.text, "LEFT"); r.name:SetPoint("TOPLEFT", 50, -6); r.name:SetWidth(250)
+  r.sub = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.sub:SetPoint("BOTTOMLEFT", 50, 6); r.sub:SetWidth(250)
+  if r.name.SetWordWrap then r.name:SetWordWrap(false); r.sub:SetWordWrap(false) end
+  r.alts = {}
+  for k = 1, 2 do
+    local a = U.icon(r, 20)
+    a:SetPoint("RIGHT", -10 - (2 - k) * 24, 0)
+    r.alts[k] = a
+  end
+  r.tag = U.pill(r); r.tag:SetPoint("RIGHT", r.alts[1], "LEFT", -8, 0)
+  r.glow = U.tex(r, "BACKGROUND", U.C.gold, 0.07); r.glow:SetAllPoints(r)
+  rows[i] = r
+  return r
+end
+
+function ns.refreshBis()
+  if not win or not win:IsShown() then return end
+  local U = ns.ui
+  local st = state()
+  local tier = st.tier or "T0.5"
+  local spec = specByKey(cur.spec) or specByKey(mySpec() or "") or (ns.BIS and ns.BIS.specs[1])
+  if not spec then return end
+  cur.spec = spec.key
+  local cc = U.classColor(spec.cls:upper())
+  win.title:SetText(T("title"))
+  -- Tarjeta de la spec.
+  win.heroIcon:SetTexture("Interface\\Icons\\" .. (SPEC_ICON[spec.key] or "INV_Misc_QuestionMark"))
+  win.heroEdge:SetColor(cc[1], cc[2], cc[3], 1)
+  win.heroName:SetText("|cff" .. hex(cc) .. T("specs")[spec.spec] .. "|r")
+  win.heroSub:SetText(T("classes")[spec.cls] .. " · " .. (cur.auto and T("auto") or T("manual")))
+  win.mine:SetLabel(T("mine")); win.mine.tip = T("tipMine")
+  win.mine:SetShown(not cur.auto)
+  local bis, alt = counts(spec, tier)
+  win.heroCount:SetText(("|cff%s%d|r |cff%sBiS|r   |cff%s+%d|r"):format(U.HEX.gold, bis, U.HEX.muted, U.HEX.text, alt))
+  -- Clases.
+  for _, b in ipairs(win.classBtns) do
+    local on = b.cls == spec.cls
+    b.edgeT:SetColor(on and U.C.gold[1] or U.C.line[1], on and U.C.gold[2] or U.C.line[2], on and U.C.gold[3] or U.C.line[3], 1)
+    if b.img.SetDesaturated then b.img:SetDesaturated(not on) end
+    b.img:SetAlpha(on and 1 or 0.6)
+    b.tipTitle = T("classes")[b.cls]
+  end
+  -- Specs de la clase.
+  local list = specsOf(spec.cls)
+  local n = #list
+  local bw = math.floor((W - 24 - (n - 1) * 6) / n)
+  for i, b in ipairs(win.specBtns) do
+    local s = list[i]
+    b:SetShown(s ~= nil)
+    if s then
+      b.key = s.key
+      b.fixed = bw; b:SetLabel(T("specs")[s.spec]); b:SetKind(s.key == spec.key and "sel" or nil)
+      b.ic:SetTexture("Interface\\Icons\\" .. (SPEC_ICON[s.key] or "INV_Misc_QuestionMark"))
+      if b.ic.SetDesaturated then b.ic:SetDesaturated(s.key ~= spec.key) end
+      b:ClearAllPoints(); b:SetPoint("TOPLEFT", win, "TOPLEFT", 12 + (i - 1) * (bw + 6), win.specY)
+    end
+  end
+  -- Tiers con cuántas piezas BiS de cada uno.
+  local cnt = {}
+  for _, t in ipairs(TIERS) do cnt[t] = (counts(spec, t)) end
+  win.tabs:Update(tier, cnt)
+  -- Resumen del set.
+  local setName = nil
+  for _, s in ipairs(ns.BIS.sets[spec.cls] and ns.BIS.sets[spec.cls][tier] or {}) do setName = setName and (setName .. " / " .. s[1]) or s[1] end
+  if tier == "T1" then win.summary:SetText("|cff" .. U.HEX.amber .. T("t1Note") .. "|r")
+  elseif bis + alt == 0 then win.summary:SetText(T("none"):format(tier))
+  else win.summary:SetText(T("summary"):format("|cff" .. U.HEX.gold .. bis .. "|r", "|cff" .. U.HEX.text .. alt .. "|r", tier) .. (setName and ("  |cff" .. U.HEX.muted .. "(" .. setName .. ")|r") or "")) end
+  -- Lista slot por slot.
+  for _, r in ipairs(rows) do r:Hide() end
+  local ph = spec[PHASE[tier]] or {}
+  local i = 0
+  for k, slot in ipairs(SLOTS) do
+    local ids = ph[k] or {}
+    local it = item(ids[1])
+    if it then
+      i = i + 1
+      local r = row(i)
+      r:Show()
+      local short, long = howText(it)
+      r.icon:SetItem(it.id, nil, "Interface\\Icons\\" .. (it.icon or "INV_Misc_QuestionMark"))
+      local q = qcolor(it.q)
+      r.icon.edgeT:SetColor(q[1], q[2], q[3], 1)
+      r.icon.extra = long
+      r.name:SetText("|cff" .. hex(q) .. it.name .. "|r")
+      r.sub:SetText(T("slots")[slot] .. " · " .. short)
+      local mine = it.tier == tier
+      r.glow:SetShown(mine)
+      r.tag:SetShown(mine)
+      if mine then r.tag:Set(tier, "pend") end
+      for a = 1, 2 do
+        local ai = item(ids[a + 1])
+        local b = r.alts[a]
+        b:SetShown(ai ~= nil)
+        if ai then
+          b:SetItem(ai.id, nil, "Interface\\Icons\\" .. (ai.icon or "INV_Misc_QuestionMark"))
+          local aq = qcolor(ai.q); b.edgeT:SetColor(aq[1], aq[2], aq[3], 1)
+          b.extra = T("alt") .. " " .. a .. " · " .. select(2, howText(ai))
+        end
+      end
+    end
+  end
+  win.child:SetHeight(math.max(1, i * ROW_H))
+  win.webLabel:SetText(T("web"))
+  win.web.tip = T("tipWeb")
+  win.web:SetText("https://rebirthknights.fun/bis?spec=" .. spec.key .. "&tier=" .. tier)
+  if win.web.SetCursorPosition then win.web:SetCursorPosition(0) end
+end
+
+local function pick(key, auto)
+  cur.spec, cur.auto = key, auto and true or false
+  ns.refreshBis()
+end
+
+local function create()
+  local U = ns.ui
+  win = U.window("RebirthTrackBisFrame", W, H, T("title"), { point = { "CENTER", 0, 0 } })
+  U.scalable(win, "bis")
+  local y = win.top - 10
+  -- Tarjeta: ícono grande de la spec, nombre en el color de la clase y cuántas piezas del tier.
+  local hero = CreateFrame("Frame", nil, win)
+  hero:SetPoint("TOPLEFT", 12, y); hero:SetPoint("TOPRIGHT", -12, y); hero:SetHeight(60)
+  U.fill(hero, U.C.sub, 1); U.edge(hero, U.C.line, 1)
+  local ib = CreateFrame("Frame", nil, hero); ib:SetSize(48, 48); ib:SetPoint("LEFT", 6, 0)
+  win.heroIcon = ib:CreateTexture(nil, "ARTWORK"); win.heroIcon:SetPoint("TOPLEFT", 2, -2); win.heroIcon:SetPoint("BOTTOMRIGHT", -2, 2)
+  if win.heroIcon.SetTexCoord then win.heroIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+  win.heroEdge = U.edge(ib, U.C.gold, 1, "OVERLAY")
+  win.heroName = U.font(hero, "GameFontNormalLarge", U.C.text, "LEFT"); win.heroName:SetPoint("TOPLEFT", 64, -12)
+  win.heroSub = U.font(hero, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.heroSub:SetPoint("BOTTOMLEFT", 64, 12)
+  win.heroCount = U.font(hero, "GameFontNormal", U.C.text, "RIGHT"); win.heroCount:SetPoint("TOPRIGHT", -10, -12)
+  win.mine = U.button(hero, T("mine"), nil, function() pick(mySpec(), true) end, { h = 18 })
+  win.mine:SetPoint("BOTTOMRIGHT", -8, 8)
+  y = y - 70
+  -- Emblemas de las 9 clases.
+  win.classBtns = {}
+  local cs = 40
+  local gap = math.floor((W - 24 - #CLASSES * cs) / (#CLASSES - 1))
+  for i, cls in ipairs(CLASSES) do
+    local b = CreateFrame("Button", nil, win)
+    b:SetSize(cs, cs); b:SetPoint("TOPLEFT", 12 + (i - 1) * (cs + gap), y)
+    U.fill(b, U.C.input, 1)
+    b.img = b:CreateTexture(nil, "ARTWORK"); b.img:SetPoint("TOPLEFT", 3, -3); b.img:SetPoint("BOTTOMRIGHT", -3, 3)
+    classTexture(b.img, cls)
+    b.edgeT = U.edge(b, U.C.line, 1, "OVERLAY")
+    b.cls = cls
+    b.text = cls -- (para las pruebas)
+    b:SetScript("OnClick", function(self)
+      local own = mySpec()
+      local first = specsOf(self.cls)[1]
+      if own and own:match("%-" .. self.cls .. "$") then pick(own, true) elseif first then pick(first.key, false) end
+    end)
+    b:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(self.tipTitle or "", 1, 1, 1); GameTooltip:Show() end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    win.classBtns[i] = b
+  end
+  y = y - cs - 8
+  -- Ramas de la clase (hasta 4), con su ícono.
+  win.specY = y
+  win.specBtns = {}
+  for i = 1, 4 do
+    local b = U.button(win, "", nil, function(self) pick(self.key, self.key == mySpec()) end, { h = 30, w = 100 })
+    b.ic = b:CreateTexture(nil, "ARTWORK"); b.ic:SetSize(22, 22); b.ic:SetPoint("LEFT", 5, 0)
+    if b.ic.SetTexCoord then b.ic:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+    b.fs:ClearAllPoints(); b.fs:SetPoint("LEFT", 32, 0); b.fs:SetPoint("RIGHT", -4, 0)
+    if b.fs.SetJustifyH then b.fs:SetJustifyH("LEFT") end
+    if b.fs.SetWordWrap then b.fs:SetWordWrap(false) end
+    win.specBtns[i] = b
+  end
+  y = y - 38
+  -- T0 / T0.5 / T1.
+  local list = {}
+  for _, t in ipairs(TIERS) do list[#list + 1] = { t, t } end
+  win.tabs = U.tabs(win, y, list, function(key) state().tier = key; ns.refreshBis() end)
+  y = y - 30
+  win.summary = U.font(win, "GameFontHighlightSmall", U.C.text, "LEFT")
+  win.summary:SetPoint("TOPLEFT", 12, y - 6); win.summary:SetPoint("RIGHT", -12, 0)
+  if win.summary.SetWordWrap then win.summary:SetWordWrap(true) end
+  y = y - 32
+  U.hline(win, y)
+  -- La lista.
+  local ft = U.footer(win, 36)
+  local scroll = CreateFrame("ScrollFrame", "RebirthTrackBisScroll", win)
+  scroll:SetPoint("TOPLEFT", 1, y - 1); scroll:SetPoint("BOTTOMRIGHT", ft, "TOPRIGHT", 0, 0)
+  win.child = CreateFrame("Frame", nil, scroll); win.child:SetSize(W - 2, 1)
+  scroll:SetScrollChild(win.child)
+  if scroll.EnableMouseWheel then scroll:EnableMouseWheel(true) end
+  scroll:SetScript("OnMouseWheel", function(self, delta)
+    local max = (self.GetVerticalScrollRange and self:GetVerticalScrollRange()) or 0
+    local now = (self.GetVerticalScroll and self:GetVerticalScroll()) or 0
+    self:SetVerticalScroll(math.max(0, math.min(max, now - (delta or 0) * ROW_H * 2)))
+  end)
+  -- Pie: el link a la web, para copiar (con el Excel y los materiales de lo que se fabrica).
+  win.webLabel = U.font(ft, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.webLabel:SetPoint("LEFT", 12, 0)
+  win.web = U.input(ft, W - 130, 22)
+  win.web:SetPoint("RIGHT", -24, 0)
+  win.web:SetScript("OnEditFocusGained", function(self) if self.HighlightText then self:HighlightText() end end)
+  win.web:SetScript("OnTextChanged", function(self, user) if user then ns.refreshBis() end end) -- no se edita
+  win.web:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(self.tip or "", 1, 1, 1, true); GameTooltip:Show() end)
+  win.web:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  win:Hide() -- (en WoW un marco nuevo arranca visible)
+  win:SetScript("OnShow", ns.refreshBis)
+end
+
+-- /rt bis y el botón de la ventana del addon: abre (con tu spec) o cierra.
+function ns.openBis()
+  local say = ns.say or print
+  if not isForever() then say(T("onlyForever")); return end
+  if not ns.BIS then say(T("noData")); return end
+  if not win then create() end
+  if win:IsShown() then win:Hide(); return end
+  cur.spec, cur.auto = mySpec(), true
+  win:Show()
+  ns.refreshBis()
+end
+
+-- Para las pruebas.
+ns._bis = { window = function() return win end, rows = function() return rows end, mySpec = mySpec, how = how, howText = howText, counts = counts, item = item, cur = cur }
