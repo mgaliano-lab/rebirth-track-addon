@@ -3429,6 +3429,55 @@ do
   SlashCmdList.REBIRTHTRACK("bis diag")
   assert(said and said:find("abre con: shadow-priest", 1, true), tostring(said))
   IsPlayerSpell = nil
+  -- Guía de mazmorras: jefe por nombre, bichos solo la mazmorra, cliente en castellano por el botín.
+  local EJ = {
+    { id = 246, name = "Scholomance", enc = { { 684, "Darkmaster Gandling", { 16693 } }, { 685, "Ras Frostwhisper", { 13314 } } } },
+    { id = 236, name = "Stratholme", enc = { { 449, "Baron Rivendare", { 13340 } } } },
+    { id = 229, name = "Cumbre de Roca Negra Superior", enc = { { 700, "General Drakkisath", { 12345 } } } },
+  }
+  local selInst, selEnc, opened = nil, nil, nil
+  EJ_GetNumTiers = function() return 1 end
+  EJ_SelectTier = function() end
+  EJ_GetInstanceByIndex = function(i, raid) if raid then return nil end local x = EJ[i]; if x then return x.id, x.name end end
+  EJ_SelectInstance = function(id) selInst = id end
+  EJ_GetEncounterInfoByIndex = function(j, id)
+    for _, x in ipairs(EJ) do if x.id == id then local e = x.enc[j]; if e then return e[2], "", e[1] end end end
+  end
+  EJ_SelectEncounter = function(id) selEnc = id end
+  local function loot() for _, x in ipairs(EJ) do for _, e in ipairs(x.enc) do if e[1] == selEnc then return e[3] end end end return {} end
+  EJ_GetNumLoot = function() return #loot() end
+  EJ_GetLootInfoByIndex = function(k) return "n", "i", "slot", "armor", loot()[k] end
+  EncounterJournal_OpenJournal = function(diff, inst, enc) opened = { inst = inst, enc = enc } end
+  B.resetJournal()
+  -- Jefe: Scholomance en Darkmaster Gandling.
+  local ok = B.openJournal({ id = 16693, name = "Devout Crown", s = "Darkmaster Gandling", st = "Scholomance" })
+  assert(ok and opened.inst == 246 and opened.enc == 684, "jefe en la guía")
+  -- Bichos: solo la mazmorra.
+  opened = nil
+  B.openJournal({ id = 1, name = "x", s = "Trash drop", st = "Stratholme" })
+  assert(opened and opened.inst == 236 and opened.enc == nil, "de bichos: solo la mazmorra")
+  -- Cliente en castellano: «Blackrock Spire: Upper» no coincide por nombre; lo encuentra por el botín.
+  opened = nil
+  B.openJournal({ id = 12345, name = "y", s = "Drakkisath", st = "Blackrock Spire: Upper" })
+  assert(opened and opened.inst == 229 and opened.enc == 700, "por el botín")
+  -- No está en la guía (zona abierta): avisa y no abre.
+  opened, said = nil, nil
+  assert(not B.openJournal({ id = 2, name = "z", s = "Lord Kazzak", st = "Blasted Lands" }))
+  assert(not opened and said and said:find("Blasted Lands", 1, true), tostring(said))
+  -- La fila de un ítem que cae abre la guía con un clic.
+  ns.openBis()
+  local row
+  for _, r in ipairs(B.rows()) do if r.shown and r.ej then row = r; break end end
+  assert(row, "alguna fila lleva a la guía")
+  opened = nil
+  row.scripts.OnClick(row)
+  assert(opened, "clic en la fila abre la guía")
+  SlashCmdList.REBIRTHTRACK("bis")
+  -- Sin la guía en el cliente: no se ofrece.
+  EJ_GetInstanceByIndex = nil
+  said = nil
+  assert(not B.openJournal({ id = 16693, name = "Devout Crown", s = "Darkmaster Gandling", st = "Scholomance" }) and said:find("guía", 1, true))
+  EJ_GetNumTiers, EJ_SelectTier, EJ_SelectInstance, EJ_GetEncounterInfoByIndex, EJ_SelectEncounter, EJ_GetNumLoot, EJ_GetLootInfoByIndex, EncounterJournal_OpenJournal = nil, nil, nil, nil, nil, nil, nil, nil
   WOW_PROJECT_ID, UnitClass = saveProj, saveClass
   GetNumTalentTabs, GetNumTalents, GetTalentInfo = saveTabs, saveN, saveInfo
   ns.say = saveSay

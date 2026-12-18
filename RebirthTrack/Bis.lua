@@ -45,6 +45,7 @@ local TEXTS = {
     t1Note = "En la fase T1 de Forever nadie usa piezas de T1: el BiS es equipo propio de Forever.",
     web = "En la web:", tipWeb = "Con el Excel y los materiales: copiá el link (Ctrl+C) y abrilo en el navegador.",
     alt = "Alternativas", set = "Set %s",
+    ejClick = "Clic: abrir en la guía de mazmorras", ejNone = "No está en la guía de mazmorras: %s.", ejMissing = "Este cliente no tiene la guía de mazmorras.",
     kind = { drop = "Botín", quest = "Misión", craft = "Profesión", rep = "Reputación", vendor = "Vendedor", unknown = "Sin dato" },
     horde = "Horda", alliance = "Alianza", chance = "%s%% de botín",
     classes = { warrior = "Guerrero", paladin = "Paladín", hunter = "Cazador", rogue = "Pícaro", priest = "Sacerdote", shaman = "Chamán", mage = "Mago", warlock = "Brujo", druid = "Druida" },
@@ -64,6 +65,7 @@ local TEXTS = {
     t1Note = "In Forever's T1 phase nobody uses T1 pieces: BiS is Forever's own gear.",
     web = "On the web:", tipWeb = "With the Excel and materials: copy the link (Ctrl+C) and open it in the browser.",
     alt = "Alternatives", set = "%s set",
+    ejClick = "Click: open in the Dungeon Journal", ejNone = "Not in the Dungeon Journal: %s.", ejMissing = "This client has no Dungeon Journal.",
     kind = { drop = "Drop", quest = "Quest", craft = "Profession", rep = "Reputation", vendor = "Vendor", unknown = "No data" },
     horde = "Horde", alliance = "Alliance", chance = "%s%% drop chance",
     classes = { warrior = "Warrior", paladin = "Paladin", hunter = "Hunter", rogue = "Rogue", priest = "Priest", shaman = "Shaman", mage = "Mage", warlock = "Warlock", druid = "Druid" },
@@ -124,6 +126,103 @@ local function howText(it)
   if chance then extra[#extra + 1] = T("chance"):format(tostring(chance)) end
   local detail = table.concat(extra, " · ")
   return short, (detail ~= "") and (short .. " (" .. detail .. ")") or short, detail
+end
+
+-- ── Guía de mazmorras (Encounter Journal) ────────────────────────────────────────────────
+-- Clic en un ítem que cae: abre la guía en la mazmorra y, si lo tira un jefe, en ese jefe (si es de
+-- bichos, solo la mazmorra). Se busca por nombre (wowtbc da los nombres en inglés) y, si no coincide
+-- (cliente en castellano, nombres distintos), por el ítem en el botín de cada jefe de la guía.
+local function ejAvailable() return EJ_GetInstanceByIndex ~= nil and EJ_SelectInstance ~= nil end
+local function norm(x) return ((x or ""):lower():gsub("^the ", ""):gsub("[^%w]", "")) end
+local function isTrash(boss) return (boss or ""):lower():match("^trash") ~= nil end
+-- «Blackrock Spire: Upper» → upperblackrockspire, blackrockspireupper, blackrockspire.
+local function zoneNames(zone)
+  local base, part = (zone or ""):match("^(.-):%s*(.+)$")
+  if not base then return { norm(zone) } end
+  return { norm(part .. base), norm(base .. part), norm(base) }
+end
+local ejCache
+local function ejInstances()
+  if ejCache then return ejCache end
+  ejCache = {}
+  local tiers = EJ_GetNumTiers and EJ_GetNumTiers() or 1
+  for t = 1, tiers do
+    if EJ_SelectTier then pcall(EJ_SelectTier, t) end
+    for _, raid in ipairs({ false, true }) do
+      for i = 1, 200 do
+        local id, name = EJ_GetInstanceByIndex(i, raid)
+        if not id then break end
+        ejCache[#ejCache + 1] = { id = id, name = name, key = norm(name), tier = t }
+      end
+    end
+  end
+  return ejCache
+end
+local function ejEncounters(inst)
+  local out = {}
+  if EJ_SelectTier then pcall(EJ_SelectTier, inst.tier) end
+  pcall(EJ_SelectInstance, inst.id)
+  for j = 1, 60 do
+    local name, _, encID = EJ_GetEncounterInfoByIndex(j, inst.id)
+    if not name then break end
+    out[#out + 1] = { id = encID, name = name, key = norm(name) }
+  end
+  return out
+end
+-- ¿El jefe tira este ítem? Se mira el botín que lista la guía (cualquier forma de la API).
+local function ejDrops(encID, itemID)
+  if not (EJ_SelectEncounter and EJ_GetNumLoot) then return false end
+  pcall(EJ_SelectEncounter, encID)
+  for k = 1, EJ_GetNumLoot() or 0 do
+    local info = C_EncounterJournal and C_EncounterJournal.GetLootInfoByIndex and C_EncounterJournal.GetLootInfoByIndex(k)
+    if type(info) == "table" and info.itemID == itemID then return true end
+    if EJ_GetLootInfoByIndex then
+      local r = { EJ_GetLootInfoByIndex(k) }
+      for _, v in ipairs(r) do if v == itemID then return true end end
+    end
+  end
+  return false
+end
+-- Dónde está en la guía: instancia (y jefe). nil si no figura.
+local function ejFind(it)
+  local _, boss, zone = how(it)
+  local list = ejInstances()
+  local inst
+  for _, cand in ipairs(zoneNames(zone)) do
+    for _, x in ipairs(list) do if cand ~= "" and x.key == cand then inst = x; break end end
+    if inst then break end
+  end
+  if inst and isTrash(boss) then return inst, nil end
+  if inst then
+    for _, e in ipairs(ejEncounters(inst)) do if e.key == norm(boss) then return inst, e end end
+    for _, e in ipairs(ejEncounters(inst)) do if ejDrops(e.id, it.id) then return inst, e end end
+    return inst, nil
+  end
+  -- Sin coincidencia de nombres: el ítem en el botín de todas las instancias de la guía.
+  for _, x in ipairs(list) do
+    for _, e in ipairs(ejEncounters(x)) do
+      if e.key == norm(boss) or ejDrops(e.id, it.id) then return x, e end
+    end
+  end
+  return nil
+end
+local function openJournal(it)
+  local say = ns.say or print
+  if not ejAvailable() then say(T("ejMissing")); return false end
+  local inst, enc = ejFind(it)
+  if not inst then say(T("ejNone"):format((select(3, how(it))) or (select(2, how(it))) or it.name)); return false end
+  if not EncounterJournal_OpenJournal then
+    local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+    if load then pcall(load, "Blizzard_EncounterJournal") end
+  end
+  if EncounterJournal_OpenJournal then
+    EncounterJournal_OpenJournal(nil, inst.id, enc and enc.id or nil, nil, nil, nil, inst.tier)
+  elseif EncounterJournal then
+    if ShowUIPanel then ShowUIPanel(EncounterJournal) else EncounterJournal:Show() end
+    if EncounterJournal_DisplayInstance then EncounterJournal_DisplayInstance(inst.id) end
+    if enc and EncounterJournal_DisplayEncounter then EncounterJournal_DisplayEncounter(enc.id) end
+  end
+  return true, inst, enc
 end
 
 local function counts(spec, tier)
@@ -262,6 +361,15 @@ local function row(i)
   end
   r.tag = U.pill(r); r.tag:SetPoint("TOPRIGHT", -10, -5)
   r.glow = U.tex(r, "BACKGROUND", U.C.gold, 0.07); r.glow:SetAllPoints(r)
+  -- Clic en la fila o en un ícono: ese ítem en la guía de mazmorras (si cae de una mazmorra o banda).
+  local function jump(self) if self.ej then openJournal(self.ej) end end
+  r:SetScript("OnClick", jump)
+  r.icon:SetScript("OnClick", jump)
+  for _, a in ipairs(r.alts) do a:SetScript("OnClick", jump) end
+  r.onEnter = function(self)
+    if not self.ej then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(T("ejClick"), 1, 1, 1); GameTooltip:Show()
+  end
   rows[i] = r
   return r
 end
@@ -333,10 +441,13 @@ function ns.refreshBis()
       r.icon:SetItem(it.id, nil, "Interface\\Icons\\" .. (it.icon or "INV_Misc_QuestionMark"))
       local q = qcolor(it.q)
       r.icon.edgeT:SetColor(q[1], q[2], q[3], 1)
-      r.icon.extra = long
+      r.icon.extra = long .. ((how(it) == "drop" and ejAvailable()) and ("\n" .. T("ejClick")) or "")
       r.name:SetText("|cff" .. hex(q) .. it.name .. "|r")
       r.sub:SetText("|cff" .. U.HEX.muted .. T("slots")[slot] .. " ·|r " .. short)
-      r.where:SetText(detail or "")
+      local drop = how(it) == "drop" and ejAvailable()
+      r.ej = drop and it or nil
+      r.icon.ej = r.ej
+      r.where:SetText((drop and "|TInterface\\Icons\\INV_Misc_Book_09:12:12|t " or "") .. (detail or ""))
       local mine = it.tier == tier
       r.glow:SetShown(mine)
       r.tag:SetShown(mine)
@@ -349,6 +460,8 @@ function ns.refreshBis()
           b:SetItem(ai.id, nil, "Interface\\Icons\\" .. (ai.icon or "INV_Misc_QuestionMark"))
           local aq = qcolor(ai.q); b.edgeT:SetColor(aq[1], aq[2], aq[3], 1)
           b.extra = T("alt") .. " " .. a .. " · " .. select(2, howText(ai))
+          b.ej = (how(ai) == "drop" and ejAvailable()) and ai or nil
+          if b.ej then b.extra = b.extra .. "\n" .. T("ejClick") end
         end
       end
     end
@@ -468,8 +581,9 @@ function ns.openBis(arg)
     for _ in pairs(ok and bought or {}) do n = n + 1 end
     local found = detectSpec()
     local key = mySpec()
-    say(("bis diag · detectada: %s · abre con: %s · nodos C_Traits comprados: %d · IsPlayerSpell: %s · GetTalentInfo: %s")
-      :format(tostring(found), tostring(key), n, IsPlayerSpell and "sí" or "no", GetTalentInfo and "sí" or "no"))
+    say(("bis diag · detectada: %s · abre con: %s · nodos C_Traits comprados: %d · IsPlayerSpell: %s · GetTalentInfo: %s · guía de mazmorras: %s")
+      :format(tostring(found), tostring(key), n, IsPlayerSpell and "sí" or "no", GetTalentInfo and "sí" or "no",
+        ejAvailable() and (#ejInstances() .. " instancias") or "no"))
     return
   end
   if not isForever() then say(T("onlyForever")); return end
@@ -483,4 +597,4 @@ function ns.openBis(arg)
 end
 
 -- Para las pruebas.
-ns._bis = { window = function() return win end, rows = function() return rows end, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur }
+ns._bis = { openJournal = openJournal, ejFind = ejFind, resetJournal = function() ejCache = nil end, window = function() return win end, rows = function() return rows end, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur }
