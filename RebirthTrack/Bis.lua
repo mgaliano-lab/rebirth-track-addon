@@ -8,6 +8,7 @@ ns = ns or {}
 
 local W, H = 460, 660
 local ROW_H = 52
+local SUB_H = 26 -- cada opción de la lista desplegada
 local TIERS = { "T0", "T0.5", "T1" }
 local PHASE = { T0 = "real", ["T0.5"] = "pre", T1 = "t1" } -- en qué lista de wowtbc se mira cada tier
 local SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet", "finger 1", "finger 2", "trinket 1", "trinket 2", "weapon", "off hand", "ranged" }
@@ -45,6 +46,7 @@ local TEXTS = {
     t1Note = "En la fase T1 de Forever nadie usa piezas de T1: el BiS es equipo propio de Forever.",
     web = "En la web:", tipWeb = "Con el Excel y los materiales: copiá el link (Ctrl+C) y abrilo en el navegador.",
     alt = "Alternativas", set = "Set %s",
+    opts = "%d opciones", optsTip = "Ver la lista de wowtbc: cada opción y cuánto se pierde frente al BiS.", lose = "%s%%", bisMark = "BiS", noDelta = "wowtbc no mide el % de esta spec (solo el orden).",
     ejClick = "Clic: abrir en la guía de mazmorras", ejNone = "No está en la guía de mazmorras: %s.", ejMissing = "No hay guía de mazmorras (instalá DungeonJournal).",
     djLook = "En DungeonJournal: %s.",
     kind = { drop = "Botín", quest = "Misión", craft = "Profesión", rep = "Reputación", vendor = "Vendedor", unknown = "Sin dato" },
@@ -66,6 +68,7 @@ local TEXTS = {
     t1Note = "In Forever's T1 phase nobody uses T1 pieces: BiS is Forever's own gear.",
     web = "On the web:", tipWeb = "With the Excel and materials: copy the link (Ctrl+C) and open it in the browser.",
     alt = "Alternatives", set = "%s set",
+    opts = "%d options", optsTip = "See wowtbc's list: every option and how much you lose against BiS.", lose = "%s%%", bisMark = "BiS", noDelta = "wowtbc doesn't measure the % for this spec (only the order).",
     ejClick = "Click: open in the Dungeon Journal", ejNone = "Not in the Dungeon Journal: %s.", ejMissing = "No Dungeon Journal (install DungeonJournal).",
     djLook = "In DungeonJournal: %s.",
     kind = { drop = "Drop", quest = "Quest", craft = "Profession", rep = "Reputation", vendor = "Vendor", unknown = "No data" },
@@ -208,35 +211,37 @@ local function ejFind(it)
   end
   return nil
 end
--- DungeonJournal (el addon de Forever, ForeverDungeonJournal): su «abrir el ítem que está bajo el
--- mouse» lleva al jefe que lo tira. Se carga el ítem en el tooltip y se lo llama; si no abre (ítem de
--- bichos o que no tiene), se abre la guía y se dice qué buscar.
-local function djAvailable() return type(ForeverDungeonJournal_OpenHoveredItem) == "function" or type(ForeverDungeonJournal_Toggle) == "function" end
+-- DungeonJournal (el addon de Forever, ForeverDungeonJournal): `OpenItemSource(id)` abre la guía donde
+-- sale el ítem y `JumpToBossDrop(id)` lo marca en el jefe (probado en el juego, ambos devuelven true).
+-- Si no lo encuentra (bichos, o un ítem que no tiene), se abre la guía y se dice qué buscar.
+local function djNS() local n = ForeverDungeonJournal_NS; return type(n) == "table" and n or nil end
+local function djAvailable()
+  local n = djNS()
+  return (n and type(n.OpenItemSource) == "function") or type(ForeverDungeonJournal_Toggle) == "function"
+end
 local function journalAvailable() return djAvailable() or ejAvailable() end
 local function djShown() local f = ForeverDungeonJournalFrame; return f and f.IsShown and f:IsShown() and true or false end
-local function openDJ(it, anchor)
-  if type(ForeverDungeonJournal_OpenHoveredItem) == "function" then
-    GameTooltip:SetOwner(anchor or UIParent, "ANCHOR_RIGHT")
-    if GameTooltip.SetItemByID then GameTooltip:SetItemByID(it.id) else GameTooltip:SetHyperlink("item:" .. it.id) end
-    GameTooltip:Show()
-    local link = select(2, GetItemInfo and GetItemInfo(it.id)) or ("item:" .. it.id)
-    pcall(ForeverDungeonJournal_OpenHoveredItem)
-    if not djShown() then pcall(ForeverDungeonJournal_OpenHoveredItem, link) end
-    if not djShown() then pcall(ForeverDungeonJournal_OpenHoveredItem, it.id) end
-    if djShown() then return true end
+local function openDJ(it)
+  local n = djNS()
+  if n and type(n.OpenItemSource) == "function" then
+    local ok, found = pcall(n.OpenItemSource, it.id)
+    if ok and found then
+      if type(n.JumpToBossDrop) == "function" then pcall(n.JumpToBossDrop, it.id) end
+      return true
+    end
   end
   if type(ForeverDungeonJournal_Toggle) == "function" then
     if not djShown() then pcall(ForeverDungeonJournal_Toggle) end
     local _, boss, zone = how(it)
     local where = isTrash(boss) and (zone or boss) or ((boss or "") .. ((zone and zone ~= "") and (" (" .. zone .. ")") or ""))
     ;(ns.say or print)(T("djLook"):format(where))
-    return djShown()
+    return true
   end
   return false
 end
 local function openJournal(it, anchor)
   local say = ns.say or print
-  if djAvailable() then return openDJ(it, anchor) end
+  if djAvailable() then return openDJ(it) end
   if not ejAvailable() then say(T("ejMissing")); return false end
   local inst, enc = ejFind(it)
   if not inst then say(T("ejNone"):format((select(3, how(it))) or (select(2, how(it))) or it.name)); return false end
@@ -357,7 +362,7 @@ end
 
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────
 local win, rows = nil, {}
-local cur = { spec = nil, auto = true }
+local cur = { spec = nil, auto = true, open = {} } -- open[slot]: la lista de ese slot desplegada
 
 local function classTexture(tex, cls)
   local tc = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[cls:upper()]
@@ -382,25 +387,60 @@ local function row(i)
   r.sub = U.font(r, "GameFontHighlightSmall", U.C.text, "LEFT"); r.sub:SetPoint("LEFT", 50, 0); r.sub:SetWidth(W - 112)
   r.where = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.where:SetPoint("BOTTOMLEFT", 50, 5); r.where:SetWidth(W - 112)
   if r.name.SetWordWrap then r.name:SetWordWrap(false); r.sub:SetWordWrap(false); r.where:SetWordWrap(false) end
-  r.alts = {}
-  for k = 1, 2 do
-    local a = U.icon(r, 20)
-    a:SetPoint("BOTTOMRIGHT", -10 - (2 - k) * 24, 5)
-    r.alts[k] = a
-  end
+  -- «N opciones»: despliega debajo la lista entera de wowtbc con lo que se pierde con cada una.
+  r.more = U.button(r, "", nil, function(self)
+    local slot = self.row and self.row.slot
+    if slot then cur.open[slot] = not cur.open[slot] or nil; ns.refreshBis() end
+  end, { h = 18 })
+  r.more.row = r
+  r.more:SetPoint("BOTTOMRIGHT", -10, 5)
   r.tag = U.pill(r); r.tag:SetPoint("TOPRIGHT", -10, -5)
   r.glow = U.tex(r, "BACKGROUND", U.C.gold, 0.07); r.glow:SetAllPoints(r)
   -- Clic en la fila o en un ícono: ese ítem en la guía de mazmorras (si cae de una mazmorra o banda).
   local function jump(self) if self.ej then openJournal(self.ej, self) end end
   r:SetScript("OnClick", jump)
   r.icon:SetScript("OnClick", jump)
-  for _, a in ipairs(r.alts) do a:SetScript("OnClick", jump) end
   r.onEnter = function(self)
     if not self.ej then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(T("ejClick"), 1, 1, 1); GameTooltip:Show()
   end
   rows[i] = r
   return r
+end
+
+-- Una opción de la lista desplegada: ícono, nombre (marcado si es del set), cómo se consigue y el %.
+local subs = {}
+local function sub(i)
+  if subs[i] then return subs[i] end
+  local U = ns.ui
+  local r = CreateFrame("Button", nil, win.child)
+  r:SetHeight(SUB_H); r:SetPoint("RIGHT", win.child, "RIGHT", 0, 0)
+  r.bgT = U.fill(r, U.C.rowAlt, 0.55)
+  r.icon = U.icon(r, 20); r.icon:SetPoint("LEFT", 50, 0)
+  r.name = U.font(r, "GameFontHighlightSmall", U.C.text, "LEFT"); r.name:SetPoint("LEFT", 76, 0); r.name:SetWidth(W - 150)
+  if r.name.SetWordWrap then r.name:SetWordWrap(false) end
+  r.delta = U.font(r, "GameFontHighlightSmall", U.C.text, "RIGHT"); r.delta:SetPoint("RIGHT", -12, 0); r.delta:SetWidth(56)
+  local function jump(self) if self.ej then openJournal(self.ej, self) end end
+  r:SetScript("OnClick", jump); r.icon:SetScript("OnClick", jump)
+  r:SetScript("OnEnter", function(self)
+    if self.bgT.SetVertexColor then self.bgT:SetVertexColor(U.C.hover[1], U.C.hover[2], U.C.hover[3], 1) end
+    if not self.id then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.id) else GameTooltip:SetHyperlink("item:" .. self.id) end
+    if self.extra then GameTooltip:AddLine(self.extra, 0.88, 0.69, 0.29, true) end
+    GameTooltip:Show()
+  end)
+  r:SetScript("OnLeave", function(self)
+    if self.bgT.SetVertexColor then self.bgT:SetVertexColor(U.C.rowAlt[1], U.C.rowAlt[2], U.C.rowAlt[3], 0.55) end
+    GameTooltip:Hide()
+  end)
+  subs[i] = r
+  return r
+end
+local function fmtDelta(x)
+  x = tonumber(x) or 0
+  local s = (x == math.floor(x)) and tostring(math.floor(x)) or tostring(x)
+  return s
 end
 
 function ns.refreshBis()
@@ -455,17 +495,22 @@ function ns.refreshBis()
   if tier == "T1" then win.summary:SetText("|cff" .. U.HEX.amber .. T("t1Note") .. "|r")
   elseif bis + alt == 0 then win.summary:SetText(T("none"):format(tier))
   else win.summary:SetText(T("summary"):format("|cff" .. U.HEX.gold .. bis .. "|r", "|cff" .. U.HEX.text .. alt .. "|r", tier) .. (setName and ("  |cff" .. U.HEX.muted .. "(" .. setName .. ")|r") or "")) end
-  -- Lista slot por slot.
+  -- Lista slot por slot; la de cada slot se despliega con todas las opciones de wowtbc.
   for _, r in ipairs(rows) do r:Hide() end
+  for _, r in ipairs(subs) do r:Hide() end
   local ph = spec[PHASE[tier]] or {}
-  local i = 0
+  local i, n, y = 0, 0, 0
   for k, slot in ipairs(SLOTS) do
     local ids = ph[k] or {}
+    local deltas = ids.d or {}
     local it = item(ids[1])
     if it then
       i = i + 1
       local r = row(i)
+      r:ClearAllPoints(); r:SetPoint("TOPLEFT", 0, -y); r:SetPoint("RIGHT", win.child, "RIGHT", 0, 0)
+      y = y + ROW_H
       r:Show()
+      r.slot = slot
       local short, long, detail = howText(it)
       r.icon:SetItem(it.id, nil, "Interface\\Icons\\" .. (it.icon or "INV_Misc_QuestionMark"))
       local q = qcolor(it.q)
@@ -481,21 +526,47 @@ function ns.refreshBis()
       r.glow:SetShown(mine)
       r.tag:SetShown(mine)
       if mine then r.tag:Set(tier, "pend") end
-      for a = 1, 2 do
-        local ai = item(ids[a + 1])
-        local b = r.alts[a]
-        b:SetShown(ai ~= nil)
-        if ai then
-          b:SetItem(ai.id, nil, "Interface\\Icons\\" .. (ai.icon or "INV_Misc_QuestionMark"))
-          local aq = qcolor(ai.q); b.edgeT:SetColor(aq[1], aq[2], aq[3], 1)
-          b.extra = T("alt") .. " " .. a .. " · " .. select(2, howText(ai))
-          b.ej = (how(ai) == "drop" and journalAvailable()) and ai or nil
-          if b.ej then b.extra = b.extra .. "\n" .. T("ejClick") end
+      local open = cur.open[slot]
+      local others = #ids - 1
+      r.more:SetShown(others > 0)
+      r.more:SetLabel(T("opts"):format(others) .. " " .. (open and U.ICON.down or U.ICON.play))
+      r.more:SetKind(open and "on" or nil)
+      r.more.tip = T("optsTip")
+      if open then
+        for a = 2, #ids do
+          local ai = item(ids[a])
+          if ai then
+            n = n + 1
+            local o = sub(n)
+            o:ClearAllPoints(); o:SetPoint("TOPLEFT", 0, -y); o:SetPoint("RIGHT", win.child, "RIGHT", 0, 0)
+            y = y + SUB_H
+            o:Show()
+            o.id = ai.id
+            o.icon:SetItem(ai.id, nil, "Interface\\Icons\\" .. (ai.icon or "INV_Misc_QuestionMark"))
+            local aq = qcolor(ai.q); o.icon.edgeT:SetColor(aq[1], aq[2], aq[3], 1)
+            local aShort, aLong = howText(ai)
+            local setTag = (ai.tier == tier) and (" |cff" .. U.HEX.gold .. "[" .. tier .. "]|r") or ""
+            o.name:SetText("|cff" .. U.HEX.muted .. (a - 1) .. ".|r |cff" .. hex(aq) .. ai.name .. "|r" .. setTag .. "  |cff" .. U.HEX.muted .. aShort .. "|r")
+            -- El % que se pierde frente al BiS (0: empata con el BiS). Sin dato (los sanadores en wowtbc): «—».
+            local dl = tonumber(deltas[a])
+            if dl == nil then o.delta:SetText("|cff" .. U.HEX.muted .. "—|r")
+            elseif dl == 0 then o.delta:SetText("|cff" .. U.HEX.gold .. T("bisMark") .. "|r")
+            else
+              local col = (dl >= -1) and U.HEX.green or ((dl >= -3) and U.HEX.amber or U.HEX.red)
+              o.delta:SetText("|cff" .. col .. T("lose"):format(fmtDelta(dl)) .. "|r")
+            end
+            o.deltaValue = dl
+            local adrop = how(ai) == "drop" and journalAvailable()
+            o.ej = adrop and ai or nil
+            o.icon.ej = o.ej
+            o.extra = aLong .. (dl == nil and ("\n" .. T("noDelta")) or "") .. (adrop and ("\n" .. T("ejClick")) or "")
+            o.icon.extra = o.extra
+          end
         end
       end
     end
   end
-  win.child:SetHeight(math.max(1, i * ROW_H))
+  win.child:SetHeight(math.max(1, y))
   win.webLabel:SetText(T("web"))
   win.web.tip = T("tipWeb")
   win.web:SetText("https://rebirthknights.fun/bis?spec=" .. spec.key .. "&tier=" .. tier)
@@ -633,4 +704,4 @@ function ns.openBis(arg)
 end
 
 -- Para las pruebas.
-ns._bis = { openJournal = openJournal, ejFind = ejFind, resetJournal = function() ejCache = nil end, window = function() return win end, rows = function() return rows end, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur }
+ns._bis = { openJournal = openJournal, ejFind = ejFind, resetJournal = function() ejCache = nil end, window = function() return win end, rows = function() return rows end, subs = function() return subs end, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur }

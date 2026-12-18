@@ -13,6 +13,24 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.24.0] - 2026-12-18
+
+### Para todos
+- Ventana BiS: cada slot tiene un botón **«N opciones»** que despliega la lista entera de wowtbc (hasta 12 ítems) con **cuánto se pierde con cada opción** frente al BiS (verde hasta 1 %, ámbar hasta 3 %, rojo más). Las piezas del set del tier elegido salen marcadas, y el clic en cualquier opción la abre en DungeonJournal. Antes solo se veían 2 alternativas, sin el %.
+- Los sanadores (Sagrado, Disciplina, Restauración) no tienen % en wowtbc, solo el orden: ahí la columna dice «—».
+
+### Técnico
+- `BisData.lua` (regenerado 2026-12-18): cada slot trae los IDs en el orden de wowtbc y, en `d`, el delta de cada uno (0 el BiS, `false` si wowtbc no lo mide). Más ítems en la tabla (`items`), ~425 KB.
+- `Bis.lua`: la lista se arma con alturas variables (fila del slot + filas de opciones), `cur.open[slot]` recuerda qué está desplegado; `ns._bis.subs()` para las pruebas.
+
+## [0.23.3] - 2026-12-18
+
+### Para todos
+- Ventana BiS: el clic en un ítem ahora abre DungeonJournal **en el jefe que lo tira y con el ítem marcado**. Si es de bichos o la guía no lo tiene, la abre igual y te dice en el chat dónde buscar.
+
+### Técnico
+- `Bis.lua`: usa `ForeverDungeonJournal_NS.OpenItemSource(id)` y, si devuelve true, `JumpToBossDrop(id)` (probados a mano en el juego). Se saca el intento con `OpenHoveredItem` y el tooltip; respaldo `ForeverDungeonJournal_Toggle` + aviso.
+
 ## [0.23.2] - 2026-12-18
 
 ### Para todos
