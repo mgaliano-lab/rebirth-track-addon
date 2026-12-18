@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.25.1] - 2026-12-18
+
+### Para todos
+- Ventana BiS: las specs de dos palabras (Feral DPS, Feral tanque, Bestias, Superv. melé) tiraban un error de Lua y no se mostraban. Ya se ven como las demás.
+
+### Técnico
+- `Bis.lua`: los datos traen `spec = "feral dps"` / `"beast mastery"` (con espacio) y la tabla de textos usa `feral-dps`; `T("specs")[spec.spec]` daba nil y el `..` rompía en `refreshBis` (línea 459). Nuevo `specName()` que prueba la clave tal cual y con guiones, y cae al texto crudo. Test que dibuja las 30 specs.
+
 ## [0.25.0] - 2026-12-18
 
 ### Para todos

@@ -3541,5 +3541,20 @@ do
   WOW_PROJECT_ID, UnitClass = saveProj, saveClass
   GetNumTalentTabs, GetNumTalents, GetTalentInfo = saveTabs, saveN, saveInfo
   ns.say = saveSay
+  -- Todas las specs se dibujan (las de dos palabras, «feral dps» o «beast mastery», rompían).
+  do
+    local B2 = ns._bis
+    local keep = B2.cur.spec
+    B2.window():Show()
+    local drawn = 0
+    for _, sp in ipairs(ns.BIS.specs) do
+      B2.cur.spec = sp.key
+      local ok, err = pcall(ns.refreshBis)
+      assert(ok, sp.key .. ": " .. tostring(err))
+      drawn = drawn + 1
+    end
+    assert(drawn >= 30, "se dibujaron " .. drawn)
+    B2.cur.spec = keep; ns.refreshBis(); B2.window():Hide()
+  end
   print("BiS de tier OK")
 end
