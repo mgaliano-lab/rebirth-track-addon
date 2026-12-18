@@ -443,6 +443,12 @@ local function fmtDelta(x)
   return s
 end
 
+-- Nombre de la spec: los datos traen «feral dps» / «beast mastery» (con espacio) y los textos van con guion.
+local function specName(s)
+  local names, k = T("specs"), tostring(s and s.spec or "")
+  return names[k] or names[(k:gsub(" ", "-"))] or k
+end
+
 function ns.refreshBis()
   if not win or not win:IsShown() then return end
   local U = ns.ui
@@ -456,7 +462,7 @@ function ns.refreshBis()
   -- Tarjeta de la spec.
   win.heroIcon:SetTexture("Interface\\Icons\\" .. (SPEC_ICON[spec.key] or "INV_Misc_QuestionMark"))
   win.heroEdge:SetColor(cc[1], cc[2], cc[3], 1)
-  win.heroName:SetText("|cff" .. hex(cc) .. T("specs")[spec.spec] .. "|r")
+  win.heroName:SetText("|cff" .. hex(cc) .. specName(spec) .. "|r")
   win.heroSub:SetText(T("classes")[spec.cls] .. " · " .. (cur.auto and T("auto") or T("manual")))
   win.mine:SetLabel(T("mine")); win.mine.tip = T("tipMine")
   win.mine:SetShown(not cur.auto)
@@ -479,7 +485,7 @@ function ns.refreshBis()
     b:SetShown(s ~= nil)
     if s then
       b.key = s.key
-      b.fixed = bw; b:SetLabel(T("specs")[s.spec]); b:SetKind(s.key == spec.key and "sel" or nil)
+      b.fixed = bw; b:SetLabel(specName(s)); b:SetKind(s.key == spec.key and "sel" or nil)
       b.ic:SetTexture("Interface\\Icons\\" .. (SPEC_ICON[s.key] or "INV_Misc_QuestionMark"))
       if b.ic.SetDesaturated then b.ic:SetDesaturated(s.key ~= spec.key) end
       b:ClearAllPoints(); b:SetPoint("TOPLEFT", win, "TOPLEFT", 12 + (i - 1) * (bw + 6), win.specY)
