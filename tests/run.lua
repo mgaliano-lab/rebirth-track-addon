@@ -3129,6 +3129,16 @@ do
   local tl = table.concat(L.tooltipLines(18423), "\n")
   assert(tl:find("Reservado por", 1, true) and tl:find("Ya lo tienen", 1, true) and tl:find("Lo pidieron", 1, true), tl)
   L.openReserves(77); L.openHistory("Healz-Nightslayer")
+  -- Cada ítem del historial va con su ícono, el nombre y debajo fecha y cómo fue (como BiS).
+  do
+    local hw0 = L.hwin()
+    local r1 = hw0.drow[1]
+    assert(r1 and r1.icon and r1.icon.id == 18423, "la fila lleva el ícono del ítem")
+    assert(r1.info:GetText():find("BiS", 1, true) and r1.info:GetText():find("consejo", 1, true), r1.info:GetText())
+    L.openHistory("Otro-Dreamscythe")
+    assert(hw0.drow[1].tag:IsShown() and hw0.drow[1].tag.fs:GetText() == "no le tocó", "lo que no le tocó va marcado")
+    L.openHistory("Healz-Nightslayer")
+  end
   -- Filtro por rareza del historial: de entrada épicos o más; lo que el juego no conoce se muestra.
   local gq = C_Item.GetItemQualityByID
   C_Item.GetItemQualityByID = function(id) return ({ [1] = 2, [2] = 4, [3] = 5 })[id] end

@@ -13,6 +13,15 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.25.0] - 2026-12-18
+
+### Para todos
+- Historial de botín: cada ítem ahora sale con **su ícono** (con el borde de su rareza), el nombre en su color y debajo la fecha y cómo se repartió, igual que en la ventana BiS. Lo que alguien pidió y no le tocó va marcado «no le tocó», y lo de esta noche, «esta noche». Pasando el mouse se ve el tooltip del ítem; Mayús+clic lo pega en el chat.
+- La lista del jugador ahora tiene scroll: se ve todo su historial, no solo los últimos 14.
+
+### Técnico
+- `Loot.lua`: el panel derecho del historial pasa a un ScrollFrame (`RebirthTrackLootHistoryScroll`) con filas de 44 px (`itemRow`: `U.icon` 32 + nombre por calidad + línea de fecha · respuesta · votos · cómo + `U.pill` «no le tocó»/«esta noche»). Se saca el tope de 14 filas. Test en `tests/run.lua` (ícono, texto y marca de lo que no le tocó).
+
 ## [0.24.0] - 2026-12-18
 
 ### Para todos
