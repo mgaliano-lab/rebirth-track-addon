@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.23.2] - 2026-12-18
+
+### Para todos
+- Ventana BiS: el clic en un ítem que cae ahora abre **DungeonJournal** (el addon de guía de mazmorras de Forever) en el jefe que lo tira. Si es de bichos o la guía no lo tiene, la abre igual y te dice en el chat qué mazmorra y jefe buscar. Antes decía «No está en la guía de mazmorras» y no abría nada.
+
+### Técnico
+- `Bis.lua`: con `ForeverDungeonJournal_OpenHoveredItem` se carga el ítem en `GameTooltip` (`SetItemByID`) y se lo llama (sin argumentos, después con el link y con el ID, mirando si `ForeverDungeonJournalFrame` quedó visible); si no, `ForeverDungeonJournal_Toggle` + aviso. La guía de Blizzard (`EJ_*`) queda de respaldo sin DungeonJournal. `/rt bis diag` dice si está DungeonJournal y lista las funciones de `ForeverDungeonJournal_NS`.
+
 ## [0.23.1] - 2026-12-17
 
 ### Para todos
