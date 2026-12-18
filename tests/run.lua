@@ -3392,6 +3392,35 @@ do
   local holyRows = 0
   for _, r in ipairs(B.rows()) do if r.shown and r.where.text:find("% de botín", 1, true) then holyRows = holyRows + 1 end end
   assert(holyRows >= 1, "alguna fila dice en qué instancia cae")
+  -- Cada slot despliega la lista entera de wowtbc con lo que se pierde con cada opción.
+  local function firstRow() for _, r in ipairs(B.rows()) do if r.shown and r.more.shown then return r end end end
+  local function openSubs() local c = 0; for _, o in ipairs(B.subs()) do if o.shown then c = c + 1 end end; return c end
+  local first = firstRow()
+  assert(first and first.more.text:find("opciones", 1, true), "botón de opciones: " .. tostring(first and first.more.text))
+  local nOpts = tonumber(first.more.text:match("(%d+) opciones"))
+  assert(nOpts and nOpts >= 3, "más de 2 opciones: " .. tostring(nOpts))
+  assert(openSubs() == 0, "arranca plegada")
+  first.more.scripts.OnClick(first.more)
+  assert(openSubs() == nOpts, ("despliega todas: %d de %d"):format(openSubs(), nOpts))
+  -- Sagrado: wowtbc no mide el % de los sanadores, solo el orden («—», nunca «BiS»).
+  for _, o in ipairs(B.subs()) do if o.shown then assert(o.deltaValue == nil and o.delta.text:find("—", 1, true), "sin % en sanadores: " .. o.delta.text) end end
+  first.more.scripts.OnClick(first.more)
+  assert(openSubs() == 0, "se vuelve a plegar")
+  -- Sombra: cada opción con el % que se pierde, de menor a mayor pérdida.
+  B.cur.spec = "shadow-priest"; ns.refreshBis()
+  first = firstRow()
+  first.more.scripts.OnClick(first.more)
+  local prev, withPct = 0, 0
+  for _, o in ipairs(B.subs()) do
+    if o.shown and o.deltaValue then
+      assert(o.deltaValue <= prev + 1e-9, "ordenadas de menor a mayor pérdida")
+      prev = o.deltaValue
+      if o.delta.text:find("%-[%d%.]+%%") then withPct = withPct + 1 end
+    end
+  end
+  assert(withPct >= 3, "muestra el % que se pierde: " .. withPct)
+  first.more.scripts.OnClick(first.more)
+  B.cur.spec = "holy-priest"; ns.refreshBis()
   -- Cambiar a T0 (se recuerda) y a otra clase.
   w.tabs.byKey["T0"].scripts.OnClick(w.tabs.byKey["T0"])
   assert(ns.db().bis.tier == "T0", "se recuerda el tier")
