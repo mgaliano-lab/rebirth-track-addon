@@ -22,7 +22,7 @@ local TX = {
     added = "Reservaste %s para %s.", needGuid = "Todavía no se sabe tu personaje.", slots = "%d de %d", event = "Evento",
     history = "Historial de botín", player = "Jugador", items = "ítems · asist.", date = "Fecha", item = "Ítem", resp = "Respuesta", votes = "Votos", how = "Cómo",
     search = "Buscar jugador o ítem…", fromSite = "Viene del sitio (8 semanas) y se suma lo de esta noche", lost = "Pidió y no le tocó: %s",
-    tonight = "esta noche", roll = "tirada", att = "asistencia %d/%d", plus = "+1 esta semana", empty = "Todavía no hay historial.",
+    tonight = "esta noche", lostTag = "no le tocó", roll = "tirada", att = "asistencia %d/%d", plus = "+1 esta semana", empty = "Todavía no hay historial.",
     quality = { [0] = "Pobre", "Común", "Poco común", "Raro", "Épico", "Legendario" }, qTip = "Mostrar u ocultar los ítems de esta rareza",
   },
   en = {
@@ -32,7 +32,7 @@ local TX = {
     added = "You reserved %s for %s.", needGuid = "Your character isn't known yet.", slots = "%d of %d", event = "Event",
     history = "Loot history", player = "Player", items = "items · att.", date = "Date", item = "Item", resp = "Response", votes = "Votes", how = "How",
     search = "Search player or item…", fromSite = "From the site (8 weeks) plus tonight", lost = "Asked and didn't get it: %s",
-    tonight = "tonight", roll = "roll", att = "attendance %d/%d", plus = "+1 this week", empty = "No history yet.",
+    tonight = "tonight", lostTag = "didn't get it", roll = "roll", att = "attendance %d/%d", plus = "+1 this week", empty = "No history yet.",
     quality = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }, qTip = "Show or hide items of this rarity",
   },
 }
@@ -303,6 +303,7 @@ local function qualityShown(id)
   local on = qualities()
   return on[math.min(math.max(q, 0), 5)] and true or false
 end
+local ITEM_H = 44
 local function buildHist()
   hwin = U.window("RebirthTrackLootHistoryWin", 680, 440, T("history"), { point = { "CENTER", 0, 30 } })
   ns.ui.scalable(hwin, "lootHistory") -- se agranda/achica desde la esquina de abajo a la derecha
@@ -337,6 +338,19 @@ local function buildHist()
   hwin.right = CreateFrame("Frame", nil, hwin); hwin.right:SetPoint("TOPLEFT", 232, hwin.top - 38); hwin.right:SetPoint("BOTTOMRIGHT", -1, 37)
   hwin.head = U.font(hwin.right, "GameFontNormal", C.gold, "LEFT"); hwin.head:SetPoint("TOPLEFT", 10, -8)
   hwin.sub = U.font(hwin.right, "GameFontHighlightSmall", C.muted, "LEFT"); hwin.sub:SetPoint("TOPLEFT", 10, -26)
+  -- Lo del jugador: una fila por ítem con su ícono (como la ventana de BiS), con scroll.
+  local scroll = CreateFrame("ScrollFrame", "RebirthTrackLootHistoryScroll", hwin.right)
+  scroll:SetPoint("TOPLEFT", 0, -46); scroll:SetPoint("BOTTOMRIGHT", 0, 0)
+  hwin.list = CreateFrame("Frame", nil, scroll); hwin.list:SetSize(446, 1)
+  scroll:SetScrollChild(hwin.list)
+  if scroll.EnableMouseWheel then scroll:EnableMouseWheel(true) end
+  scroll:SetScript("OnMouseWheel", function(self, delta)
+    local max = (self.GetVerticalScrollRange and self:GetVerticalScrollRange()) or 0
+    local now = (self.GetVerticalScroll and self:GetVerticalScroll()) or 0
+    self:SetVerticalScroll(math.max(0, math.min(max, now - (delta or 0) * ITEM_H * 2)))
+  end)
+  scroll:SetScript("OnSizeChanged", function(self, w) if w and w > 0 then hwin.list:SetWidth(w) end end)
+  hwin.scroll = scroll
   hwin.prow, hwin.drow = {}, {}
   local ft = U.footer(hwin, 36)
   hwin.hint = U.font(ft, "GameFontHighlightSmall", C.muted, "LEFT"); hwin.hint:SetPoint("LEFT", 10, 0); hwin.hint:SetText(T("fromSite"))
@@ -347,6 +361,30 @@ local function line(parent, store, i, y, h)
   r:ClearAllPoints(); r:SetPoint("TOPLEFT", 0, y); r:SetPoint("RIGHT", parent, "RIGHT", 0, 0); r:SetHeight(h); r:Show()
   return r
 end
+-- Fila de un ítem: ícono con el borde de su rareza, el nombre en su color y debajo fecha y cómo fue.
+local function itemRow(i)
+  local r = hwin.drow[i]
+  if r then return r end
+  r = U.row(hwin.list, ITEM_H, i)
+  r.icon = U.icon(r, 32); r.icon:SetPoint("LEFT", 10, 0)
+  r.name = U.font(r, "GameFontNormalSmall", C.text, "LEFT"); r.name:SetPoint("TOPLEFT", 50, -7); r.name:SetPoint("RIGHT", -96, 0)
+  r.info = U.font(r, "GameFontHighlightSmall", C.muted, "LEFT"); r.info:SetPoint("BOTTOMLEFT", 50, 7); r.info:SetPoint("RIGHT", -96, 0)
+  if r.name.SetWordWrap then r.name:SetWordWrap(false); r.info:SetWordWrap(false) end
+  r.tag = U.pill(r); r.tag:SetPoint("RIGHT", -10, 0)
+  -- Pasar el mouse por la fila: el tooltip del ítem (con lo que sabe el sitio).
+  r.onEnter = function(self) if self.icon.id then self.icon:GetScript("OnEnter")(self.icon) end end
+  r:SetScript("OnClick", function(self)
+    if self.icon.id and IsShiftKeyDown and IsShiftKeyDown() and ChatEdit_InsertLink then ChatEdit_InsertLink(itemLink(self.icon.id)) end
+  end)
+  hwin.drow[i] = r
+  return r
+end
+local function itemName(id)
+  local name = (C_Item and C_Item.GetItemInfo or GetItemInfo or function() end)(id)
+  local q = U.QUALITY[itemQuality(id) or 1] or U.QUALITY[1]
+  return ("|cff%02x%02x%02x%s|r"):format(math.floor(q[1] * 255 + 0.5), math.floor(q[2] * 255 + 0.5), math.floor(q[3] * 255 + 0.5), name or ("item:" .. id))
+end
+
 function refreshHist()
   if not hwin or not hwin:IsShown() then return end
   local h = history()
@@ -387,17 +425,21 @@ function refreshHist()
   local plus = wonThisWeek(h)[lower(short(hsel))]
   hwin.head:SetText(colored(hsel))
   hwin.sub:SetText((w and w.r and T("att"):format(w.a or 0, w.r) or "") .. (plus and ("  " .. hex(U.HEX.amber, T("plus"))) or ""))
-  local y = -46
-  local lost = {}
+  local y = 0
   for i, x in ipairs(byName[hsel].list) do
-    if i > 14 then break end
-    local r = line(hwin.right, hwin.drow, i, y, 22)
-    r.a:SetPoint("LEFT", 10, 0); r.a:SetWidth(300)
-    r.a:SetText(hex(U.HEX.muted, date("%d/%m", x.at)) .. "  " .. itemLink(x.item) .. (x.won and "" or (" " .. U.ICON.cross)))
-    r.b:SetPoint("RIGHT", -10, 0); r.b:SetText(table.concat({ x.resp, x.votes, x.how }, " · "):gsub("^ · ", ""):gsub(" ·  · ", " · "):gsub(" · $", ""))
-    if not x.won then lost[#lost + 1] = itemLink(x.item) end
-    y = y - 22
+    local r = itemRow(i)
+    r:ClearAllPoints(); r:SetPoint("TOPLEFT", 0, y); r:SetPoint("RIGHT", hwin.list, "RIGHT", 0, 0); r:Show()
+    r.icon:SetItem(x.item)
+    r.name:SetText(itemName(x.item))
+    local how = {}
+    for _, v in ipairs({ x.resp, x.votes, x.how }) do if v ~= "" then how[#how + 1] = v end end
+    r.info:SetText(date("%d/%m", x.at) .. (#how > 0 and (" · " .. table.concat(how, " · ")) or ""))
+    if not x.won then r.tag:Set(T("lostTag"), "exp"); r.tag:Show()
+    elseif x.local_ then r.tag:Set(T("tonight"), "pend"); r.tag:Show()
+    else r.tag:Hide() end
+    y = y - ITEM_H
   end
+  hwin.list:SetHeight(math.max(1, -y))
 end
 local function openHistory(name)
   if not hwin then buildHist() end
