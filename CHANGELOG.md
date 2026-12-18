@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.23.1] - 2026-12-17
+
+### Para todos
+- Arreglado (WoW Forever): la ventana BiS abría siempre en la primera rama (por ejemplo, Disciplina en un sacerdote Sombra). Ahora abre en la spec que tenés activa, también con doble spec, y si no la puede saber abre en la última que elegiste con ese personaje.
+
+### Técnico
+- `Bis.lua`: Forever no tiene `GetTalentInfo` (usa C_Traits, sin ramas), así que todas las ramas sumaban 0 y ganaba la primera. La spec sale ahora de talentos «firma» por spec (Forma de las Sombras, Espíritu de redención, Infusión de poder…) que se conocen (`IsPlayerSpell`/`IsSpellKnown` o nodos comprados de la configuración activa de `C_ClassTalents`); los puntos por rama quedan de respaldo (con `GetActiveTalentGroup`). La última spec elegida de tu clase se guarda por personaje en `RebirthTrackDB.bis.last`. `/rt bis diag` muestra qué detecta.
+
 ## [0.23.0] - 2026-12-17
 
 ### Para todos

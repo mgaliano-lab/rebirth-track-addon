@@ -40,7 +40,7 @@ local PROFS = { alchemy = 1, blacksmithing = 1, enchanting = 1, engineering = 1,
 local TEXTS = {
   es = {
     title = "BiS de tier · WoW Forever", onlyForever = "El BiS de tier es solo para WoW Forever.", noData = "Faltan los datos de BiS (BisData.lua).",
-    auto = "preseleccionado desde tus talentos", manual = "elegido a mano", mine = "Mi spec", tipMine = "Volver a la spec de tu personaje.",
+    auto = "según tus talentos activos", manual = "elegido a mano", mine = "Mi spec", tipMine = "Volver a la spec de tu personaje.",
     summary = "%s BiS · %s alternativas del set %s", none = "Ninguna pieza del set %s en esta lista.",
     t1Note = "En la fase T1 de Forever nadie usa piezas de T1: el BiS es equipo propio de Forever.",
     web = "En la web:", tipWeb = "Con el Excel y los materiales: copiá el link (Ctrl+C) y abrilo en el navegador.",
@@ -59,7 +59,7 @@ local TEXTS = {
   },
   en = {
     title = "Tier BiS · WoW Forever", onlyForever = "Tier BiS is only for WoW Forever.", noData = "The BiS data is missing (BisData.lua).",
-    auto = "preset from your talents", manual = "picked by hand", mine = "My spec", tipMine = "Back to your character's spec.",
+    auto = "from your active talents", manual = "picked by hand", mine = "My spec", tipMine = "Back to your character's spec.",
     summary = "%s BiS · %s alternatives from the %s set", none = "No %s set piece in this list.",
     t1Note = "In Forever's T1 phase nobody uses T1 pieces: BiS is Forever's own gear.",
     web = "On the web:", tipWeb = "With the Excel and materials: copy the link (Ctrl+C) and open it in the browser.",
@@ -133,24 +133,91 @@ local function counts(spec, tier)
   return bis, alt
 end
 
--- Rama con más puntos de talento → spec de wowtbc (sin talentos: la primera de la clase).
-local function mySpec()
+-- Talentos «firma» de cada spec (ID del hechizo, peso: 3 el de 31 puntos, 2 los de mitad de árbol, 1 los
+-- de arriba). Sirven en cualquier sistema de talentos: WoW Forever no tiene GetTalentInfo (usa C_Traits,
+-- sin ramas) y ahí la única forma de saber la spec es ver qué talentos conocés de la configuración activa
+-- (con doble spec, la que está puesta).
+local SIGNATURE = {
+  ["arms-warrior"] = { [12294] = 3, [12292] = 2, [12328] = 1 }, ["fury-warrior"] = { [23881] = 3, [12328] = 1, [12323] = 2 }, ["protection-warrior"] = { [23922] = 3, [12975] = 2, [12809] = 2 },
+  ["holy-paladin"] = { [20473] = 3, [20216] = 2 }, ["protection-paladin"] = { [20925] = 3, [20911] = 2 }, ["retribution-paladin"] = { [20066] = 3, [20375] = 2 },
+  ["beast-mastery-hunter"] = { [19574] = 3, [19577] = 2 }, ["marksmanship-hunter"] = { [19506] = 3, [19503] = 2 }, ["survival-hunter"] = { [19386] = 3, [19306] = 2, [19263] = 2 },
+  ["assassination-rogue"] = { [14177] = 3, [14983] = 1 }, ["combat-rogue"] = { [13750] = 3, [13877] = 2 }, ["subtlety-rogue"] = { [14185] = 3, [16511] = 2, [14183] = 2 },
+  ["discipline-priest"] = { [10060] = 3, [14752] = 2, [14751] = 1 }, ["holy-priest"] = { [20711] = 3, [724] = 2, [15237] = 2 }, ["shadow-priest"] = { [15473] = 3, [15286] = 2, [15487] = 2, [15407] = 1 },
+  ["elemental-shaman"] = { [16166] = 3 }, ["enhancement-shaman"] = { [17364] = 3 }, ["restoration-shaman"] = { [16190] = 3, [16188] = 2 },
+  ["arcane-mage"] = { [12042] = 3, [12043] = 2 }, ["fire-mage"] = { [11129] = 3, [11113] = 2, [11366] = 1 }, ["frost-mage"] = { [11426] = 3, [11958] = 2, [12472] = 2 },
+  ["affliction-warlock"] = { [18265] = 3, [18223] = 2, [18288] = 1 }, ["demonology-warlock"] = { [19028] = 3, [18788] = 2, [18708] = 1 }, ["destruction-warlock"] = { [17962] = 3, [17877] = 2 },
+  ["balance-druid"] = { [24858] = 3, [5570] = 2 }, ["feral-dps-druid"] = { [17007] = 3, [16979] = 2 }, ["restoration-druid"] = { [18562] = 3, [17116] = 2 },
+}
+-- Los hechizos de los nodos comprados en la configuración de talentos activa (C_Traits).
+local function traitSpells()
+  local out = {}
+  local T = C_Traits
+  local cfgID = C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+  local cfg = cfgID and T and T.GetConfigInfo and T.GetConfigInfo(cfgID)
+  if not cfg or not cfg.treeIDs then return out end
+  for _, treeID in ipairs(cfg.treeIDs) do
+    for _, nodeID in ipairs(T.GetTreeNodes(treeID) or {}) do
+      local node = T.GetNodeInfo(cfgID, nodeID)
+      local rank = node and (node.ranksPurchased or node.currentRank or node.activeRank or 0) or 0
+      local entryID = node and node.activeEntry and node.activeEntry.entryID
+      local entry = rank > 0 and entryID and T.GetEntryInfo(cfgID, entryID)
+      local def = entry and entry.definitionID and T.GetDefinitionInfo(entry.definitionID)
+      if def and def.spellID then out[def.spellID] = true end
+      if def and def.overriddenSpellID then out[def.overriddenSpellID] = true end
+    end
+  end
+  return out
+end
+local function knows(id, bought)
+  if bought[id] then return true end
+  if IsPlayerSpell and IsPlayerSpell(id) then return true end
+  if IsSpellKnown and IsSpellKnown(id) then return true end
+  return false
+end
+
+-- Tu spec: por los talentos firma que conocés; si no alcanza, por los puntos de cada rama (clientes con
+-- GetTalentInfo). nil si no se puede saber (entonces vale la última que elegiste a mano).
+local function detectSpec()
   local _, token = UnitClass("player")
   local cls = token and token:lower()
   local tabs = BY_TAB[cls or ""]
   if not tabs then return nil end
-  local best, bestPts = 1, -1
+  local ok, bought = pcall(traitSpells)
+  if not ok then bought = {} end
+  local best, bestScore = nil, 0
+  for _, s in ipairs(specsOf(cls)) do
+    local score = 0
+    for id, w in pairs(SIGNATURE[s.key] or {}) do if knows(id, bought) then score = score + w end end
+    if score > bestScore then best, bestScore = s.key, score end
+  end
+  if best then return best end
   if GetNumTalentTabs and GetNumTalents and GetTalentInfo then
-    for tab = 1, math.min(3, GetNumTalentTabs() or 0) do
+    local group = GetActiveTalentGroup and GetActiveTalentGroup() or nil
+    local tab, most = nil, 0
+    for t = 1, math.min(3, GetNumTalentTabs() or 0) do
       local pts = 0
-      for i = 1, GetNumTalents(tab) or 0 do
-        local _, _, _, _, rank = GetTalentInfo(tab, i)
+      for i = 1, GetNumTalents(t) or 0 do
+        local _, _, _, _, rank = GetTalentInfo(t, i, false, false, group)
         pts = pts + (rank or 0)
       end
-      if pts > bestPts then best, bestPts = tab, pts end
+      if pts > most then tab, most = t, pts end
     end
+    if tab then return tabs[tab] end
   end
-  return tabs[best]
+  return nil
+end
+local function charKey() return (UnitGUID and UnitGUID("player")) or "?" end
+-- La spec con la que abre: la detectada; si no, la última que elegiste con este personaje; si no, la
+-- primera de tu clase. El segundo valor dice si salió de tus talentos.
+local function mySpec()
+  local found = detectSpec()
+  if found then return found, true end
+  local d = ns.db()
+  local last = d.bis and d.bis.last and d.bis.last[charKey()]
+  if last and specByKey(last) then return last, false end
+  local _, token = UnitClass("player")
+  local tabs = BY_TAB[(token or ""):lower()]
+  return tabs and tabs[1] or nil, false
 end
 
 local function state()
@@ -291,6 +358,11 @@ end
 
 local function pick(key, auto)
   cur.spec, cur.auto = key, auto and true or false
+  local _, token = UnitClass("player")
+  local sp = specByKey(key)
+  if sp and token and sp.cls == token:lower() then -- se recuerda solo si es de tu clase
+    local st = state(); st.last = st.last or {}; st.last[charKey()] = key
+  end
   ns.refreshBis()
 end
 
@@ -310,7 +382,7 @@ local function create()
   win.heroName = U.font(hero, "GameFontNormalLarge", U.C.text, "LEFT"); win.heroName:SetPoint("TOPLEFT", 64, -12)
   win.heroSub = U.font(hero, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.heroSub:SetPoint("BOTTOMLEFT", 64, 12)
   win.heroCount = U.font(hero, "GameFontNormal", U.C.text, "RIGHT"); win.heroCount:SetPoint("TOPRIGHT", -10, -12)
-  win.mine = U.button(hero, T("mine"), nil, function() pick(mySpec(), true) end, { h = 18 })
+  win.mine = U.button(hero, T("mine"), nil, function() local k, f = mySpec(); pick(k, f) end, { h = 18 })
   win.mine:SetPoint("BOTTOMRIGHT", -8, 8)
   y = y - 70
   -- Emblemas de las 9 clases.
@@ -327,9 +399,9 @@ local function create()
     b.cls = cls
     b.text = cls -- (para las pruebas)
     b:SetScript("OnClick", function(self)
-      local own = mySpec()
+      local own, found = mySpec()
       local first = specsOf(self.cls)[1]
-      if own and own:match("%-" .. self.cls .. "$") then pick(own, true) elseif first then pick(first.key, false) end
+      if own and own:match("%-" .. self.cls .. "$") then pick(own, found) elseif first then pick(first.key, false) end
     end)
     b:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(self.tipTitle or "", 1, 1, 1); GameTooltip:Show() end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -340,7 +412,7 @@ local function create()
   win.specY = y
   win.specBtns = {}
   for i = 1, 4 do
-    local b = U.button(win, "", nil, function(self) pick(self.key, self.key == mySpec()) end, { h = 30, w = 100 })
+    local b = U.button(win, "", nil, function(self) pick(self.key, self.key == detectSpec()) end, { h = 30, w = 100 })
     b.ic = b:CreateTexture(nil, "ARTWORK"); b.ic:SetSize(22, 22); b.ic:SetPoint("LEFT", 5, 0)
     if b.ic.SetTexCoord then b.ic:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
     b.fs:ClearAllPoints(); b.fs:SetPoint("LEFT", 32, 0); b.fs:SetPoint("RIGHT", -4, 0)
@@ -384,16 +456,27 @@ local function create()
 end
 
 -- /rt bis y el botón de la ventana del addon: abre (con tu spec) o cierra.
-function ns.openBis()
+function ns.openBis(arg)
   local say = ns.say or print
+  if arg == "diag" then -- /rt bis diag: qué spec detecta y con qué
+    local ok, bought = pcall(traitSpells)
+    local n = 0
+    for _ in pairs(ok and bought or {}) do n = n + 1 end
+    local found = detectSpec()
+    local key = mySpec()
+    say(("bis diag · detectada: %s · abre con: %s · nodos C_Traits comprados: %d · IsPlayerSpell: %s · GetTalentInfo: %s")
+      :format(tostring(found), tostring(key), n, IsPlayerSpell and "sí" or "no", GetTalentInfo and "sí" or "no"))
+    return
+  end
   if not isForever() then say(T("onlyForever")); return end
   if not ns.BIS then say(T("noData")); return end
   if not win then create() end
   if win:IsShown() then win:Hide(); return end
-  cur.spec, cur.auto = mySpec(), true
+  local key, found = mySpec()
+  cur.spec, cur.auto = key, found
   win:Show()
   ns.refreshBis()
 end
 
 -- Para las pruebas.
-ns._bis = { window = function() return win end, rows = function() return rows end, mySpec = mySpec, how = how, howText = howText, counts = counts, item = item, cur = cur }
+ns._bis = { window = function() return win end, rows = function() return rows end, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur }

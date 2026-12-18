@@ -3399,6 +3399,31 @@ do
   -- /rt bis la cierra.
   SlashCmdList.REBIRTHTRACK("bis")
   assert(not w.shown, "/rt bis la cierra")
+  -- WoW Forever de verdad: sin GetTalentInfo (C_Traits). Sombra activo (doble spec con Sagrado): sale
+  -- por los talentos firma que conoce, no por la primera rama.
+  GetNumTalentTabs, GetNumTalents, GetTalentInfo = nil, nil, nil
+  local known = { [15473] = true, [15286] = true, [14751] = true }
+  IsPlayerSpell = function(id) return known[id] or false end
+  assert(B.detectSpec() == "shadow-priest", "sombra por Forma de las Sombras: " .. tostring(B.detectSpec()))
+  ns.openBis()
+  assert(B.cur.spec == "shadow-priest" and B.cur.auto, "abre en Sombra")
+  SlashCmdList.REBIRTHTRACK("bis")
+  -- Cambia a la segunda spec (Sagrado): lo sigue.
+  known = { [20711] = true, [724] = true, [14751] = true }
+  assert(B.detectSpec() == "holy-priest", "segunda spec: Sagrado")
+  -- Sin nada que lo delate: la última que elegiste con este personaje (no la primera rama).
+  known = {}
+  assert(B.detectSpec() == nil, "no se sabe")
+  ns.openBis()
+  for _, b in ipairs(w.specBtns) do if b.key == "shadow-priest" then b.scripts.OnClick(b) end end
+  SlashCmdList.REBIRTHTRACK("bis")
+  ns.openBis()
+  assert(B.cur.spec == "shadow-priest" and not B.cur.auto, "recuerda la elegida: " .. tostring(B.cur.spec))
+  SlashCmdList.REBIRTHTRACK("bis")
+  said = nil
+  SlashCmdList.REBIRTHTRACK("bis diag")
+  assert(said and said:find("abre con: shadow-priest", 1, true), tostring(said))
+  IsPlayerSpell = nil
   WOW_PROJECT_ID, UnitClass = saveProj, saveClass
   GetNumTalentTabs, GetNumTalents, GetTalentInfo = saveTabs, saveN, saveInfo
   ns.say = saveSay

@@ -1545,7 +1545,7 @@ SlashCmdList.REBIRTHTRACK = function(msg)
   elseif cmd == "positions" then
     if ns.openPositions then ns.openPositions() end
   elseif cmd == "bis" then
-    if ns.openBis then ns.openBis() end
+    if ns.openBis then ns.openBis(arg) end
   elseif cmd == "alerttest" then
     if ns.milestoneTest then ns.milestoneTest(arg) end
   elseif cmd == "diag" then
