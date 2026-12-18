@@ -13,6 +13,14 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.23.3] - 2026-12-18
+
+### Para todos
+- Ventana BiS: el clic en un ítem ahora abre DungeonJournal **en el jefe que lo tira y con el ítem marcado**. Si es de bichos o la guía no lo tiene, la abre igual y te dice en el chat dónde buscar.
+
+### Técnico
+- `Bis.lua`: usa `ForeverDungeonJournal_NS.OpenItemSource(id)` y, si devuelve true, `JumpToBossDrop(id)` (probados a mano en el juego). Se saca el intento con `OpenHoveredItem` y el tooltip; respaldo `ForeverDungeonJournal_Toggle` + aviso.
+
 ## [0.23.2] - 2026-12-18
 
 ### Para todos

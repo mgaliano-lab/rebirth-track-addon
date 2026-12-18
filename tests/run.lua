@@ -3480,25 +3480,25 @@ do
   EJ_GetNumTiers, EJ_SelectTier, EJ_SelectInstance, EJ_GetEncounterInfoByIndex, EJ_SelectEncounter, EJ_GetNumLoot, EJ_GetLootInfoByIndex, EncounterJournal_OpenJournal = nil, nil, nil, nil, nil, nil, nil, nil
   -- DungeonJournal (ForeverDungeonJournal): abre el ítem que está en el tooltip; si no lo tiene
   -- (bichos), abre la guía y dice qué buscar.
-  local djItem, tipItem, toggled = nil, nil, 0
-  local saveSet = GameTooltip.SetItemByID
-  GameTooltip.SetItemByID = function(_, id) tipItem = id end
+  local opened, jumped, toggled = nil, nil, 0
   ForeverDungeonJournalFrame = CreateFrame("Frame"); ForeverDungeonJournalFrame:Hide()
   local djLoot = { [16693] = true }
-  ForeverDungeonJournal_OpenHoveredItem = function() if djLoot[tipItem] then djItem = tipItem; ForeverDungeonJournalFrame:Show() end end
+  ForeverDungeonJournal_NS = {
+    OpenItemSource = function(id) if djLoot[id] then opened = id; ForeverDungeonJournalFrame:Show(); return true end return false end,
+    JumpToBossDrop = function(id) jumped = id; return true end,
+  }
   ForeverDungeonJournal_Toggle = function() toggled = toggled + 1; ForeverDungeonJournalFrame:SetShown(not ForeverDungeonJournalFrame:IsShown()) end
   assert(B.openJournal({ id = 16693, name = "Devout Crown", s = "Darkmaster Gandling", st = "Scholomance" }), "abre DungeonJournal")
-  assert(djItem == 16693 and toggled == 0, "en el ítem, sin el toggle")
-  ForeverDungeonJournalFrame:Hide(); said = nil
+  assert(opened == 16693 and jumped == 16693 and toggled == 0, "abre la fuente y marca el ítem, sin el toggle")
+  ForeverDungeonJournalFrame:Hide(); said = nil; jumped = nil
   assert(B.openJournal({ id = 5, name = "w", s = "Trash drop", st = "Dire Maul" }), "de bichos: abre la guía igual")
-  assert(toggled == 1 and said and said:find("Dire Maul", 1, true), tostring(said))
+  assert(toggled == 1 and jumped == nil and said and said:find("Dire Maul", 1, true), tostring(said))
   ns.openBis()
   local any
   for _, r in ipairs(B.rows()) do if r.shown and r.ej then any = r end end
   assert(any, "con DungeonJournal las filas de botín llevan a la guía")
   SlashCmdList.REBIRTHTRACK("bis")
-  GameTooltip.SetItemByID = saveSet
-  ForeverDungeonJournal_OpenHoveredItem, ForeverDungeonJournal_Toggle, ForeverDungeonJournalFrame = nil, nil, nil
+  ForeverDungeonJournal_NS, ForeverDungeonJournal_Toggle, ForeverDungeonJournalFrame = nil, nil, nil
   WOW_PROJECT_ID, UnitClass = saveProj, saveClass
   GetNumTalentTabs, GetNumTalents, GetTalentInfo = saveTabs, saveN, saveInfo
   ns.say = saveSay

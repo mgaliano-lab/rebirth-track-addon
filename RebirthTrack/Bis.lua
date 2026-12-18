@@ -208,35 +208,37 @@ local function ejFind(it)
   end
   return nil
 end
--- DungeonJournal (el addon de Forever, ForeverDungeonJournal): su «abrir el ítem que está bajo el
--- mouse» lleva al jefe que lo tira. Se carga el ítem en el tooltip y se lo llama; si no abre (ítem de
--- bichos o que no tiene), se abre la guía y se dice qué buscar.
-local function djAvailable() return type(ForeverDungeonJournal_OpenHoveredItem) == "function" or type(ForeverDungeonJournal_Toggle) == "function" end
+-- DungeonJournal (el addon de Forever, ForeverDungeonJournal): `OpenItemSource(id)` abre la guía donde
+-- sale el ítem y `JumpToBossDrop(id)` lo marca en el jefe (probado en el juego, ambos devuelven true).
+-- Si no lo encuentra (bichos, o un ítem que no tiene), se abre la guía y se dice qué buscar.
+local function djNS() local n = ForeverDungeonJournal_NS; return type(n) == "table" and n or nil end
+local function djAvailable()
+  local n = djNS()
+  return (n and type(n.OpenItemSource) == "function") or type(ForeverDungeonJournal_Toggle) == "function"
+end
 local function journalAvailable() return djAvailable() or ejAvailable() end
 local function djShown() local f = ForeverDungeonJournalFrame; return f and f.IsShown and f:IsShown() and true or false end
-local function openDJ(it, anchor)
-  if type(ForeverDungeonJournal_OpenHoveredItem) == "function" then
-    GameTooltip:SetOwner(anchor or UIParent, "ANCHOR_RIGHT")
-    if GameTooltip.SetItemByID then GameTooltip:SetItemByID(it.id) else GameTooltip:SetHyperlink("item:" .. it.id) end
-    GameTooltip:Show()
-    local link = select(2, GetItemInfo and GetItemInfo(it.id)) or ("item:" .. it.id)
-    pcall(ForeverDungeonJournal_OpenHoveredItem)
-    if not djShown() then pcall(ForeverDungeonJournal_OpenHoveredItem, link) end
-    if not djShown() then pcall(ForeverDungeonJournal_OpenHoveredItem, it.id) end
-    if djShown() then return true end
+local function openDJ(it)
+  local n = djNS()
+  if n and type(n.OpenItemSource) == "function" then
+    local ok, found = pcall(n.OpenItemSource, it.id)
+    if ok and found then
+      if type(n.JumpToBossDrop) == "function" then pcall(n.JumpToBossDrop, it.id) end
+      return true
+    end
   end
   if type(ForeverDungeonJournal_Toggle) == "function" then
     if not djShown() then pcall(ForeverDungeonJournal_Toggle) end
     local _, boss, zone = how(it)
     local where = isTrash(boss) and (zone or boss) or ((boss or "") .. ((zone and zone ~= "") and (" (" .. zone .. ")") or ""))
     ;(ns.say or print)(T("djLook"):format(where))
-    return djShown()
+    return true
   end
   return false
 end
 local function openJournal(it, anchor)
   local say = ns.say or print
-  if djAvailable() then return openDJ(it, anchor) end
+  if djAvailable() then return openDJ(it) end
   if not ejAvailable() then say(T("ejMissing")); return false end
   local inst, enc = ejFind(it)
   if not inst then say(T("ejNone"):format((select(3, how(it))) or (select(2, how(it))) or it.name)); return false end
