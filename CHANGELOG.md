@@ -17,9 +17,11 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
 ### Para todos
 - Arreglado (WoW Forever): la ventana BiS abría siempre en la primera rama (por ejemplo, Disciplina en un sacerdote Sombra). Ahora abre en la spec que tenés activa, también con doble spec, y si no la puede saber abre en la última que elegiste con ese personaje.
+- Ventana BiS: cada ítem dice ahora en una línea propia dónde se consigue: la mazmorra o banda (y la probabilidad de botín), la zona del vendedor o la facción de la misión. Antes solo se veía en el tooltip.
 
 ### Técnico
 - `Bis.lua`: Forever no tiene `GetTalentInfo` (usa C_Traits, sin ramas), así que todas las ramas sumaban 0 y ganaba la primera. La spec sale ahora de talentos «firma» por spec (Forma de las Sombras, Espíritu de redención, Infusión de poder…) que se conocen (`IsPlayerSpell`/`IsSpellKnown` o nodos comprados de la configuración activa de `C_ClassTalents`); los puntos por rama quedan de respaldo (con `GetActiveTalentGroup`). La última spec elegida de tu clase se guarda por personaje en `RebirthTrackDB.bis.last`. `/rt bis diag` muestra qué detecta.
+- `Bis.lua`: filas de 52 px con tres líneas (ítem; slot y cómo se consigue; `howText` devuelve además el detalle: zona · facción · % de botín). La etiqueta del tier pasa arriba a la derecha y las alternativas abajo.
 
 ## [0.23.0] - 2026-12-17
 

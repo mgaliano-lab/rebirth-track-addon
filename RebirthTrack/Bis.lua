@@ -7,7 +7,7 @@ local ADDON, ns = ...
 ns = ns or {}
 
 local W, H = 460, 660
-local ROW_H = 40
+local ROW_H = 52
 local TIERS = { "T0", "T0.5", "T1" }
 local PHASE = { T0 = "real", ["T0.5"] = "pre", T1 = "t1" } -- en qué lista de wowtbc se mira cada tier
 local SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet", "finger 1", "finger 2", "trinket 1", "trinket 2", "weapon", "off hand", "ranged" }
@@ -122,7 +122,8 @@ local function howText(it)
   if zone then extra[#extra + 1] = zone end
   if faction then extra[#extra + 1] = T(faction) end
   if chance then extra[#extra + 1] = T("chance"):format(tostring(chance)) end
-  return short, (#extra > 0) and (short .. " (" .. table.concat(extra, " · ") .. ")") or short
+  local detail = table.concat(extra, " · ")
+  return short, (detail ~= "") and (short .. " (" .. detail .. ")") or short, detail
 end
 
 local function counts(spec, tier)
@@ -248,16 +249,18 @@ local function row(i)
   local r = U.row(win.child, ROW_H, i)
   r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H); r:SetPoint("RIGHT", win.child, "RIGHT", 0, 0)
   r.icon = U.icon(r, 32); r.icon:SetPoint("LEFT", 10, 0)
-  r.name = U.font(r, "GameFontNormalSmall", U.C.text, "LEFT"); r.name:SetPoint("TOPLEFT", 50, -6); r.name:SetWidth(250)
-  r.sub = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.sub:SetPoint("BOTTOMLEFT", 50, 6); r.sub:SetWidth(250)
-  if r.name.SetWordWrap then r.name:SetWordWrap(false); r.sub:SetWordWrap(false) end
+  -- Tres líneas: el ítem; slot y cómo se consigue; dónde (instancia o zona, % de botín, facción).
+  r.name = U.font(r, "GameFontNormalSmall", U.C.text, "LEFT"); r.name:SetPoint("TOPLEFT", 50, -5); r.name:SetWidth(W - 160)
+  r.sub = U.font(r, "GameFontHighlightSmall", U.C.text, "LEFT"); r.sub:SetPoint("LEFT", 50, 0); r.sub:SetWidth(W - 112)
+  r.where = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.where:SetPoint("BOTTOMLEFT", 50, 5); r.where:SetWidth(W - 112)
+  if r.name.SetWordWrap then r.name:SetWordWrap(false); r.sub:SetWordWrap(false); r.where:SetWordWrap(false) end
   r.alts = {}
   for k = 1, 2 do
     local a = U.icon(r, 20)
-    a:SetPoint("RIGHT", -10 - (2 - k) * 24, 0)
+    a:SetPoint("BOTTOMRIGHT", -10 - (2 - k) * 24, 5)
     r.alts[k] = a
   end
-  r.tag = U.pill(r); r.tag:SetPoint("RIGHT", r.alts[1], "LEFT", -8, 0)
+  r.tag = U.pill(r); r.tag:SetPoint("TOPRIGHT", -10, -5)
   r.glow = U.tex(r, "BACKGROUND", U.C.gold, 0.07); r.glow:SetAllPoints(r)
   rows[i] = r
   return r
@@ -326,13 +329,14 @@ function ns.refreshBis()
       i = i + 1
       local r = row(i)
       r:Show()
-      local short, long = howText(it)
+      local short, long, detail = howText(it)
       r.icon:SetItem(it.id, nil, "Interface\\Icons\\" .. (it.icon or "INV_Misc_QuestionMark"))
       local q = qcolor(it.q)
       r.icon.edgeT:SetColor(q[1], q[2], q[3], 1)
       r.icon.extra = long
       r.name:SetText("|cff" .. hex(q) .. it.name .. "|r")
-      r.sub:SetText(T("slots")[slot] .. " · " .. short)
+      r.sub:SetText("|cff" .. U.HEX.muted .. T("slots")[slot] .. " ·|r " .. short)
+      r.where:SetText(detail or "")
       local mine = it.tier == tier
       r.glow:SetShown(mine)
       r.tag:SetShown(mine)

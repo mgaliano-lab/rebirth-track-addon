@@ -3387,6 +3387,11 @@ do
   local k2, w2, zone, _, chance = B.how({ s = "General Drakkisath", st = "Blackrock Spire: Upper", dc = 12.5 })
   assert(k2 == "drop" and w2 == "General Drakkisath" and zone == "Blackrock Spire: Upper" and chance == 12.5)
   assert(select(4, B.how({ s = "X", st = "Quest (Horde)" })) == "horde")
+  local _, _, where = B.howText({ s = "Darkmaster Gandling", st = "Scholomance", dc = 9.5 })
+  assert(where == "Scholomance · 9.5% de botín", "la instancia en su propia línea: " .. tostring(where))
+  local holyRows = 0
+  for _, r in ipairs(B.rows()) do if r.shown and r.where.text:find("% de botín", 1, true) then holyRows = holyRows + 1 end end
+  assert(holyRows >= 1, "alguna fila dice en qué instancia cae")
   -- Cambiar a T0 (se recuerda) y a otra clase.
   w.tabs.byKey["T0"].scripts.OnClick(w.tabs.byKey["T0"])
   assert(ns.db().bis.tier == "T0", "se recuerda el tier")
