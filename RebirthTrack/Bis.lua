@@ -45,7 +45,8 @@ local TEXTS = {
     t1Note = "En la fase T1 de Forever nadie usa piezas de T1: el BiS es equipo propio de Forever.",
     web = "En la web:", tipWeb = "Con el Excel y los materiales: copiá el link (Ctrl+C) y abrilo en el navegador.",
     alt = "Alternativas", set = "Set %s",
-    ejClick = "Clic: abrir en la guía de mazmorras", ejNone = "No está en la guía de mazmorras: %s.", ejMissing = "Este cliente no tiene la guía de mazmorras.",
+    ejClick = "Clic: abrir en la guía de mazmorras", ejNone = "No está en la guía de mazmorras: %s.", ejMissing = "No hay guía de mazmorras (instalá DungeonJournal).",
+    djLook = "En DungeonJournal: %s.",
     kind = { drop = "Botín", quest = "Misión", craft = "Profesión", rep = "Reputación", vendor = "Vendedor", unknown = "Sin dato" },
     horde = "Horda", alliance = "Alianza", chance = "%s%% de botín",
     classes = { warrior = "Guerrero", paladin = "Paladín", hunter = "Cazador", rogue = "Pícaro", priest = "Sacerdote", shaman = "Chamán", mage = "Mago", warlock = "Brujo", druid = "Druida" },
@@ -65,7 +66,8 @@ local TEXTS = {
     t1Note = "In Forever's T1 phase nobody uses T1 pieces: BiS is Forever's own gear.",
     web = "On the web:", tipWeb = "With the Excel and materials: copy the link (Ctrl+C) and open it in the browser.",
     alt = "Alternatives", set = "%s set",
-    ejClick = "Click: open in the Dungeon Journal", ejNone = "Not in the Dungeon Journal: %s.", ejMissing = "This client has no Dungeon Journal.",
+    ejClick = "Click: open in the Dungeon Journal", ejNone = "Not in the Dungeon Journal: %s.", ejMissing = "No Dungeon Journal (install DungeonJournal).",
+    djLook = "In DungeonJournal: %s.",
     kind = { drop = "Drop", quest = "Quest", craft = "Profession", rep = "Reputation", vendor = "Vendor", unknown = "No data" },
     horde = "Horde", alliance = "Alliance", chance = "%s%% drop chance",
     classes = { warrior = "Warrior", paladin = "Paladin", hunter = "Hunter", rogue = "Rogue", priest = "Priest", shaman = "Shaman", mage = "Mage", warlock = "Warlock", druid = "Druid" },
@@ -206,8 +208,35 @@ local function ejFind(it)
   end
   return nil
 end
-local function openJournal(it)
+-- DungeonJournal (el addon de Forever, ForeverDungeonJournal): su «abrir el ítem que está bajo el
+-- mouse» lleva al jefe que lo tira. Se carga el ítem en el tooltip y se lo llama; si no abre (ítem de
+-- bichos o que no tiene), se abre la guía y se dice qué buscar.
+local function djAvailable() return type(ForeverDungeonJournal_OpenHoveredItem) == "function" or type(ForeverDungeonJournal_Toggle) == "function" end
+local function journalAvailable() return djAvailable() or ejAvailable() end
+local function djShown() local f = ForeverDungeonJournalFrame; return f and f.IsShown and f:IsShown() and true or false end
+local function openDJ(it, anchor)
+  if type(ForeverDungeonJournal_OpenHoveredItem) == "function" then
+    GameTooltip:SetOwner(anchor or UIParent, "ANCHOR_RIGHT")
+    if GameTooltip.SetItemByID then GameTooltip:SetItemByID(it.id) else GameTooltip:SetHyperlink("item:" .. it.id) end
+    GameTooltip:Show()
+    local link = select(2, GetItemInfo and GetItemInfo(it.id)) or ("item:" .. it.id)
+    pcall(ForeverDungeonJournal_OpenHoveredItem)
+    if not djShown() then pcall(ForeverDungeonJournal_OpenHoveredItem, link) end
+    if not djShown() then pcall(ForeverDungeonJournal_OpenHoveredItem, it.id) end
+    if djShown() then return true end
+  end
+  if type(ForeverDungeonJournal_Toggle) == "function" then
+    if not djShown() then pcall(ForeverDungeonJournal_Toggle) end
+    local _, boss, zone = how(it)
+    local where = isTrash(boss) and (zone or boss) or ((boss or "") .. ((zone and zone ~= "") and (" (" .. zone .. ")") or ""))
+    ;(ns.say or print)(T("djLook"):format(where))
+    return djShown()
+  end
+  return false
+end
+local function openJournal(it, anchor)
   local say = ns.say or print
+  if djAvailable() then return openDJ(it, anchor) end
   if not ejAvailable() then say(T("ejMissing")); return false end
   local inst, enc = ejFind(it)
   if not inst then say(T("ejNone"):format((select(3, how(it))) or (select(2, how(it))) or it.name)); return false end
@@ -362,7 +391,7 @@ local function row(i)
   r.tag = U.pill(r); r.tag:SetPoint("TOPRIGHT", -10, -5)
   r.glow = U.tex(r, "BACKGROUND", U.C.gold, 0.07); r.glow:SetAllPoints(r)
   -- Clic en la fila o en un ícono: ese ítem en la guía de mazmorras (si cae de una mazmorra o banda).
-  local function jump(self) if self.ej then openJournal(self.ej) end end
+  local function jump(self) if self.ej then openJournal(self.ej, self) end end
   r:SetScript("OnClick", jump)
   r.icon:SetScript("OnClick", jump)
   for _, a in ipairs(r.alts) do a:SetScript("OnClick", jump) end
@@ -441,10 +470,10 @@ function ns.refreshBis()
       r.icon:SetItem(it.id, nil, "Interface\\Icons\\" .. (it.icon or "INV_Misc_QuestionMark"))
       local q = qcolor(it.q)
       r.icon.edgeT:SetColor(q[1], q[2], q[3], 1)
-      r.icon.extra = long .. ((how(it) == "drop" and ejAvailable()) and ("\n" .. T("ejClick")) or "")
+      r.icon.extra = long .. ((how(it) == "drop" and journalAvailable()) and ("\n" .. T("ejClick")) or "")
       r.name:SetText("|cff" .. hex(q) .. it.name .. "|r")
       r.sub:SetText("|cff" .. U.HEX.muted .. T("slots")[slot] .. " ·|r " .. short)
-      local drop = how(it) == "drop" and ejAvailable()
+      local drop = how(it) == "drop" and journalAvailable()
       r.ej = drop and it or nil
       r.icon.ej = r.ej
       r.where:SetText((drop and "|TInterface\\Icons\\INV_Misc_Book_09:12:12|t " or "") .. (detail or ""))
@@ -460,7 +489,7 @@ function ns.refreshBis()
           b:SetItem(ai.id, nil, "Interface\\Icons\\" .. (ai.icon or "INV_Misc_QuestionMark"))
           local aq = qcolor(ai.q); b.edgeT:SetColor(aq[1], aq[2], aq[3], 1)
           b.extra = T("alt") .. " " .. a .. " · " .. select(2, howText(ai))
-          b.ej = (how(ai) == "drop" and ejAvailable()) and ai or nil
+          b.ej = (how(ai) == "drop" and journalAvailable()) and ai or nil
           if b.ej then b.extra = b.extra .. "\n" .. T("ejClick") end
         end
       end
@@ -584,6 +613,13 @@ function ns.openBis(arg)
     say(("bis diag · detectada: %s · abre con: %s · nodos C_Traits comprados: %d · IsPlayerSpell: %s · GetTalentInfo: %s · guía de mazmorras: %s")
       :format(tostring(found), tostring(key), n, IsPlayerSpell and "sí" or "no", GetTalentInfo and "sí" or "no",
         ejAvailable() and (#ejInstances() .. " instancias") or "no"))
+    say("bis diag · DungeonJournal: " .. (djAvailable() and "sí" or "no"))
+    if type(ForeverDungeonJournal_NS) == "table" then
+      local fns = {}
+      for k, v in pairs(ForeverDungeonJournal_NS) do if type(v) == "function" then fns[#fns + 1] = tostring(k) end end
+      table.sort(fns)
+      say("bis diag · DJ funciones: " .. table.concat(fns, ", "))
+    end
     return
   end
   if not isForever() then say(T("onlyForever")); return end
