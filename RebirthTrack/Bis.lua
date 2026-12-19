@@ -46,6 +46,7 @@ local TEXTS = {
     t1Note = "En la fase T1 de Forever nadie usa piezas de T1: el BiS es equipo propio de Forever.",
     web = "En la web:", tipWeb = "Con el Excel y los materiales: copiá el link (Ctrl+C) y abrilo en el navegador.",
     alt = "Alternativas", set = "Set %s",
+    real = "Realista", realTip = "Modo realista (como wowtbc): la lista pre-raid sin épicos ni BoE de mundo, con lo que se consigue en mazmorras, misiones y profesiones.", realT1 = "En T1 wowtbc no tiene lista realista.",
     opts = "%d opciones", optsTip = "Ver la lista de wowtbc: cada opción y cuánto se pierde frente al BiS.", lose = "%s%%", bisMark = "BiS", noDelta = "wowtbc no mide el % de esta spec (solo el orden).",
     ejClick = "Clic: abrir en la guía de mazmorras", ejNone = "No está en la guía de mazmorras: %s.", ejMissing = "No hay guía de mazmorras (instalá DungeonJournal).",
     djLook = "En DungeonJournal: %s.",
@@ -68,6 +69,7 @@ local TEXTS = {
     t1Note = "In Forever's T1 phase nobody uses T1 pieces: BiS is Forever's own gear.",
     web = "On the web:", tipWeb = "With the Excel and materials: copy the link (Ctrl+C) and open it in the browser.",
     alt = "Alternatives", set = "%s set",
+    real = "Realistic", realTip = "Realistic mode (like wowtbc): the pre-raid list without epics or world BoEs, with what you get from dungeons, quests and professions.", realT1 = "wowtbc has no realistic list for T1.",
     opts = "%d options", optsTip = "See wowtbc's list: every option and how much you lose against BiS.", lose = "%s%%", bisMark = "BiS", noDelta = "wowtbc doesn't measure the % for this spec (only the order).",
     ejClick = "Click: open in the Dungeon Journal", ejNone = "Not in the Dungeon Journal: %s.", ejMissing = "No Dungeon Journal (install DungeonJournal).",
     djLook = "In DungeonJournal: %s.",
@@ -259,10 +261,26 @@ local function openJournal(it, anchor)
   return true, inst, enc
 end
 
+local phaseFor -- (más abajo: depende de lo guardado)
 local function counts(spec, tier)
   local bis, alt = 0, 0
-  for _, u in pairs(spec and spec.use and spec.use[tier] or {}) do
-    if u[2] == 0 then bis = bis + 1 else alt = alt + 1 end
+  local ph = phaseFor and phaseFor(tier) or PHASE[tier]
+  if ph == PHASE[tier] then
+    for _, u in pairs(spec and spec.use and spec.use[tier] or {}) do
+      if u[2] == 0 then bis = bis + 1 else alt = alt + 1 end
+    end
+    return bis, alt
+  end
+  -- Con el modo realista cambiado, las piezas del set se cuentan en la lista que se ve.
+  local seen = {}
+  for _, ids in ipairs(spec and spec[ph] or {}) do
+    for rank, id in ipairs(ids) do
+      local it = ns.BIS.items[id]
+      if it and it[8] == tier and not seen[it[1]] then
+        seen[it[1]] = true
+        if rank == 1 then bis = bis + 1 else alt = alt + 1 end
+      end
+    end
   end
   return bis, alt
 end
@@ -356,8 +374,20 @@ end
 
 local function state()
   local d = ns.db()
-  d.bis = d.bis or {} -- { tier = "T0.5" }: el último tier elegido
+  d.bis = d.bis or {} -- { tier = "T0.5", real = true/false }: el último tier elegido y el modo realista
   return d.bis
+end
+-- Modo realista (como wowtbc): en pre-raid, la lista «realista» (sin épicos ni BoE de mundo). Si no se
+-- tocó, T0 la usa (ahí el T0 es BiS) y T0.5 no. En T1 no hay lista realista.
+local function realOn(tier)
+  if tier == "T1" then return false end
+  local r = state().real
+  if r == nil then return tier == "T0" end
+  return r and true or false
+end
+phaseFor = function(tier)
+  if tier == "T1" then return "t1" end
+  return realOn(tier) and "real" or "pre"
 end
 
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────
@@ -495,6 +525,11 @@ function ns.refreshBis()
   local cnt = {}
   for _, t in ipairs(TIERS) do cnt[t] = (counts(spec, t)) end
   win.tabs:Update(tier, cnt)
+  local real = realOn(tier)
+  win.real:SetLabel((real and (U.ICON.check or "") .. " " or "") .. T("real"))
+  win.real:SetKind(real and "on" or "off")
+  win.real.tip = tier == "T1" and T("realT1") or T("realTip")
+  win.real:SetAlpha(tier == "T1" and 0.45 or 1)
   -- Resumen del set.
   local setName = nil
   for _, s in ipairs(ns.BIS.sets[spec.cls] and ns.BIS.sets[spec.cls][tier] or {}) do setName = setName and (setName .. " / " .. s[1]) or s[1] end
@@ -504,7 +539,7 @@ function ns.refreshBis()
   -- Lista slot por slot; la de cada slot se despliega con todas las opciones de wowtbc.
   for _, r in ipairs(rows) do r:Hide() end
   for _, r in ipairs(subs) do r:Hide() end
-  local ph = spec[PHASE[tier]] or {}
+  local ph = spec[phaseFor(tier)] or {}
   local i, n, y = 0, 0, 0
   for k, slot in ipairs(SLOTS) do
     local ids = ph[k] or {}
@@ -648,6 +683,13 @@ local function create()
   local list = {}
   for _, t in ipairs(TIERS) do list[#list + 1] = { t, t } end
   win.tabs = U.tabs(win, y, list, function(key) state().tier = key; ns.refreshBis() end)
+  -- Modo realista, a la derecha de los tiers.
+  win.real = U.button(win.tabs, "", nil, function()
+    local tier = state().tier or "T0.5"
+    if tier == "T1" then return end
+    state().real = not realOn(tier); ns.refreshBis()
+  end, { h = 22 })
+  win.real:SetPoint("RIGHT", -8, 0)
   y = y - 30
   win.summary = U.font(win, "GameFontHighlightSmall", U.C.text, "LEFT")
   win.summary:SetPoint("TOPLEFT", 12, y - 6); win.summary:SetPoint("RIGHT", -12, 0)
@@ -690,6 +732,18 @@ function ns.openBis(arg)
     say(("bis diag · detectada: %s · abre con: %s · nodos C_Traits comprados: %d · IsPlayerSpell: %s · GetTalentInfo: %s · guía de mazmorras: %s")
       :format(tostring(found), tostring(key), n, IsPlayerSpell and "sí" or "no", GetTalentInfo and "sí" or "no",
         ejAvailable() and (#ejInstances() .. " instancias") or "no"))
+    -- Puntaje de cada spec de tu clase: qué talentos firma se ven (para saber por qué no detecta).
+    local _, token = UnitClass("player")
+    for _, s in ipairs(specsOf((token or ""):lower())) do
+      local hit, score = {}, 0
+      for id, w in pairs(SIGNATURE[s.key] or {}) do
+        local k = knows(id, ok and bought or {})
+        if k then score = score + w end
+        hit[#hit + 1] = id .. (k and "+" or "-")
+      end
+      table.sort(hit)
+      say(("bis diag · %s: %d (%s)"):format(s.key, score, table.concat(hit, " ")))
+    end
     say("bis diag · DungeonJournal: " .. (djAvailable() and "sí" or "no"))
     if type(ForeverDungeonJournal_NS) == "table" then
       local fns = {}
@@ -710,4 +764,4 @@ function ns.openBis(arg)
 end
 
 -- Para las pruebas.
-ns._bis = { openJournal = openJournal, ejFind = ejFind, resetJournal = function() ejCache = nil end, window = function() return win end, rows = function() return rows end, subs = function() return subs end, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur }
+ns._bis = { openJournal = openJournal, ejFind = ejFind, resetJournal = function() ejCache = nil end, window = function() return win end, rows = function() return rows end, subs = function() return subs end, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur, phaseFor = function(t) return phaseFor(t) end, realOn = realOn, state = state }

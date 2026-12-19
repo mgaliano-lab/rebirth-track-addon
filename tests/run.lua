@@ -3541,6 +3541,25 @@ do
   WOW_PROJECT_ID, UnitClass = saveProj, saveClass
   GetNumTalentTabs, GetNumTalents, GetTalentInfo = saveTabs, saveN, saveInfo
   ns.say = saveSay
+  -- Modo realista (como wowtbc): de entrada T0 lo usa y T0.5 no; el botón lo cambia y queda guardado.
+  do
+    local B3 = ns._bis
+    local st = B3.state()
+    local keepT, keepR = st.tier, st.real
+    B3.window():Show()
+    st.real = nil
+    assert(B3.phaseFor("T0") == "real" and B3.phaseFor("T0.5") == "pre" and B3.phaseFor("T1") == "t1", "por defecto como antes")
+    st.tier = "T0.5"; ns.refreshBis()
+    local rb = B3.window().real
+    assert(rb.text and rb.text:find("Realista", 1, true), "el botón dice Realista: " .. tostring(rb.text))
+    rb.scripts.OnClick(rb)
+    assert(st.real == true and B3.phaseFor("T0.5") == "real" and B3.phaseFor("T0") == "real", "prendido: la lista realista")
+    rb.scripts.OnClick(rb)
+    assert(st.real == false and B3.phaseFor("T0") == "pre", "apagado: la pre-raid")
+    st.tier = "T1"; ns.refreshBis(); rb.scripts.OnClick(rb)
+    assert(st.real == false and B3.phaseFor("T1") == "t1", "en T1 no hace nada")
+    st.tier, st.real = keepT, keepR; ns.refreshBis(); B3.window():Hide()
+  end
   -- Todas las specs se dibujan (las de dos palabras, «feral dps» o «beast mastery», rompían).
   do
     local B2 = ns._bis

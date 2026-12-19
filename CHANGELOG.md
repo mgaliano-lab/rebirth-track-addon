@@ -13,6 +13,16 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.26.0] - 2026-12-19
+
+### Para todos
+- Ventana BiS: botón **«Realista»** al lado de T0 / T0.5 / T1, como el modo realista de wowtbc: cambia la lista pre-raid por la realista (sin épicos ni BoE de mundo: mazmorras, misiones y profesiones). Queda guardado. De entrada T0 la usa y T0.5 no; en T1 no aplica.
+- `/rt bis diag` ahora muestra, para cada spec de tu clase, qué talentos «firma» ve el addon: sirve para saber por qué no reconoce tu spec.
+
+### Técnico
+- `Bis.lua`: `realOn(tier)` / `phaseFor(tier)` con `state().real` (nil = como antes: T0 → `real`, T0.5 → `pre`; T1 siempre `t1`). Botón en la barra de tiers (`win.real`). Con el modo cambiado, `counts()` cuenta las piezas del set en la lista que se ve (no en `use`). El diag imprime el puntaje por spec con cada ID `+`/`-`.
+- Tests: defaults, prender/apagar y que en T1 no cambie, con la ventana abierta y dibujando.
+
 ## [0.25.1] - 2026-12-18
 
 ### Para todos
