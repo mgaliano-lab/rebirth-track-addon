@@ -13,6 +13,27 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.27.0] - 2026-12-19
+
+### Para todos
+
+- En WoW Forever, al pasar el mouse por un ítem (en tu personaje con la C, en las bolsas o en un
+  link) el tooltip dice al final si está en alguna lista de BiS de tier. Muestra para qué clase y
+  spec sirve y en qué tier, con el mismo formato que la lista de opciones: «BiS» si es el mejor, u
+  «Opción N» con el % que se pierde. Primero aparece tu spec, después tu clase y después las demás.
+
+### Técnico
+
+- `Bis.lua`: `tooltipLines(id)` recorre las listas de cada spec con `phaseFor(tier)` (respeta el
+  modo realista). Si dos tiers miran la misma lista con el mismo puesto, se juntan como «T0/T0.5».
+  Muestra 6 specs como máximo y después «y N specs más». La spec propia se cachea 10 s para no
+  recorrer los talentos en cada tooltip.
+- Gancho en `PLAYER_LOGIN`: `TooltipDataProcessor` o, si no está, `OnTooltipSetItem` en
+  GameTooltip, ItemRefTooltip y los de comparación. Solo actúa en Forever.
+- Test: pasa por el callback real del tooltip con un tooltip falso. Cubre BiS, «Opción 2» con su
+  %, el orden, la fusión T0/T0.5 en modo realista, que un ítem fuera de las listas no agrega nada y
+  que fuera de Forever tampoco.
+
 ## [0.26.0] - 2026-12-19
 
 ### Para todos

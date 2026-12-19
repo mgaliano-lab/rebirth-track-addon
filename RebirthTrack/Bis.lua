@@ -50,6 +50,7 @@ local TEXTS = {
     opts = "%d opciones", optsTip = "Ver la lista de wowtbc: cada opción y cuánto se pierde frente al BiS.", lose = "%s%%", bisMark = "BiS", noDelta = "wowtbc no mide el % de esta spec (solo el orden).",
     ejClick = "Clic: abrir en la guía de mazmorras", ejNone = "No está en la guía de mazmorras: %s.", ejMissing = "No hay guía de mazmorras (instalá DungeonJournal).",
     djLook = "En DungeonJournal: %s.",
+    tipHead = "BiS de tier · Rebirth Track", tipOpt = "Opción %d", tipMore = "y %d specs más",
     kind = { drop = "Botín", quest = "Misión", craft = "Profesión", rep = "Reputación", vendor = "Vendedor", unknown = "Sin dato" },
     horde = "Horda", alliance = "Alianza", chance = "%s%% de botín",
     classes = { warrior = "Guerrero", paladin = "Paladín", hunter = "Cazador", rogue = "Pícaro", priest = "Sacerdote", shaman = "Chamán", mage = "Mago", warlock = "Brujo", druid = "Druida" },
@@ -73,6 +74,7 @@ local TEXTS = {
     opts = "%d options", optsTip = "See wowtbc's list: every option and how much you lose against BiS.", lose = "%s%%", bisMark = "BiS", noDelta = "wowtbc doesn't measure the % for this spec (only the order).",
     ejClick = "Click: open in the Dungeon Journal", ejNone = "Not in the Dungeon Journal: %s.", ejMissing = "No Dungeon Journal (install DungeonJournal).",
     djLook = "In DungeonJournal: %s.",
+    tipHead = "Tier BiS · Rebirth Track", tipOpt = "Option %d", tipMore = "and %d more specs",
     kind = { drop = "Drop", quest = "Quest", craft = "Profession", rep = "Reputation", vendor = "Vendor", unknown = "No data" },
     horde = "Horde", alliance = "Alliance", chance = "%s%% drop chance",
     classes = { warrior = "Warrior", paladin = "Paladin", hunter = "Hunter", rogue = "Rogue", priest = "Priest", shaman = "Shaman", mage = "Mage", warlock = "Warlock", druid = "Druid" },
@@ -763,5 +765,110 @@ function ns.openBis(arg)
   ns.refreshBis()
 end
 
+-- ── Tooltip: en qué listas de BiS de tier está el ítem ──────────────────────────────────────
+-- Igual que la lista desplegada: «BiS» si es el primero; si no, «Opción N» y el % que se pierde.
+-- Por tier (con la lista que usa cada tier, realista o no) y por clase - spec: primero tu spec, después tu
+-- clase y después las demás, empezando por las que lo tienen de BiS.
+local TIP_MAX = 6
+local function rankText(a, dl)
+  local U = ns.ui
+  if a == 1 then return "|cff" .. U.HEX.gold .. T("bisMark") .. "|r" end
+  local s = "|cff" .. U.HEX.text .. T("tipOpt"):format(a - 1) .. "|r"
+  dl = tonumber(dl)
+  if dl == 0 then return s .. " |cff" .. U.HEX.gold .. T("bisMark") .. "|r" end
+  if dl then
+    local col = (dl >= -1) and U.HEX.green or ((dl >= -3) and U.HEX.amber or U.HEX.red)
+    return s .. " |cff" .. col .. T("lose"):format(fmtDelta(dl)) .. "|r"
+  end
+  return s
+end
+local mineCache = { at = -100 }
+local function mySpecCached()
+  local now = (GetTime and GetTime()) or 0
+  if now - mineCache.at > 10 then mineCache.at, mineCache.key = now, mySpec() end
+  return mineCache.key
+end
+local function tooltipLines(id)
+  local out = {}
+  id = tonumber(id)
+  if not id or not isForever() or not ns.BIS or not ns.BIS.items[id] then return out end
+  local _, token = UnitClass("player")
+  local myCls, myKey = (token or ""):lower(), mySpecCached()
+  local found = {}
+  for order, s in ipairs(ns.BIS.specs) do
+    local parts = {}
+    for _, tier in ipairs(TIERS) do
+      local ph = phaseFor(tier)
+      local best, bd
+      for _, ids in ipairs(s[ph] or {}) do
+        for a, x in ipairs(ids) do
+          if x == id and (not best or a < best) then best, bd = a, ids.d and ids.d[a] end
+        end
+      end
+      if best then
+        local last = parts[#parts]
+        if last and last.ph == ph and last.a == best then last.tier = last.tier .. "/" .. tier -- misma lista: «T0/T0.5»
+        else parts[#parts + 1] = { tier = tier, ph = ph, a = best, txt = rankText(best, bd) } end
+      end
+    end
+    if #parts > 0 then
+      local rank = (s.key == myKey and 0) or (s.cls == myCls and 1) or 2
+      local top = 99
+      for _, p in ipairs(parts) do if p.a < top then top = p.a end end
+      found[#found + 1] = { s = s, parts = parts, rank = rank, top = top, order = order }
+    end
+  end
+  table.sort(found, function(a, b) 
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.rank == 2 and a.top ~= b.top then return a.top < b.top end -- las otras clases: primero donde es BiS
+    return a.order < b.order
+  end)
+  local U = ns.ui
+  for i, f in ipairs(found) do
+    if i > TIP_MAX then out[#out + 1] = { left = "|cff" .. U.HEX.muted .. T("tipMore"):format(#found - TIP_MAX) .. "|r" }; break end
+    local cc = U.classColor(f.s.cls:upper())
+    local right = {}
+    for _, p in ipairs(f.parts) do right[#right + 1] = "|cff" .. U.HEX.muted .. p.tier .. "|r " .. p.txt end
+    out[#out + 1] = { left = "|cff" .. hex(cc) .. T("classes")[f.s.cls] .. " - " .. specName(f.s) .. "|r", right = table.concat(right, "  "), mine = f.rank == 0 }
+  end
+  return out
+end
+local function addTooltip(tt, id)
+  if not tt or not tt.AddLine then return end
+  local lines = tooltipLines(id)
+  if #lines == 0 then return end
+  local g = ns.ui.C.gold
+  tt:AddLine(" ")
+  tt:AddLine(T("tipHead"), g[1], g[2], g[3])
+  for _, l in ipairs(lines) do
+    if l.right and tt.AddDoubleLine then tt:AddDoubleLine(l.left, l.right, 1, 1, 1, 1, 1, 1)
+    else tt:AddLine(l.left .. (l.right and ("  " .. l.right) or ""), 1, 1, 1, true) end
+  end
+  if tt.Show then tt:Show() end
+end
+local tipHooked = false
+local function hookTooltips()
+  if tipHooked then return end
+  tipHooked = true
+  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tt, data) if data and data.id then pcall(addTooltip, tt, data.id) end end)
+    return
+  end
+  for _, tt in ipairs({ GameTooltip, ItemRefTooltip, ShoppingTooltip1, ShoppingTooltip2 }) do
+    if tt and tt.HookScript then
+      pcall(tt.HookScript, tt, "OnTooltipSetItem", function(self)
+        local _, link = self:GetItem()
+        local id = link and tonumber(link:match("item:(%d+)"))
+        if id then pcall(addTooltip, self, id) end
+      end)
+    end
+  end
+end
+do
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("PLAYER_LOGIN")
+  f:SetScript("OnEvent", function() pcall(hookTooltips) end)
+end
+
 -- Para las pruebas.
-ns._bis = { openJournal = openJournal, ejFind = ejFind, resetJournal = function() ejCache = nil end, window = function() return win end, rows = function() return rows end, subs = function() return subs end, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur, phaseFor = function(t) return phaseFor(t) end, realOn = realOn, state = state }
+ns._bis = { openJournal = openJournal, ejFind = ejFind, resetJournal = function() ejCache = nil end, window = function() return win end, rows = function() return rows end, subs = function() return subs end, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur, phaseFor = function(t) return phaseFor(t) end, realOn = realOn, state = state, tooltipLines = tooltipLines, addTooltip = addTooltip, hookTooltips = hookTooltips, resetHook = function() tipHooked = false end, resetTipCache = function() mineCache.at = -100 end }
