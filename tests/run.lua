@@ -3575,5 +3575,71 @@ do
     assert(drawn >= 30, "se dibujaron " .. drawn)
     B2.cur.spec = keep; ns.refreshBis(); B2.window():Hide()
   end
+  -- Tooltip del ítem (la C, las bolsas): en qué lista de BiS está, por tier y clase - spec, como la lista
+  -- de opciones («BiS» / «Opción N · -x%»). Pasa por el gancho real del tooltip, no solo por la función.
+  do
+    local B4 = ns._bis
+    local st = B4.state()
+    local keepR, keepProj, keepClass = st.real, WOW_PROJECT_ID, UnitClass
+    local keepTDP, keepEnum = TooltipDataProcessor, Enum
+    WOW_PROJECT_ID = 18
+    UnitClass = function() return "Sacerdote", "PRIEST" end
+    B4.resetTipCache()
+    st.real = nil
+    local sp
+    for _, s in ipairs(ns.BIS.specs) do if s.key == "shadow-priest" then sp = s end end
+    local function shadowLine(lines)
+      for _, l in ipairs(lines) do if l.left:find("Sacerdote - Sombra", 1, true) then return l end end
+    end
+    -- El BiS de la cabeza en T0.5 (lista pre-raid).
+    local head = sp.pre[1][1]
+    local l1 = shadowLine(B4.tooltipLines(head))
+    assert(l1 and l1.right:find("T0.5", 1, true) and l1.right:find("BiS", 1, true), "BiS en T0.5: " .. tostring(l1 and l1.right))
+    -- Una alternativa: «Opción 2» con el % como en la lista.
+    local alt = sp.pre[1][3]
+    local l2 = shadowLine(B4.tooltipLines(alt))
+    assert(l2 and l2.right:find("Opción 2", 1, true), "alternativa: " .. tostring(l2 and l2.right))
+    local d = sp.pre[1].d and tonumber(sp.pre[1].d[3])
+    if d and d ~= 0 then assert(l2.right:find(tostring(d), 1, true), "con el %: " .. l2.right) end
+    -- Las de mi clase van primero.
+    local first = B4.tooltipLines(head)[1]
+    assert(first.left:find("Sacerdote", 1, true), "primero mi clase: " .. first.left)
+    -- De las otras clases, primero las que lo tienen de BiS (antes que una «Opción 7»).
+    local prism = sp.t1[13][1]
+    local seenOpt = false
+    for _, l in ipairs(B4.tooltipLines(prism)) do
+      if not l.left:find("Sacerdote", 1, true) and l.right then
+        local bis = l.right:find("BiS", 1, true) ~= nil
+        assert(not (bis and seenOpt), "un BiS quedó después de una opción: " .. l.left)
+        if not bis then seenOpt = true end
+      end
+    end
+    -- Realista prendido: T0 y T0.5 miran la misma lista y se juntan.
+    st.real = true
+    local l3 = shadowLine(B4.tooltipLines(sp.real[1][1]))
+    assert(l3 and l3.right:find("T0/T0.5", 1, true), "misma lista junta: " .. tostring(l3 and l3.right))
+    st.real = nil
+    -- Un ítem que no está en ninguna lista no agrega nada; fuera de Forever tampoco.
+    assert(#B4.tooltipLines(2589) == 0, "sin BiS, nada")
+    WOW_PROJECT_ID = 5
+    assert(#B4.tooltipLines(head) == 0, "solo en Forever")
+    WOW_PROJECT_ID = 18
+    -- El gancho real: TooltipDataProcessor llama con el ítem del tooltip.
+    local cb
+    TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) cb = fn end }
+    Enum = { TooltipDataType = { Item = 0 } }
+    B4.resetHook(); B4.hookTooltips()
+    assert(cb, "se engancha al tooltip")
+    local got = {}
+    local tt = { AddLine = function(_, t) got[#got + 1] = t end, AddDoubleLine = function(_, a, b) got[#got + 1] = a .. " | " .. b end, Show = function() end }
+    cb(tt, { id = head })
+    local txt = table.concat(got, "\n")
+    assert(txt:find("BiS de tier", 1, true) and txt:find("Sacerdote - Sombra", 1, true) and txt:find("T0.5", 1, true), "tooltip: " .. txt)
+    got = {}; cb(tt, { id = 2589 })
+    assert(#got == 0, "ítem sin BiS: tooltip intacto")
+    TooltipDataProcessor, Enum = keepTDP, keepEnum
+    st.real, WOW_PROJECT_ID, UnitClass = keepR, keepProj, keepClass
+    B4.resetHook(); B4.resetTipCache()
+  end
   print("BiS de tier OK")
 end
