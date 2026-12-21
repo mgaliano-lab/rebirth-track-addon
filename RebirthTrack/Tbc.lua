@@ -87,6 +87,12 @@ end
 -- El hechizo del ícono de un paso: el primero que nombra el texto en inglés.
 local function mainSkill(cls, t) local en = t.en:match("%[([^%]]+)%]"); return en and skillOf(cls, en) or nil end
 
+-- «2026-12-21» → «21/12/2026» en castellano; en inglés queda como viene.
+local function dateText(d)
+  if lang() == "en" then return d end
+  return (d:gsub("^(%d+)-(%d+)-(%d+)$", "%3/%2/%1"))
+end
+
 -- ── Tooltips ─────────────────────────────────────────────────────────────────────────────
 -- ¿El cliente está en el idioma del addon? Solo entonces sirve el tooltip del juego.
 local function clientMatches()
@@ -477,7 +483,7 @@ function ns.tbcDraw(view, spec)
     y = y - math.ceil(#shown / cols) * 28 - 6
   end
   y = (view == "talentos" and drawTalents or drawRotation)(g, y)
-  y = para(T("source"):format(ns.TBC.at), y, U.HEX.muted)
+  y = para(T("source"):format(dateText(ns.TBC.at)), y, U.HEX.muted)
   child:SetHeight(math.max(1, -y))
   return cur.build ~= start and ("&build=" .. (cur.build - 1)) or ""
 end

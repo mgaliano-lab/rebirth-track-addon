@@ -3760,7 +3760,10 @@ do
   B.cur.spec = "shadow-priest"; ns.db().settings.lang = "en"
   ns.openTbc("rotacion", true)
   assert(shown("line")[1].tag.text:find("Use", 1, true), shown("line")[1].tag.text)
+  local function sourceLine() for _, o in ipairs(shown("para")) do if o.text:find("wowtbc.gg", 1, true) then return o.text end end end
+  assert(sourceLine():find(D.at, 1, true), sourceLine())
   SlashCmdList.REBIRTHTRACK("idioma es")
+  assert(sourceLine():find("al %d%d/%d%d/%d%d%d%d%."), "fecha día/mes/año en castellano: " .. sourceLine())
   assert(shown("line")[1].tag.text:find("Usar", 1, true) and w.views.byKey.rotacion.fs.text == "Rotación", "pasa a castellano sin cerrarla")
   local id, es = next(D.bisEs)
   assert(B.item(id).name == es, "ítem del BiS en castellano")
@@ -3792,4 +3795,91 @@ do
   WOW_PROJECT_ID, UnitClass, GetLocale, ns.say, GameTooltip = saveProj, saveClass, saveLoc, saveSay, saveTip
   ns.db().settings.lang = saveLang
   print(("TBC OK: %d vistas, %d tooltips (%d pasos sin hechizo)"):format(drawn, hovered, plain))
+end
+
+-- BiS con lo que llevás puesto: BiS, opción, fuera de la lista y vacío; anillos en cualquier lugar.
+do
+  local B, D = ns._bis, ns.BIS
+  local saveProj, saveClass, saveLink, saveLang, saveInstant = WOW_PROJECT_ID, UnitClass, GetInventoryItemLink, ns.db().settings.lang, GetItemInfoInstant
+  local saveTier, saveReal = B.state().tier, B.state().real
+  WOW_PROJECT_ID = 18
+  UnitClass = function() return "Sacerdote", "PRIEST" end
+  ns.db().settings.lang = "es"
+  local gear = {}
+  GetInventoryItemLink = function(_, inv) local id = gear[inv]; return id and ("|cff1eff00|Hitem:" .. id .. "::::|h[Pieza " .. id .. "]|h|r") or nil end
+  local sp
+  for _, s in ipairs(D.specs) do if s.key == "shadow-priest" then sp = s end end
+  local L = sp.real
+  B.state().tier, B.state().real = "T0.5", true
+  if B.window():IsShown() then B.window():Hide() end
+  ns.openTbc("bis")
+  B.cur.spec = "shadow-priest"
+  -- Cabeza: una opción; cuello: el BiS; espalda: algo de afuera; muñecas: empata; manos: nada. Los anillos,
+  -- cruzados (el BiS del 2 puesto en el 1) y un abalorio BiS del 2 puesto en el 1.
+  gear = { [1] = L[1][3], [2] = L[2][1], [15] = 2589, [9] = L[6][2], [11] = L[12][1], [12] = L[11][2], [13] = L[14][1] }
+  fire("PLAYER_EQUIPMENT_CHANGED", 1, false)
+  local w = B.window()
+  local function rowOf(slot) for _, r in ipairs(B.rows()) do if r.shown and r.slot == slot then return r end end end
+  local function wornOf(slot) for _, r in ipairs(B.worns()) do if r.shown and r.slot == slot then return r end end end
+  assert(rowOf("neck").worn.shown and rowOf("neck").tick.shown and not wornOf("neck"), "el BiS puesto: en su propia fila")
+  assert(rowOf("neck").worn.fs.text:find("Lo tenés puesto", 1, true))
+  local head = wornOf("head")
+  assert(head.state == "opt" and not rowOf("head").worn.shown and head.name.text:find(B.item(L[1][3]).name, 1, true), "la opción, debajo del BiS")
+  assert(head.tag.fs.text == tostring(L[1].d[3]) .. "%", "con lo que se pierde: " .. head.tag.fs.text)
+  assert(wornOf("wrist").tag.fs.text == "Igual de bueno", wornOf("wrist").tag.fs.text)
+  local back = wornOf("back")
+  assert(back.state == "out" and back.tag.fs.text == "Fuera de la lista" and back.name.text:find("Pieza 2589", 1, true), "fuera de la lista, con el nombre del juego")
+  assert(wornOf("hands").state == "none" and not wornOf("hands").icon.shown, "sin nada")
+  assert(rowOf("finger 2").worn.shown and wornOf("finger 1").state == "opt", "anillos: cada uno donde mejor calza")
+  assert(rowOf("trinket 2").worn.shown and wornOf("trinket 1").state == "none", "abalorios: igual")
+  assert(w.summary.text:find("3 BiS puestas", 1, true) and w.summary.text:find("3 opciones", 1, true) and w.summary.text:find("11 por mejorar", 1, true), w.summary.text)
+  local segs = 0; for _, t in ipairs(w.prog) do if t.shown then segs = segs + 1 end end
+  assert(segs == 17 and w.progHot.shown, "un tramo por lugar: " .. segs)
+  -- Desplegada, la que llevás queda marcada (y solo esa).
+  local r = rowOf("head"); r.more.scripts.OnClick(r.more)
+  local marked = 0
+  for _, o in ipairs(B.subs()) do if o.shown and o.worn.shown then marked = marked + 1; assert(o.id == L[1][3]) end end
+  assert(marked == 1, "marcada: " .. marked)
+  r.more.scripts.OnClick(r.more)
+  -- Cambiar de pieza la redibuja sola.
+  gear[1] = L[1][1]; fire("PLAYER_EQUIPMENT_CHANGED", 1, false)
+  assert(rowOf("head").worn.shown and not wornOf("head"), "te pusiste el BiS")
+  assert(w.summary.text:find("4 BiS puestas", 1, true) and w.summary.text:find("2 opciones", 1, true), w.summary.text)
+  -- Arma de dos manos: la izquierda no está «vacía».
+  gear[16] = 2589
+  GetItemInfoInstant = function() return 2589, "", "", "INVTYPE_2HWEAPON" end
+  ns.refreshBis()
+  assert(wornOf("off hand").cap.text == "Tu arma es de dos manos", wornOf("off hand").cap.text)
+  -- En inglés.
+  ns.db().settings.lang = "en"; ns.refreshBis()
+  assert(rowOf("neck").worn.fs.text:find("Equipped", 1, true) and wornOf("hands").cap.text == "Nothing equipped in this slot")
+  ns.db().settings.lang = "es"
+  -- Sanadores: sin %, el número de opción.
+  for _, s in ipairs(D.specs) do if s.key == "holy-priest" then gear[1] = s.real[1][3] end end
+  B.cur.spec = "holy-priest"; ns.refreshBis()
+  assert(wornOf("head").tag.fs.text == "Opción 2", wornOf("head").tag.fs.text)
+  -- Otra clase: nada de lo tuyo.
+  B.cur.spec = "arms-warrior"; ns.refreshBis()
+  for _, o in ipairs(B.worns()) do assert(not o.shown, "otra clase: sin lo puesto") end
+  for _, x in ipairs(B.rows()) do assert(not (x.shown and x.worn.shown)) end
+  assert(not w.progHot.shown and not w.prog[1].shown, "ni la barra")
+  -- Todas las specs con equipo, haciéndose pasar por su clase, en los tres tiers.
+  for _, s in ipairs(D.specs) do
+    UnitClass = function() return s.cls, s.cls:upper() end
+    for _, t in ipairs({ "T0", "T0.5", "T1" }) do
+      for _, real in ipairs({ true, false }) do
+        B.state().tier, B.state().real = t, real
+        B.cur.spec = s.key; ns.refreshBis()
+        local n, m = 0, 0
+        for _, x in ipairs(B.rows()) do if x.shown then n = n + 1; if x.worn.shown then m = m + 1 end end end
+        for _, x in ipairs(B.worns()) do if x.shown then m = m + 1 end end
+        assert(n > 0 and n == m, s.key .. ": cada lugar dice qué llevás: " .. n .. " / " .. m)
+      end
+    end
+  end
+  w:Hide()
+  WOW_PROJECT_ID, UnitClass, GetInventoryItemLink, GetItemInfoInstant = saveProj, saveClass, saveLink, saveInstant
+  ns.db().settings.lang = saveLang
+  B.state().tier, B.state().real = saveTier, saveReal
+  print("BiS con lo equipado OK")
 end
