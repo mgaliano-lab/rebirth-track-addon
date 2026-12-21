@@ -3883,3 +3883,44 @@ do
   B.state().tier, B.state().real = saveTier, saveReal
   print("BiS con lo equipado OK")
 end
+
+-- El tooltip se redibuja varias veces por segundo (al comparar, tres a la vez): no puede releer los datos
+-- compartidos, el historial ni los pedidos en cada uno, ni llamar a Show() si ya lo hace el juego. Y un
+-- cambio tiene que verse en el acto.
+do
+  local db, S, L, R, B = ns.db(), ns.shared, ns._loot, ns._requests, ns._bis
+  local keepProj, keepTDP, keepEnum, keepHist, keepShared, keepUp = WOW_PROJECT_ID, TooltipDataProcessor, Enum, RebirthTrackLootHistory, db.shared, ns._events.events
+  WOW_PROJECT_ID = 18
+  db.shared = {}
+  ns._events.events = function() return { { id = 77, starts = time() + 3600, name = "X", instance = "X" } } end
+  local hist = {}
+  for i = 1, 600 do hist[i] = ("lh1;Jugador %d;%d;BiS;4/5;consejo;%d;1"):format(i, 18000 + i % 50, time() - i * 5000) end
+  RebirthTrackLootHistory = { forever = hist }
+  S.put("rs", "77|Player-1-1", "18001", { force = true })
+  local cbs, shows = {}, 0
+  TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) cbs[#cbs + 1] = fn end }
+  Enum = { TooltipDataType = { Item = 0 } }
+  B.resetHook(); B.hookTooltips()
+  local tt = { AddLine = function() end, AddDoubleLine = function() end, Show = function() shows = shows + 1 end }
+  local head = ns.BIS.specs[1].pre[1][1]
+  local function draw() for _, id in ipairs({ head, 18001, 2589 }) do cbs[1](tt, { id = id }); L.tooltipLines(id); R.addLines(tt, id) end end
+  draw()
+  -- Cuántas líneas guardadas se interpretan: se cuentan los string.match/gmatch.
+  local n, gm, m = 0, string.gmatch, string.match
+  string.gmatch = function(...) n = n + 1; return gm(...) end
+  string.match = function(...) n = n + 1; return m(...) end
+  for _ = 1, 20 do draw() end
+  string.gmatch, string.match = gm, m
+  -- (quedan los repartos del consejo de esta noche, que son pocos y cambian en vivo; antes eran ~39.000)
+  assert(n < 1000, "el tooltip relee los datos en cada redibujado: " .. n .. " búsquedas en 20")
+  assert(shows == 0, "Show() lo llama el juego: " .. shows)
+  -- Una reserva nueva y una que se saca se ven en el próximo redibujado.
+  assert(#(L.tooltipLines(18049)) > 0 and not table.concat(L.tooltipLines(18049)):find("Reservado", 1, true), "sin reservas")
+  S.put("rs", "77|Player-1-2", "18049", { force = true })
+  assert(table.concat(L.tooltipLines(18049)):find("Reservado", 1, true), "la reserva nueva se ve al instante")
+  S.put("rs", "77|Player-1-1", "", { force = true })
+  assert(not table.concat(L.tooltipLines(18001)):find("Reservado", 1, true), "la que se sacó desaparece")
+  WOW_PROJECT_ID, TooltipDataProcessor, Enum, RebirthTrackLootHistory, db.shared, ns._events.events = keepProj, keepTDP, keepEnum, keepHist, keepShared, keepUp
+  B.resetHook(); B.resetTipCache()
+  print("tooltip liviano OK (" .. n .. " búsquedas en 20 redibujados)")
+end
