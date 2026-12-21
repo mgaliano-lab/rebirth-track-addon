@@ -84,6 +84,18 @@ local function reservesOf(eventId)
   for _, list in pairs(out) do table.sort(list, function(a, b) if a.order ~= b.order then return a.order < b.order end return a.name < b.name end) end
   return out
 end
+-- Lo mismo para los próximos eventos, sin releer todo cada vez: el tooltip se redibuja varias veces por
+-- segundo (y al comparar son tres). Se rehace si cambió un dato compartido o un evento, y cada 30 s
+-- (los eventos que terminan).
+local resCache = {}
+local function reservesNow()
+  local rev, src = S.stamp()
+  local ev, slot = ns.eventsRev or 0, math.floor(time() / 30)
+  local c = resCache
+  if c.map and c.rev == rev and c.src == src and c.ev == ev and c.slot == slot then return c.map end
+  resCache = { rev = rev, src = src, ev = ev, slot = slot, map = reservesOf() }
+  return resCache.map
+end
 local function myReserves(eventId)
   local r = S.get("rs", eventId .. "|" .. (UnitGUID("player") or ""))
   local out = {}
@@ -120,27 +132,45 @@ end
 -- ── Historial (lo del sitio + esta noche) ───────────────────────────────────────────────────
 local GAMES = { [1] = "retail", [2] = "era", [5] = "anniversary", [11] = "classic", [14] = "classic", [19] = "classic", [18] = "forever" }
 -- { name, item, resp, votes, how, at, won }
-local function history()
-  local out = {}
+-- Lo del sitio no cambia mientras se juega (Plans.lua se lee al cargar): se interpreta una sola vez y queda
+-- también por ítem, para el tooltip.
+local NONE = {}
+local webCache = {}
+local function webHistory()
   local src = rawget(_G, "RebirthTrackLootHistory")
-  local list = type(src) == "table" and src[GAMES[WOW_PROJECT_ID or 0] or ""] or {}
-  for _, line in ipairs(type(list) == "table" and list or {}) do
+  local list = type(src) == "table" and src[GAMES[WOW_PROJECT_ID or 0] or ""]
+  if type(list) ~= "table" then list = NONE end
+  if webCache.list == list and webCache.n == #list then return webCache end
+  local out, byItem = {}, {}
+  for _, line in ipairs(list) do
     local f = {}
     for v in (tostring(line) .. ";"):gmatch("([^;]*);") do f[#f + 1] = v end
     if f[1] == "lh1" and f[2] ~= "" and tonumber(f[3]) then
       out[#out + 1] = { name = f[2], item = tonumber(f[3]), resp = f[4] or "", votes = f[5] or "", how = f[6] or "", at = tonumber(f[7]) or 0, won = f[8] ~= "0" }
+      local x = out[#out]
+      byItem[x.item] = byItem[x.item] or {}
+      table.insert(byItem[x.item], x)
     end
   end
-  -- Lo de esta noche: los ganadores de Tiradas.
+  webCache = { list = list, n = #list, all = out, byItem = byItem }
+  return webCache
+end
+-- Lo de esta noche: los ganadores de Tiradas (item: solo los de ese ítem).
+local function tonight(fn, item)
   local rolls = ns._rolls
-  if rolls and rolls.log then
-    for _, e in ipairs(rolls.log()) do
-      if e.item and e.done then
-        local who = rolls.winners(e)
-        if who and #who == 1 then out[#out + 1] = { name = who[1], item = e.item, resp = T("tonight"), votes = "", how = T("roll"), at = e.at or time(), won = true, local_ = true } end
-      end
+  if not (rolls and rolls.log) then return end
+  for _, e in ipairs(rolls.log()) do
+    if e.item and e.done and (not item or e.item == item) then
+      local who = rolls.winners(e)
+      if who and #who == 1 then fn({ name = who[1], item = e.item, resp = T("tonight"), votes = "", how = T("roll"), at = e.at or time(), won = true, local_ = true }) end
     end
   end
+end
+-- item: solo lo de ese ítem (tooltip).
+local function history(item)
+  local out, web = {}, webHistory()
+  for _, x in ipairs(item and (web.byItem[item] or NONE) or web.all) do out[#out + 1] = x end
+  tonight(function(x) out[#out + 1] = x end, item)
   table.sort(out, function(a, b) return a.at > b.at end)
   return out
 end
@@ -151,15 +181,16 @@ local function weekStart()
 end
 local function wonThisWeek(h)
   local since, out = weekStart(), {}
-  for _, x in ipairs(h or history()) do if x.won and x.at >= since then out[lower(short(x.name))] = true end end
+  for _, x in ipairs(h or webHistory().all) do if x.won and x.at >= since then out[lower(short(x.name))] = true end end
+  if not h then tonight(function(x) if x.at >= since then out[lower(short(x.name))] = true end end) end
   return out
 end
 
 -- ── Tooltip ──────────────────────────────────────────────────────────────────────────────────
 local function tooltipLines(id)
   local lines = {}
-  local res = reservesOf()[id]
-  local h = history()
+  local res = reservesNow()[id]
+  local h = history(id)
   if res then
     local names = {}
     for i, r in ipairs(res) do names[i] = colored(r.name) .. (#res > 1 and (" (" .. r.order .. "º)") or "") end
@@ -189,20 +220,22 @@ local function tooltipLines(id)
   if #have > 0 then lines[#lines + 1] = T("have"):format(table.concat(have, ", ")) end
   if #asked > 0 then lines[#lines + 1] = T("asked"):format(table.concat(asked, ", ")) end
   if res then
-    local w, plus = wonThisWeek(h), {}
+    local w, plus = wonThisWeek(), {}
     for _, r in ipairs(res) do if w[lower(short(r.name))] then plus[#plus + 1] = colored(r.name) end end
     if #plus > 0 then lines[#lines + 1] = T("plusOne"):format(table.concat(plus, ", ")) end
   end
   return lines
 end
-local function addTooltip(tt, id)
+-- redraw: solo en los clientes viejos. Con TooltipDataProcessor el juego llama a Show() después de los
+-- ganchos; llamarlo acá acomoda el tooltip otra vez por cada bloque.
+local function addTooltip(tt, id, redraw)
   if not tt or not id then return end
   local lines = tooltipLines(id)
   if #lines == 0 then return end
   tt:AddLine(" ")
   tt:AddLine("Rebirth Track", C.gold[1], C.gold[2], C.gold[3])
   for _, l in ipairs(lines) do tt:AddLine(l, 1, 1, 1, true) end
-  if tt.Show then tt:Show() end
+  if redraw and tt.Show then tt:Show() end
 end
 local function hookTooltips()
   if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
@@ -213,7 +246,7 @@ local function hookTooltips()
     if tt and tt.HookScript then
       pcall(tt.HookScript, tt, "OnTooltipSetItem", function(self)
         local _, link = self:GetItem()
-        pcall(addTooltip, self, itemId(link))
+        pcall(addTooltip, self, itemId(link), true)
       end)
     end
   end
@@ -451,12 +484,12 @@ ns.openLootHistory = openHistory
 -- Lo que usa Tiradas: etiqueta «reservado ×N» y quiénes.
 ns.loot = {
   reservedTag = function(id)
-    local res = id and reservesOf()[id]
+    local res = id and reservesNow()[id]
     if not res then return nil end
     return #res > 1 and T("reservedN"):format(#res) or T("reserved"), res
   end,
   reservedNames = function(id)
-    local res = id and reservesOf()[id]
+    local res = id and reservesNow()[id]
     if not res then return nil end
     local names = {}
     for i, r in ipairs(res) do names[i] = colored(r.name) end

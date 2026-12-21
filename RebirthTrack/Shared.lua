@@ -31,6 +31,10 @@ local function db()
   d.shared = d.shared or {}
   return d.shared
 end
+-- Sello de los datos: cambia con cada escritura. Lo usan los índices del tooltip (Loot.lua) para no releer
+-- miles de líneas en cada redibujado y, a la vez, mostrar un cambio apenas llega.
+local rev = 0
+function S.stamp() return rev, db() end
 local function nowT() return time() end
 local GAMES = { [1] = "retail", [2] = "era", [5] = "anniversary", [11] = "classic", [14] = "classic", [19] = "classic", [18] = "forever" }
 S.game = function() return GAMES[WOW_PROJECT_ID or 0] or "" end
@@ -102,6 +106,7 @@ local function accept(line, sender, trusted)
   local cur = d[id] and parse(d[id])
   if cur and cur.at >= r.at then return nil end
   d[id] = line
+  rev = rev + 1
   notify(r)
   return r
 end
@@ -179,6 +184,7 @@ function S.put(kind, key, data, opts)
   local line = table.concat({ "sx1", kind, ekey, at, UnitGUID and UnitGUID("player") or "", enc(myName()), enc(data or "") }, ";")
   local d = db()
   d[idOf(kind, ekey)] = line
+  rev = rev + 1
   local r = parse(line)
   if r then notify(r) end
   broadcast(line)
@@ -204,6 +210,7 @@ end
 
 -- ── Limpieza y lo de la web ───────────────────────────────────────────────────────────────────
 function S.prune()
+  rev = rev + 1
   local d, now, n = db(), nowT(), 0
   local all = {}
   for id, line in pairs(d) do

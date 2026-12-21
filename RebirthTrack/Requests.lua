@@ -181,15 +181,18 @@ end
 -- de RebirthTrackCouncil.players, «1»). Sirve para que el dueño de la plataforma pruebe todo aunque
 -- en la guild del juego sea oficial. Lo ven los que tengan la app (es lo que escribe Plans.lua).
 local GAME_KEYS = { [1] = "retail", [2] = "era", [5] = "anniversary", [11] = "classic", [14] = "classic", [19] = "classic", [18] = "forever" }
+local adminCache = {}
 local function webAdmins()
   local src, out = rawget(_G, "RebirthTrackCouncil"), {}
   if type(src) ~= "table" or type(src.players) ~= "table" then return out end
   local list = src.players[GAME_KEYS[WOW_PROJECT_ID or 0] or ""] or (src.players[1] and src.players) or {}
+  if adminCache.list == list and adminCache.n == #list then return adminCache.out end -- (Plans.lua no cambia jugando)
   for _, line in ipairs(type(list) == "table" and list or {}) do
     local f = {}
     for v in (tostring(line) .. ";"):gmatch("([^;]*);") do f[#f + 1] = v end
     if f[5] == "1" and (f[1] or "") ~= "" then out[key(f[1])] = true end
   end
+  adminCache = { list = list, n = #list, out = out }
   return out
 end
 local function isGM(name) return guildRank(name) == 0 or webAdmins()[key(name)] == true end
@@ -260,6 +263,7 @@ local function allowed(new, old, trusted)
   return old.status ~= "c" and new.status == old.status and (new.expires or 0) == (old.expires or 0)
 end
 
+local rev = 0 -- cambia con cada línea guardada o borrada (índice por ítem, más abajo)
 local listeners = {}
 local function changed() for _, fn in ipairs(listeners) do pcall(fn) end end
 
@@ -273,12 +277,14 @@ local function accept(line, trusted)
   if old and key(old.who) ~= key(new.who) then return nil end
   if not allowed(new, old, trusted) then return nil end
   s.lines[new.id] = new.line
+  rev = rev + 1
   return new
 end
 
 -- Se olvidan los cerrados (o vencidos) hace más de 30 días, y si hay demasiados, los más viejos.
 local function prune(now)
   now = now or time()
+  rev = rev + 1
   local s, all = store(), {}
   for id, line in pairs(s.lines) do
     local r = parse(line)
@@ -299,12 +305,32 @@ local function all()
 end
 
 -- Pedidos abiertos que piden este ítem y que este personaje puede ver (los pendientes, solo revisores).
-local function forItem(id, now)
-  if not id then return {} end
-  local reviewer, out = isReviewer(me()), {}
+-- El tooltip lo pide en cada redibujado: las líneas se leen una vez por cambio, y si soy revisor se mira
+-- solo cuando hay un pendiente de ese ítem.
+local itemCache = {}
+local function byItem()
+  local lines = store().lines
+  if itemCache.rev == rev and itemCache.lines == lines then return itemCache.map end
+  local map = {}
   for _, r in ipairs(all()) do
-    if isOpen(r, now) and (r.status == "g" or reviewer) then
-      for _, it in ipairs(r.items) do if it.id == id then out[#out + 1] = { r = r, n = it.n }; break end end
+    local seen = {}
+    for _, it in ipairs(r.items) do
+      if not seen[it.id] then
+        seen[it.id] = true
+        map[it.id] = map[it.id] or {}
+        table.insert(map[it.id], { r = r, n = it.n })
+      end
+    end
+  end
+  itemCache = { rev = rev, lines = lines, map = map }
+  return map
+end
+local function forItem(id, now)
+  local out, reviewer = {}, nil
+  for _, x in ipairs(id and byItem()[id] or {}) do
+    if isOpen(x.r, now) then
+      if x.r.status ~= "g" and reviewer == nil then reviewer = isReviewer(me()) end
+      if x.r.status == "g" or reviewer then out[#out + 1] = x end
     end
   end
   return out
@@ -550,7 +576,7 @@ end
 -- ── Tooltip y avisos ─────────────────────────────────────────────────────────────────────
 local function merchantOpen() return (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) and true or false end
 
-local function addLines(tooltip, id)
+local function addLines(tooltip, id, redraw) -- redraw: solo en los clientes sin TooltipDataProcessor
   if not enabled() or not tooltip or not tooltip.AddLine then return end
   local list = forItem(id)
   if #list == 0 then return end
@@ -560,7 +586,7 @@ local function addLines(tooltip, id)
   end
   if merchantOpen() then tooltip:AddLine(T("tipSell"), 1, 0.25, 0.25, true) end
   tooltip:AddLine(T("tipCopy"), 0.6, 0.6, 0.6)
-  if tooltip.Show then tooltip:Show() end
+  if redraw and tooltip.Show then tooltip:Show() end
 end
 local function idOf(link) return link and tonumber(tostring(link):match("item:(%d+)")) end
 
@@ -578,7 +604,7 @@ local function hookTooltips()
     if tt and tt.HookScript then
       tt:HookScript("OnTooltipSetItem", function(self)
         local _, link = self:GetItem()
-        pcall(addLines, self, idOf(link))
+        pcall(addLines, self, idOf(link), true)
       end)
     end
   end

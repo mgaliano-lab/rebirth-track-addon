@@ -808,7 +808,7 @@ local function pick(key, auto)
   local _, token = UnitClass("player")
   local sp = specByKey(key)
   if sp and token and sp.cls == token:lower() then -- se recuerda solo si es de tu clase
-    local st = state(); st.last = st.last or {}; st.last[charKey()] = key
+    local st = state(); st.last = st.last or {}; st.last[charKey()] = key; ns._bis.resetTipCache()
   end
   ns.refreshBis()
 end
@@ -994,33 +994,57 @@ local function rankText(a, dl)
   end
   return s
 end
+-- Tu spec para ordenar el tooltip. Mirarla recorre todo el árbol de talentos: se vuelve a mirar al cambiar
+-- los talentos (eventos, abajo) y, por las dudas, cada minuto.
 local mineCache = { at = -100 }
 local function mySpecCached()
   local now = (GetTime and GetTime()) or 0
-  if now - mineCache.at > 10 then mineCache.at, mineCache.key = now, mySpec() end
+  if now - mineCache.at > 60 then mineCache.at, mineCache.key = now, mySpec() end
   return mineCache.key
 end
-local function tooltipLines(id)
-  local out = {}
-  id = tonumber(id)
-  if not id or not isForever() or not ns.BIS or not ns.BIS.items[id] then return out end
-  local _, token = UnitClass("player")
-  local myCls, myKey = (token or ""):lower(), mySpecCached()
-  local found = {}
-  for order, s in ipairs(ns.BIS.specs) do
-    local parts = {}
-    for _, tier in ipairs(TIERS) do
-      local ph = phaseFor(tier)
-      local best, bd
-      for _, ids in ipairs(s[ph] or {}) do
-        for a, x in ipairs(ids) do
-          if x == id and (not best or a < best) then best, bd = a, ids.d and ids.d[a] end
+-- Índice ítem → { [orden de la spec] = { [lista] = { a, d } } } con el mejor puesto en cada lista. Los datos
+-- no cambian: se arma una vez, en lugar de recorrer las 30 specs en cada redibujado.
+local tipIndex
+local function indexOf(id)
+  if not tipIndex or tipIndex.src ~= ns.BIS then
+    local map = {}
+    for order, s in ipairs(ns.BIS.specs) do
+      for _, ph in ipairs({ "real", "pre", "t1" }) do
+        for _, ids in ipairs(s[ph] or {}) do
+          for a, x in ipairs(ids) do
+            local m = map[x]; if not m then m = {}; map[x] = m end
+            local o = m[order]; if not o then o = {}; m[order] = o end
+            if not o[ph] or a < o[ph].a then o[ph] = { a = a, d = ids.d and ids.d[a] } end
+          end
         end
       end
-      if best then
+    end
+    tipIndex = { src = ns.BIS, map = map }
+  end
+  return tipIndex.map[id]
+end
+-- Las líneas ya armadas de los últimos ítems: valen mientras no cambie el idioma, el modo realista, tu clase
+-- ni tu spec.
+local tipLines, tipKey, tipN = {}, nil, 0
+local function tooltipLines(id)
+  id = tonumber(id)
+  if not id or not isForever() or not ns.BIS or not ns.BIS.items[id] then return {} end
+  local _, token = UnitClass("player")
+  local myCls, myKey = (token or ""):lower(), mySpecCached()
+  local k = table.concat({ ns.lang and ns.lang() or "es", tostring(state().real), myCls, tostring(myKey) }, "|")
+  if k ~= tipKey or tipN > 200 then tipLines, tipKey, tipN = {}, k, 0 end
+  if tipLines[id] then return tipLines[id] end
+  local out, found, idx = {}, {}, indexOf(id) or {}
+  tipLines[id], tipN = out, tipN + 1
+  for order, s in ipairs(ns.BIS.specs) do
+    local parts, at = {}, idx[order]
+    for _, tier in ipairs(at and TIERS or {}) do
+      local ph = phaseFor(tier)
+      local hit = at[ph]
+      if hit then
         local last = parts[#parts]
-        if last and last.ph == ph and last.a == best then last.tier = last.tier .. "/" .. tier -- misma lista: «T0/T0.5»
-        else parts[#parts + 1] = { tier = tier, ph = ph, a = best, txt = rankText(best, bd) } end
+        if last and last.ph == ph then last.tier = last.tier .. "/" .. tier -- misma lista: «T0/T0.5»
+        else parts[#parts + 1] = { tier = tier, ph = ph, a = hit.a, txt = rankText(hit.a, hit.d) } end
       end
     end
     if #parts > 0 then
@@ -1045,7 +1069,7 @@ local function tooltipLines(id)
   end
   return out
 end
-local function addTooltip(tt, id)
+local function addTooltip(tt, id, redraw) -- redraw: solo en los clientes viejos (con TooltipDataProcessor, Show() lo llama el juego)
   if not tt or not tt.AddLine then return end
   local lines = tooltipLines(id)
   if #lines == 0 then return end
@@ -1056,7 +1080,7 @@ local function addTooltip(tt, id)
     if l.right and tt.AddDoubleLine then tt:AddDoubleLine(l.left, l.right, 1, 1, 1, 1, 1, 1)
     else tt:AddLine(l.left .. (l.right and ("  " .. l.right) or ""), 1, 1, 1, true) end
   end
-  if tt.Show then tt:Show() end
+  if redraw and tt.Show then tt:Show() end
 end
 local tipHooked = false
 local function hookTooltips()
@@ -1071,7 +1095,7 @@ local function hookTooltips()
       pcall(tt.HookScript, tt, "OnTooltipSetItem", function(self)
         local _, link = self:GetItem()
         local id = link and tonumber(link:match("item:(%d+)"))
-        if id then pcall(addTooltip, self, id) end
+        if id then pcall(addTooltip, self, id, true) end
       end)
     end
   end
@@ -1080,10 +1104,14 @@ do
   local f = CreateFrame("Frame")
   f:RegisterEvent("PLAYER_LOGIN")
   f:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+  -- (no todos los clientes tienen todos estos eventos)
+  local TALENTS = { PLAYER_TALENT_UPDATE = true, ACTIVE_TALENT_GROUP_CHANGED = true, CHARACTER_POINTS_CHANGED = true, TRAIT_CONFIG_UPDATED = true, PLAYER_SPECIALIZATION_CHANGED = true }
+  for e in pairs(TALENTS) do pcall(f.RegisterEvent, f, e) end
   -- Cambiar de equipo redibuja la lista (una sola vez, aunque se cambie un conjunto entero).
   local pending = false
   f:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then pcall(hookTooltips); return end
+    if TALENTS[event] then mineCache.at = -100; return end
     if pending or not (win and win:IsShown() and cur.view == "bis") then return end
     pending = true
     C_Timer.After(0.2, function() pending = false; ns.refreshBis() end)

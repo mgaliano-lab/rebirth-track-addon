@@ -193,6 +193,7 @@ local function acceptEv(line)
   local d = store()
   local cur = d.defs[tostring(e.id)] and parseEv(d.defs[tostring(e.id)])
   if (cur and cur.changed >= e.changed) or (d.gone[tostring(e.id)] or 0) >= e.changed then return nil end
+  ns.eventsRev = (ns.eventsRev or 0) + 1 -- (el índice de reservas del tooltip, Loot.lua)
   if e.state == "x" then d.defs[tostring(e.id)] = nil; d.gone[tostring(e.id)] = e.changed; return e end
   d.defs[tostring(e.id)] = e.line
   return e
@@ -350,7 +351,7 @@ local function loadWeb()
   local d = store()
   for id, line in pairs(d.defs) do
     local e = parseEv(line)
-    if not listed[id] and e and e.changed <= (tonumber(src.at) or 0) then d.defs[id] = nil; d.gone[id] = e.changed end
+    if not listed[id] and e and e.changed <= (tonumber(src.at) or 0) then d.defs[id] = nil; d.gone[id] = e.changed; ns.eventsRev = (ns.eventsRev or 0) + 1 end
   end
   pruneDecisions()
   return n
