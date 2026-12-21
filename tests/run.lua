@@ -3760,7 +3760,10 @@ do
   B.cur.spec = "shadow-priest"; ns.db().settings.lang = "en"
   ns.openTbc("rotacion", true)
   assert(shown("line")[1].tag.text:find("Use", 1, true), shown("line")[1].tag.text)
+  local function sourceLine() for _, o in ipairs(shown("para")) do if o.text:find("wowtbc.gg", 1, true) then return o.text end end end
+  assert(sourceLine():find(D.at, 1, true), sourceLine())
   SlashCmdList.REBIRTHTRACK("idioma es")
+  assert(sourceLine():find("al %d%d/%d%d/%d%d%d%d%."), "fecha día/mes/año en castellano: " .. sourceLine())
   assert(shown("line")[1].tag.text:find("Usar", 1, true) and w.views.byKey.rotacion.fs.text == "Rotación", "pasa a castellano sin cerrarla")
   local id, es = next(D.bisEs)
   assert(B.item(id).name == es, "ítem del BiS en castellano")

@@ -24,6 +24,7 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 - Arriba de la lista, un resumen con una barra: cuántas BiS y cuántas opciones llevás.
 - Al abrir las opciones de un lugar, la que llevás queda marcada como «Puesto». La lista se
   actualiza sola al cambiar de equipo.
+- En español, la fecha de los datos de Talentos y Rotación sale como día/mes/año.
 
 ### Técnico
 
