@@ -19,6 +19,9 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
 - **Arreglo de rendimiento**: al pasar el mouse por un ítem, y sobre todo al compararlo con lo que
   llevás puesto, el addon hacía bajar los FPS. Los tooltips muestran lo mismo que antes.
+- **Listas BiS actualizadas** con lo último de wowtbc.gg: cambian 47 piezas BiS, casi todas en T1
+  (por ejemplo, Buriza-Do Kyanon para los cazadores y Destructive Bindings en las muñecas de varias
+  specs de melé), y en los sacerdotes sanadores el abalorio pasa a ser Burst of Knowledge.
 
 ### Técnico
 
@@ -27,6 +30,8 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
   cambian los datos (`S.stamp()` en `Shared.lua`, `ns.eventsRev`, `rev` en `Requests.lua`).
 - Con `TooltipDataProcessor` ya no se llama a `Show()` desde los ganchos: lo hace el juego al terminar.
 - La spec propia se vuelve a mirar al cambiar talentos (o cada minuto), no cada 10 s.
+- `BisData.lua` y `TbcData.lua` regenerados desde wowtbc.gg (2026-12-21). `TbcData.lua` con
+  `--bis-lua`, para que `bisEs` tenga el nombre en español de todos los ítems de las listas largas.
 
 ## [0.29.0] - 2026-12-21
 
