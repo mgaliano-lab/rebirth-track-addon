@@ -17,6 +17,8 @@ LibStub = function(name)
 end
 assert(loadfile("RebirthTrack/Positions.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/BisData.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/TbcData.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Tbc.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Bis.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Recruit.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Plan.lua"))("RebirthTrack", ns)
@@ -3642,4 +3644,152 @@ do
     B4.resetHook(); B4.resetTipCache()
   end
   print("BiS de tier OK")
+end
+
+-- TBC (solo WoW Forever): talentos, rotación y consumibles en la ventana del BiS, en el idioma del addon.
+do
+  local X, B, D = ns._tbc, ns._bis, ns.TBC
+  local saveProj, saveClass, saveLoc = WOW_PROJECT_ID, UnitClass, GetLocale
+  local saveSay, saveLang = ns.say, ns.db().settings.lang
+  local saveTip = GameTooltip
+  ns.say = function() end
+  WOW_PROJECT_ID = 18
+  UnitClass = function() return "Sacerdote", "PRIEST" end
+  -- Un tooltip que anota lo que muestra: el texto propio o el del juego, por ID.
+  local tip = {}
+  GameTooltip = setmetatable({
+    SetOwner = function() tip = { lines = {} } end,
+    AddLine = function(_, t) assert(type(t) == "string" and t ~= "", "línea vacía en el tooltip"); tip.lines[#tip.lines + 1] = t end,
+    SetSpellByID = function(_, id) assert(type(id) == "number"); tip.spell = id end,
+    SetItemByID = function(_, id) assert(type(id) == "number"); tip.item = id end,
+  }, { __index = function() return function() end end })
+  local function shown(kind)
+    local out = {}
+    for _, o in ipairs(X.pools[kind] or {}) do if o.shown then out[#out + 1] = o end end
+    return out
+  end
+  local function clean(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
+  -- Los comandos abren cada vista; repetirlo cierra; cambiar de vista no.
+  if B.window() then B.window():Hide() end
+  SlashCmdList.REBIRTHTRACK("talentos")
+  local w = B.window()
+  assert(w.shown and B.cur.view == "talentos" and w.tbcBody.shown and not w.bisBody.shown, "/rt talentos")
+  SlashCmdList.REBIRTHTRACK("rotación")
+  assert(w.shown and B.cur.view == "rotacion", "/rt rotación pasa de vista sin cerrar")
+  SlashCmdList.REBIRTHTRACK("rotation")
+  assert(not w.shown, "repetirlo la cierra")
+  SlashCmdList.REBIRTHTRACK("tbc")
+  assert(w.shown and B.cur.view == "bis" and w.bisBody.shown and not w.tbcBody.shown, "/rt tbc abre en el BiS")
+  assert(w.web.text:find("/tbc/bis?spec=", 1, true), w.web.text)
+
+  -- Todas las specs, en las tres vistas y los dos idiomas, con el cliente en el mismo idioma y en otro.
+  local hovered, drawn, plain = 0, 0, 0
+  for _, lg in ipairs({ "es", "en" }) do
+    ns.db().settings.lang = lg
+    for _, loc in ipairs({ "esMX", "enUS", "ptBR" }) do
+      GetLocale = function() return loc end
+      local match = loc:sub(1, 2) == lg
+      assert(X.clientMatches() == match, lg .. " " .. loc)
+      for _, sp in ipairs(ns.BIS.specs) do
+        B.cur.spec = sp.key
+        local g, start = X.guideFor(sp.key)
+        assert(g and g.builds[start], sp.key .. " sin guía")
+        for _, view in ipairs({ "talentos", "rotacion", "bis" }) do
+          local tab = w.views.byKey[view]
+          tab.scripts.OnClick(tab)
+          drawn = drawn + 1
+          assert(w.web.text:find("/tbc/" .. view .. "?spec=" .. sp.key, 1, true), w.web.text)
+          -- Cada build de la vista.
+          for n = 1, view == "bis" and 0 or math.max(1, #shown("build")) do
+            local btn = shown("build")[n]
+            if btn then btn.scripts.OnClick(btn) end
+            local bd = g.builds[X.cur.build]
+            assert(bd, sp.key .. " build")
+            if view == "talentos" then
+              local pts, cells = 0, 0
+              for _, f in ipairs(shown("tree")) do
+                for _, c in ipairs(f.cells) do
+                  if c.shown then
+                    cells = cells + 1; pts = pts + c.points
+                    c.scripts.OnEnter(c); hovered = hovered + 1
+                    if tip.spell then assert(match and c.talent.m == 1 and tip.spell == c.talent.id)
+                    else
+                      assert(tip.lines[1] == c.talent[lg], "nombre en el idioma del addon")
+                      assert(#tip.lines == 3 and #tip.lines[3] > 5, sp.key .. " " .. c.talent.en .. ": sin texto")
+                    end
+                    assert(X.pools.detail[1].name.text:find(c.talent[lg], 1, true), "el detalle sigue al mouse")
+                  end
+                end
+              end
+              assert(cells == #D.talents[g.cls], sp.key .. ": todos los talentos de la clase")
+              assert(pts == 51 or (sp.key == "restoration-druid" and pts == 48), sp.key .. ": " .. pts)
+              assert(#shown("line") == #bd.path, "el orden de los puntos")
+            else
+              assert(bd.rot, "la rotación nunca queda en la build de subir de nivel")
+            end
+            for _, r in ipairs(shown("line")) do
+              local text = clean(r.fs.text)
+              assert(text ~= "" and not text:find("[%[%]]"), sp.key .. ": " .. text)
+              tip = { lines = {} }
+              r.scripts.OnEnter(r); r.box.scripts.OnEnter(r.box); hovered = hovered + 1
+              if r.itemID then
+                assert(text:find(D.items[r.itemID][lg], 1, true), text)
+                assert((tip.item == r.itemID) == match, "el del juego solo si el cliente está en el idioma del addon")
+              end
+              if (tip.spell or tip.item) then assert(match, "tooltip del cliente en otro idioma") end
+              -- Solo los pasos que no nombran ningún hechizo van sin tooltip.
+              if not (tip.spell or tip.item or #tip.lines >= 2) then
+                assert(view == "rotacion" and not r.fs.text:find("|cff", 1, true), sp.key .. ": sin tooltip: " .. text); plain = plain + 1
+              end
+            end
+            for _, h in ipairs(shown("hot")) do h.scripts.OnEnter(h) end
+          end
+        end
+      end
+    end
+  end
+  assert(drawn == 30 * 3 * 2 * 3, "vistas dibujadas: " .. drawn)
+
+  -- Shockadin y Supervivencia melé abren en su build de la guía compartida.
+  assert(X.guideFor("shockadin-paladin") == X.guideFor("retribution-paladin") and select(2, X.guideFor("shockadin-paladin")) == 2)
+  assert(select(2, X.guideFor("survival-melee-hunter")) == 1 and select(2, X.guideFor("survival-hunter")) == 2)
+
+  -- Cambiar el idioma con la ventana abierta la redibuja (y los ítems del BiS también cambian).
+  GetLocale = function() return "enUS" end
+  B.cur.spec = "shadow-priest"; ns.db().settings.lang = "en"
+  ns.openTbc("rotacion", true)
+  assert(shown("line")[1].tag.text:find("Use", 1, true), shown("line")[1].tag.text)
+  SlashCmdList.REBIRTHTRACK("idioma es")
+  assert(shown("line")[1].tag.text:find("Usar", 1, true) and w.views.byKey.rotacion.fs.text == "Rotación", "pasa a castellano sin cerrarla")
+  local id, es = next(D.bisEs)
+  assert(B.item(id).name == es, "ítem del BiS en castellano")
+  ns.db().settings.lang = "en"
+  assert(B.item(id).name == ns.BIS.items[id][1], "y en inglés")
+  ns.db().settings.lang = "es"
+
+  -- El botón TBC abre un submenú con las tres vistas; elegir una lo cierra y abre la ventana ahí.
+  w:Hide()
+  local tile
+  for _, t in ipairs(RebirthTrackFrame and RebirthTrackFrame.meTiles or {}) do if t.label == "tlBis" then tile = t end end
+  assert(tile and tile.show(), "el botón TBC está en Forever")
+  tile.scripts.OnClick(tile)
+  local m = X.menu()
+  assert(tile.fs.text == "TBC" and m and m.shown and #m.rows == 3 and not w.shown, "abre el submenú, no la ventana")
+  assert(m.rows[2].name.text == "Talentos" and m.rows[3].name.text == "Rotación")
+  tile.scripts.OnClick(tile); assert(not m.shown, "otro clic lo cierra")
+  for i, v in ipairs({ "bis", "talentos", "rotacion" }) do
+    tile.scripts.OnClick(tile)
+    m.rows[i].scripts.OnClick(m.rows[i])
+    assert(not m.shown and w.shown and B.cur.view == v, "submenú: " .. v)
+  end
+  -- Sin los datos (los otros clientes) la ventana sigue siendo la del BiS.
+  ns.TBC = nil
+  B.cur.view = "talentos"; ns.refreshBis()
+  assert(w.bisBody.shown and not w.tbcBody.shown, "sin datos: solo BiS")
+  ns.TBC = D
+  B.cur.view = "bis"; w:Hide()
+  WOW_PROJECT_ID, UnitClass, GetLocale, ns.say, GameTooltip = saveProj, saveClass, saveLoc, saveSay, saveTip
+  ns.db().settings.lang = saveLang
+  print(("TBC OK: %d vistas, %d tooltips (%d pasos sin hechizo)"):format(drawn, hovered, plain))
 end
