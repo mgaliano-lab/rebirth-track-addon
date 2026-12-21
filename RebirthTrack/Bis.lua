@@ -10,9 +10,12 @@ ns = ns or {}
 local W, H = 460, 720
 local ROW_H = 52
 local SUB_H = 26 -- cada opción de la lista desplegada
+local WORN_H = 38 -- lo que llevás puesto, colgado debajo del BiS que reemplaza
 local TIERS = { "T0", "T0.5", "T1" }
 local PHASE = { T0 = "real", ["T0.5"] = "pre", T1 = "t1" } -- en qué lista de wowtbc se mira cada tier
 local SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet", "finger 1", "finger 2", "trinket 1", "trinket 2", "weapon", "off hand", "ranged" }
+-- El número de cada slot en el juego (GetInventoryItemLink).
+local INV = { head = 1, neck = 2, shoulder = 3, back = 15, chest = 5, wrist = 9, hands = 10, waist = 6, legs = 7, feet = 8, ["finger 1"] = 11, ["finger 2"] = 12, ["trinket 1"] = 13, ["trinket 2"] = 14, weapon = 16, ["off hand"] = 17, ranged = 18 }
 local CLASSES = { "warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "druid" }
 -- Rama de talentos (1, 2, 3) → spec de wowtbc. El druida feral arranca en DPS (el tanque se elige).
 local BY_TAB = {
@@ -52,6 +55,9 @@ local TEXTS = {
     opts = "%d opciones", optsTip = "Ver la lista de wowtbc: cada opción y cuánto se pierde frente al BiS.", lose = "%s%%", bisMark = "BiS", noDelta = "wowtbc no mide el % de esta spec (solo el orden).",
     ejClick = "Clic: abrir en la guía de mazmorras", ejNone = "No está en la guía de mazmorras: %s.", ejMissing = "No hay guía de mazmorras (instalá DungeonJournal).",
     djLook = "En DungeonJournal: %s.",
+    worn = "Lo tenés puesto", wornOpt = "Llevás esta opción en su lugar", wornOut = "Es lo que llevás hoy", wornNone = "No llevás nada en este lugar", worn2H = "Tu arma es de dos manos",
+    wornTag = "Puesto", outTag = "Fuera de la lista", sameTag = "Igual de bueno",
+    progBis = { "1 BiS puesta", "%d BiS puestas" }, progOpt = { "1 opción", "%d opciones" }, progRest = "%d por mejorar",
     tipHead = "BiS de tier · Rebirth Track", tipOpt = "Opción %d", tipMore = "y %d specs más",
     kind = { drop = "Botín", quest = "Misión", craft = "Profesión", rep = "Reputación", vendor = "Vendedor", unknown = "Sin dato" },
     horde = "Horda", alliance = "Alianza", chance = "%s%% de botín",
@@ -76,6 +82,9 @@ local TEXTS = {
     opts = "%d options", optsTip = "See wowtbc's list: every option and how much you lose against BiS.", lose = "%s%%", bisMark = "BiS", noDelta = "wowtbc doesn't measure the % for this spec (only the order).",
     ejClick = "Click: open in the Dungeon Journal", ejNone = "Not in the Dungeon Journal: %s.", ejMissing = "No Dungeon Journal (install DungeonJournal).",
     djLook = "In DungeonJournal: %s.",
+    worn = "Equipped", wornOpt = "You're wearing this option instead", wornOut = "What you're wearing now", wornNone = "Nothing equipped in this slot", worn2H = "Your weapon is two-handed",
+    wornTag = "Equipped", outTag = "Not on the list", sameTag = "Just as good",
+    progBis = { "1 BiS equipped", "%d BiS equipped" }, progOpt = { "1 option", "%d options" }, progRest = "%d to improve",
     tipHead = "Tier BiS · Rebirth Track", tipOpt = "Option %d", tipMore = "and %d more specs",
     kind = { drop = "Drop", quest = "Quest", craft = "Profession", rep = "Reputation", vendor = "Vendor", unknown = "No data" },
     horde = "Horde", alliance = "Alliance", chance = "%s%% drop chance",
@@ -395,6 +404,47 @@ phaseFor = function(tier)
   return realOn(tier) and "real" or "pre"
 end
 
+-- ── Lo que llevás puesto ─────────────────────────────────────────────────────────────────
+local function posIn(ids, id)
+  for a, x in ipairs(ids or {}) do if x == id then return a end end
+  return nil
+end
+local function wornIn(slot)
+  local link = GetInventoryItemLink and GetInventoryItemLink("player", INV[slot])
+  local id = link and tonumber(link:match("item:(%d+)"))
+  return id and { id = id, link = link, inv = INV[slot] } or nil
+end
+-- Qué hay en cada slot de la lista: { [slot] = { id, inv, link, pos } } (pos: el puesto en la lista de ese
+-- slot; 1 es el BiS y nil, fuera de la lista). Los anillos y los abalorios valen en cualquiera de sus dos
+-- lugares: se acomodan como mejor calcen (primero los BiS, después las opciones más altas).
+local function wornFor(ph)
+  local out = {}
+  for _, slot in ipairs(SLOTS) do out[slot] = wornIn(slot) end
+  local function score(k, w)
+    local a = w and posIn(ph[k], w.id)
+    return not a and 0 or (a == 1 and 1000 or 100 - a)
+  end
+  for _, k in ipairs({ 11, 13 }) do
+    local s1, s2 = SLOTS[k], SLOTS[k + 1]
+    local a, b = out[s1], out[s2]
+    if score(k, b) + score(k + 1, a) > score(k, a) + score(k + 1, b) then out[s1], out[s2] = b, a end
+  end
+  for k, slot in ipairs(SLOTS) do if out[slot] then out[slot].pos = posIn(ph[k], out[slot].id) end end
+  return out
+end
+-- Nombre, ícono y calidad de lo puesto: de los datos si está en ellos (en el idioma del addon); si no, del
+-- juego, que solo lo tiene en el suyo.
+local function wornInfo(w)
+  local it = item(w.id)
+  if it then return it.name, "Interface\\Icons\\" .. (it.icon or "INV_Misc_QuestionMark"), it.q end
+  local q = GetInventoryItemQuality and GetInventoryItemQuality("player", w.inv)
+  return w.link:match("%[(.-)%]") or ("item:" .. w.id), GetInventoryItemTexture and GetInventoryItemTexture("player", w.inv) or nil, q or 1
+end
+local function twoHanded(w)
+  local info = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  return w and info and select(4, info(w.id)) == "INVTYPE_2HWEAPON" or false
+end
+
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────
 local win, rows = nil, {}
 local cur = { spec = nil, auto = true, open = {}, view = "bis" } -- open[slot]: la lista de ese slot desplegada; view: bis, talentos o rotacion
@@ -431,6 +481,12 @@ local function row(i)
   r.more:SetPoint("BOTTOMRIGHT", -10, 5)
   r.tag = U.pill(r); r.tag:SetPoint("TOPRIGHT", -10, -5)
   r.glow = U.tex(r, "BACKGROUND", U.C.gold, 0.07); r.glow:SetAllPoints(r)
+  -- Lo tenés puesto: la fila en verde, con una barra a la izquierda y un tilde en el ícono.
+  r.wornT = U.tex(r, "BACKGROUND", U.C.green, 0.13); r.wornT:SetAllPoints(r)
+  r.bar = U.tex(r, "ARTWORK", U.C.green); r.bar:SetWidth(3); r.bar:SetPoint("TOPLEFT", 0, 0); r.bar:SetPoint("BOTTOMLEFT", 0, 0)
+  r.tick = r.icon:CreateTexture(nil, "OVERLAY"); r.tick:SetSize(20, 20); r.tick:SetPoint("BOTTOMRIGHT", 7, -7)
+  r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+  r.worn = U.pill(r)
   -- Clic en la fila o en un ícono: ese ítem en la guía de mazmorras (si cae de una mazmorra o banda).
   local function jump(self) if self.ej then openJournal(self.ej, self) end end
   r:SetScript("OnClick", jump)
@@ -455,6 +511,9 @@ local function sub(i)
   r.name = U.font(r, "GameFontHighlightSmall", U.C.text, "LEFT"); r.name:SetPoint("LEFT", 76, 0); r.name:SetWidth(W - 150)
   if r.name.SetWordWrap then r.name:SetWordWrap(false) end
   r.delta = U.font(r, "GameFontHighlightSmall", U.C.text, "RIGHT"); r.delta:SetPoint("RIGHT", -12, 0); r.delta:SetWidth(56)
+  r.glow = U.tex(r, "BORDER", U.C.gold, 0.12); r.glow:SetAllPoints(r)
+  r.bar = U.tex(r, "ARTWORK", U.C.gold); r.bar:SetWidth(3); r.bar:SetPoint("TOPLEFT", 0, 0); r.bar:SetPoint("BOTTOMLEFT", 0, 0)
+  r.worn = U.pill(r); r.worn:SetPoint("RIGHT", -72, 0)
   local function jump(self) if self.ej then openJournal(self.ej, self) end end
   r:SetScript("OnClick", jump); r.icon:SetScript("OnClick", jump)
   r:SetScript("OnEnter", function(self)
@@ -472,10 +531,90 @@ local function sub(i)
   subs[i] = r
   return r
 end
+-- Lo que llevás en lugar del BiS, colgado de su fila con un codo.
+local worns = {}
+local function wornRow(i)
+  if worns[i] then return worns[i] end
+  local U = ns.ui
+  local r = CreateFrame("Button", nil, win.child)
+  r:SetPoint("RIGHT", win.child, "RIGHT", 0, 0)
+  r.elbowV = U.tex(r, "ARTWORK", U.C.line); r.elbowV:SetWidth(2); r.elbowV:SetPoint("TOPLEFT", 25, 2)
+  r.elbowH = U.tex(r, "ARTWORK", U.C.line); r.elbowH:SetSize(16, 2); r.elbowH:SetPoint("TOPLEFT", r.elbowV, "BOTTOMLEFT", 0, 0)
+  r.box = CreateFrame("Frame", nil, r); r.box:SetPoint("TOPLEFT", 46, 0); r.box:SetPoint("BOTTOMRIGHT", -10, 5)
+  r.bgT = U.fill(r.box, U.C.gold, 0.12)
+  r.icon = U.icon(r, 24); r.icon:SetPoint("LEFT", r.box, "LEFT", 5, 0)
+  r.cap = U.font(r.box, "GameFontHighlightSmall", U.C.muted, "LEFT")
+  r.name = U.font(r.box, "GameFontHighlightSmall", U.C.text, "LEFT"); r.name:SetPoint("BOTTOMLEFT", 36, 3); r.name:SetWidth(W - 200)
+  if r.name.SetWordWrap then r.name:SetWordWrap(false); r.cap:SetWordWrap(false) end
+  r.tag = U.pill(r.box); r.tag:SetPoint("RIGHT", -8, 0)
+  -- El tooltip de la pieza puesta de verdad, con sus encantamientos.
+  local function tip(self)
+    if not r.inv then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if GameTooltip.SetInventoryItem then GameTooltip:SetInventoryItem("player", r.inv) elseif GameTooltip.SetItemByID then GameTooltip:SetItemByID(r.id) end
+    GameTooltip:Show()
+  end
+  r:SetScript("OnEnter", tip); r.icon:SetScript("OnEnter", tip)
+  r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  worns[i] = r
+  return r
+end
 local function fmtDelta(x)
   x = tonumber(x) or 0
   local s = (x == math.floor(x)) and tostring(math.floor(x)) or tostring(x)
   return s
+end
+-- `w`: lo puesto en el slot (nil: nada); `dl`: el % de esa opción (nil en los sanadores). Devuelve el alto.
+local function fillWorn(r, w, dl, twoHand)
+  local U = ns.ui
+  local opt = w and w.pos
+  local c = opt and U.C.gold or U.C.muted
+  local h = w and WORN_H or 26
+  r.inv, r.id, r.state = w and w.inv, w and w.id, (opt and "opt") or (w and "out") or "none"
+  r:SetHeight(h); r.elbowV:SetHeight(math.floor(h / 2))
+  for _, t in ipairs({ r.elbowV, r.elbowH }) do if t.SetVertexColor then t:SetVertexColor(c[1], c[2], c[3], opt and 1 or 0.6) end end
+  if r.bgT.SetVertexColor then r.bgT:SetVertexColor(c[1], c[2], c[3], opt and 0.12 or 0.07) end
+  r.icon:SetShown(w ~= nil); r.name:SetShown(w ~= nil); r.tag:SetShown(w ~= nil)
+  r.cap:ClearAllPoints()
+  if not w then
+    r.cap:SetPoint("LEFT", 8, 0); r.cap:SetText(twoHand and T("worn2H") or T("wornNone"))
+    return h
+  end
+  local name, tex, q = wornInfo(w)
+  local qc = qcolor(q)
+  r.icon:SetItem(w.id, nil, tex); r.icon.edgeT:SetColor(qc[1], qc[2], qc[3], 1)
+  r.cap:SetPoint("TOPLEFT", 36, -4); r.cap:SetText(opt and T("wornOpt") or T("wornOut"))
+  r.name:SetText("|cff" .. hex(qc) .. name .. "|r")
+  dl = tonumber(dl)
+  if not opt then r.tag:Set(T("outTag"), "closed")
+  elseif not dl then r.tag:Set(T("tipOpt"):format(opt - 1), "pend")
+  elseif dl == 0 then r.tag:Set(T("sameTag"), "ok")
+  else r.tag:Set((dl > 0 and "+" or "") .. T("lose"):format(fmtDelta(dl)), dl > 0 and "ok" or "pend") end
+  return h
+end
+-- El resumen de arriba: cuántas BiS y opciones llevás, y una barra con un tramo por slot.
+local function drawProgress(states)
+  local U = ns.ui
+  local n = states and #states or 0
+  local w = n > 0 and math.floor((W - 24 - (n - 1) * 3) / n) or 1
+  for i, t in ipairs(win.prog) do
+    local s = states and states[i]
+    t:SetShown(s ~= nil)
+    if s then
+      local c = (s == "bis" and U.C.green) or (s == "opt" and U.C.gold) or (s == "out" and U.C.muted) or U.C.line
+      t:SetWidth(w); t:ClearAllPoints(); t:SetPoint("TOPLEFT", 12 + (i - 1) * (w + 3), win.progY)
+      if t.SetVertexColor then t:SetVertexColor(c[1], c[2], c[3], 1) end
+    end
+  end
+  win.progHot:SetShown(states ~= nil)
+  if not states then return end
+  local bis, opt = 0, 0
+  for _, s in ipairs(states) do if s == "bis" then bis = bis + 1 elseif s == "opt" then opt = opt + 1 end end
+  local function num(key, x) local t = T(key); return x == 1 and t[1] or t[2]:format(x) end
+  local text = "|cff" .. U.HEX.green .. num("progBis", bis) .. "|r · |cff" .. U.HEX.gold .. num("progOpt", opt) .. "|r"
+  local rest = n - bis - opt
+  if rest > 0 then text = text .. " · |cff" .. U.HEX.muted .. T("progRest"):format(rest) .. "|r" end
+  win.summary:SetText(text)
 end
 
 -- Nombre de la spec: los datos traen «feral dps» / «beast mastery» (con espacio) y los textos van con guion.
@@ -557,7 +696,13 @@ function ns.refreshBis()
   -- Lista slot por slot; la de cada slot se despliega con todas las opciones de wowtbc.
   for _, r in ipairs(rows) do r:Hide() end
   for _, r in ipairs(subs) do r:Hide() end
+  for _, r in ipairs(worns) do r:Hide() end
   local ph = spec[phaseFor(tier)] or {}
+  -- Lo que llevás puesto solo tiene sentido mirando tu clase.
+  local _, token = UnitClass("player")
+  local worn = token and spec.cls == token:lower() and wornFor(ph) or nil
+  local states, nw, has = worn and {} or nil, 0, {}
+  for slot, w in pairs(worn or {}) do local g = slot:match("^%a+"); has[(g == "finger" or g == "trinket") and (g .. w.id) or (slot .. w.id)] = true end
   local i, n, y = 0, 0, 0
   for k, slot in ipairs(SLOTS) do
     local ids = ph[k] or {}
@@ -585,6 +730,27 @@ function ns.refreshBis()
       r.glow:SetShown(mine)
       r.tag:SetShown(mine)
       if mine then r.tag:Set(tier, "pend") end
+      local w = worn and worn[slot]
+      local on = w and w.pos == 1 or false
+      if on then r.glow:Hide() end
+      r.wornT:SetShown(on); r.bar:SetShown(on); r.tick:SetShown(on); r.worn:SetShown(on)
+      if on then
+        r.worn:Set((U.ICON.check or "") .. " " .. T("worn"), "ok")
+        r.worn:ClearAllPoints()
+        if mine then r.worn:SetPoint("RIGHT", r.tag, "LEFT", -5, 0) else r.worn:SetPoint("TOPRIGHT", -10, -5) end
+      end
+      r.name:SetWidth(on and (W - (mine and 240 or 195)) or (W - 160))
+      if worn then
+        states[#states + 1] = on and "bis" or (w and (w.pos and "opt" or "out")) or "none"
+        if not on then
+          nw = nw + 1
+          local o = wornRow(nw)
+          o:ClearAllPoints(); o:SetPoint("TOPLEFT", 0, -y); o:SetPoint("RIGHT", win.child, "RIGHT", 0, 0)
+          y = y + fillWorn(o, w, w and w.pos and deltas[w.pos], slot == "off hand" and twoHanded(worn.weapon))
+          o.slot = slot
+          o:Show()
+        end
+      end
       local open = cur.open[slot]
       local others = #ids - 1
       r.more:SetShown(others > 0)
@@ -615,6 +781,10 @@ function ns.refreshBis()
               o.delta:SetText("|cff" .. col .. T("lose"):format(fmtDelta(dl)) .. "|r")
             end
             o.deltaValue = dl
+            local using = has[(slot:match("^finger") or slot:match("^trinket") or slot) .. ai.id] or false
+            o.glow:SetShown(using); o.bar:SetShown(using); o.worn:SetShown(using)
+            if using then o.worn:Set(T("wornTag"), "pend") end
+            o.name:SetWidth(using and (W - 225) or (W - 150))
             local adrop = how(ai) == "drop" and journalAvailable()
             o.ej = adrop and ai or nil
             o.icon.ej = o.ej
@@ -626,6 +796,8 @@ function ns.refreshBis()
     end
   end
   win.child:SetHeight(math.max(1, y))
+  win.progHot.tip = win.summary:GetText()
+  drawProgress(states)
   win.web.tip = T("tipWeb")
   win.web:SetText("https://rebirthknights.fun/tbc/bis?spec=" .. spec.key .. "&tier=" .. tier)
   if win.web.SetCursorPosition then win.web:SetCursorPosition(0) end
@@ -717,6 +889,13 @@ local function create()
   win.summary = U.font(win.bisBody, "GameFontHighlightSmall", U.C.text, "LEFT")
   win.summary:SetPoint("TOPLEFT", 12, y - 6); win.summary:SetPoint("RIGHT", -12, 0)
   if win.summary.SetWordWrap then win.summary:SetWordWrap(true) end
+  -- Con tu clase, ahí van lo que llevás puesto y su barra; el resumen del set queda en el tooltip.
+  win.prog, win.progY = {}, y - 23
+  for i = 1, #SLOTS do local t = U.tex(win.bisBody, "ARTWORK", U.C.line); t:SetHeight(4); win.prog[i] = t end
+  win.progHot = CreateFrame("Button", nil, win.bisBody)
+  win.progHot:SetPoint("TOPLEFT", 12, y); win.progHot:SetPoint("RIGHT", -12, 0); win.progHot:SetHeight(32)
+  win.progHot:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(self.tip or "", 1, 1, 1, true); GameTooltip:Show() end)
+  win.progHot:SetScript("OnLeave", function() GameTooltip:Hide() end)
   y = y - 32
   U.hline(win.bisBody, y)
   -- La lista.
@@ -900,8 +1079,16 @@ end
 do
   local f = CreateFrame("Frame")
   f:RegisterEvent("PLAYER_LOGIN")
-  f:SetScript("OnEvent", function() pcall(hookTooltips) end)
+  f:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+  -- Cambiar de equipo redibuja la lista (una sola vez, aunque se cambie un conjunto entero).
+  local pending = false
+  f:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGIN" then pcall(hookTooltips); return end
+    if pending or not (win and win:IsShown() and cur.view == "bis") then return end
+    pending = true
+    C_Timer.After(0.2, function() pending = false; ns.refreshBis() end)
+  end)
 end
 
 -- Para las pruebas.
-ns._bis = { openJournal = openJournal, ejFind = ejFind, resetJournal = function() ejCache = nil end, window = function() return win end, rows = function() return rows end, subs = function() return subs end, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur, phaseFor = function(t) return phaseFor(t) end, realOn = realOn, state = state, tooltipLines = tooltipLines, addTooltip = addTooltip, hookTooltips = hookTooltips, resetHook = function() tipHooked = false end, resetTipCache = function() mineCache.at = -100 end }
+ns._bis = { openJournal = openJournal, ejFind = ejFind, resetJournal = function() ejCache = nil end, window = function() return win end, rows = function() return rows end, subs = function() return subs end, worns = function() return worns end, wornFor = wornFor, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur, phaseFor = function(t) return phaseFor(t) end, realOn = realOn, state = state, tooltipLines = tooltipLines, addTooltip = addTooltip, hookTooltips = hookTooltips, resetHook = function() tipHooked = false end, resetTipCache = function() mineCache.at = -100 end }

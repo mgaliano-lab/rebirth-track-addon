@@ -13,6 +13,26 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.29.0] - 2026-12-21
+
+### Para todos
+
+- La lista de BiS (WoW Forever) ahora muestra **lo que llevás puesto**: si ya tenés el BiS, la fila
+  sale en verde con «Lo tenés puesto»; si llevás una de las opciones, aparece debajo del BiS que
+  reemplaza, con lo que se pierde. También avisa si lo que llevás no está en la lista o si no tenés
+  nada en ese lugar.
+- Arriba de la lista, un resumen con una barra: cuántas BiS y cuántas opciones llevás.
+- Al abrir las opciones de un lugar, la que llevás queda marcada como «Puesto». La lista se
+  actualiza sola al cambiar de equipo.
+
+### Técnico
+
+- `Bis.lua`: `wornFor(lista)` cruza `GetInventoryItemLink` con la lista que se ve, por ID. Los anillos
+  y los abalorios se asignan al lugar donde mejor calzan. Solo se muestra mirando tu clase.
+- `PLAYER_EQUIPMENT_CHANGED` redibuja la ventana si está abierta en el BiS, agrupado a 0,2 s.
+- El nombre de una pieza que no está en los datos sale del link del juego, en el idioma del cliente.
+- Mirando tu clase, el resumen del set pasa al tooltip de la barra.
+
 ## [0.28.0] - 2026-12-21
 
 ### Para todos
