@@ -13,6 +13,32 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.28.0] - 2026-12-21
+
+### Para todos
+
+- En WoW Forever, el botón «BiS» ahora es **«TBC»** y abre un submenú con tres partes: **BiS**,
+  **Talentos** y **Rotación**, para cada clase y spec según las guías de wowtbc.
+- **Talentos**: la build de raid y la de subir de nivel sobre los tres árboles, con el orden en que
+  se ponen los puntos (`/rt talentos`).
+- **Rotación**: qué usar y en qué orden, qué cambia en Forever, las habilidades nuevas y los
+  consumibles para la raid, con la opción más barata (`/rt rotacion`).
+- Al pasar el mouse por un talento, un hechizo o un consumible se ve qué hace. Todo sale en el idioma
+  que elegiste en el addon, aunque tu juego esté en otro. Los ítems del BiS también muestran su
+  nombre en español, si el juego lo tiene.
+
+### Técnico
+
+- `Tbc.lua` dibuja Talentos y Rotación dentro de la ventana de `Bis.lua` (`ns.tbcTabs`, `tbcCreate`,
+  `tbcDraw`), con piezas que se reusan entre specs. `ns.openTbc(vista)` abre o cambia de vista.
+- `TbcData.lua` (`ns.TBC`) lo genera `raidtrack/scripts/gen-tbc-guides.mjs --lua`: IDs, nombres y
+  textos en español e inglés, y `bisEs` con los nombres en español de los ítems del BiS. Solo lo
+  cargan los `.toc` de Forever.
+- El tooltip del juego (`SetSpellByID` / `SetItemByID`) se usa solo si `GetLocale()` está en el idioma
+  del addon; si no, uno propio. En los talentos de varios rangos siempre es propio, porque el del
+  juego muestra el primer rango y no el de la build.
+- Cambiar el idioma redibuja la ventana abierta (`ns.tbcLang`). El link de la web pasa a `/tbc/<vista>`.
+
 ## [0.27.0] - 2026-12-19
 
 ### Para todos

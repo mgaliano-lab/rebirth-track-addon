@@ -3,10 +3,11 @@
 -- por slot, qué piezas son del set del tier elegido (T0, T0.5 o T1) y cómo se consigue cada ítem.
 -- Arranca con tu clase y la rama donde tenés más puntos de talento; después se elige cualquier otra.
 -- Los datos vienen de BisData.lua (lo genera el sitio desde wowtbc, ns.BIS).
+-- La misma ventana tiene arriba las otras dos vistas de TBC, Talentos y Rotación: las dibuja Tbc.lua.
 local ADDON, ns = ...
 ns = ns or {}
 
-local W, H = 460, 660
+local W, H = 460, 720
 local ROW_H = 52
 local SUB_H = 26 -- cada opción de la lista desplegada
 local TIERS = { "T0", "T0.5", "T1" }
@@ -36,6 +37,7 @@ local SPEC_ICON = {
   ["affliction-warlock"] = "Spell_Shadow_DeathCoil", ["demonology-warlock"] = "Spell_Shadow_Metamorphosis", ["destruction-warlock"] = "Spell_Shadow_RainOfFire",
   ["balance-druid"] = "Spell_Nature_StarFall", ["feral-dps-druid"] = "Ability_Druid_CatForm", ["feral-tank-druid"] = "Ability_Racial_BearForm", ["restoration-druid"] = "Spell_Nature_HealingTouch",
 }
+ns.specIcon = function(key) return SPEC_ICON[key] end
 local PROFS = { alchemy = 1, blacksmithing = 1, enchanting = 1, engineering = 1, tailoring = 1, leatherworking = 1, jewelcrafting = 1 }
 
 local TEXTS = {
@@ -107,7 +109,8 @@ end
 local function item(id)
   local it = id and ns.BIS and ns.BIS.items[id]
   if not it then return nil end
-  return { id = id, name = it[1], icon = it[2], q = it[3] or 1, s = it[4], st = it[5], dc = it[6], set = it[7], tier = it[8], ilvl = it[9] }
+  local es = ns.lang and ns.lang() ~= "en" and ns.TBC and ns.TBC.bisEs[id] -- wowtbc los da en inglés
+  return { id = id, name = es or it[1], icon = it[2], q = it[3] or 1, s = it[4], st = it[5], dc = it[6], set = it[7], tier = it[8], ilvl = it[9] }
 end
 
 -- Cómo se consigue (las mismas reglas que bisHow en el sitio).
@@ -394,7 +397,7 @@ end
 
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────
 local win, rows = nil, {}
-local cur = { spec = nil, auto = true, open = {} } -- open[slot]: la lista de ese slot desplegada
+local cur = { spec = nil, auto = true, open = {}, view = "bis" } -- open[slot]: la lista de ese slot desplegada; view: bis, talentos o rotacion
 
 local function classTexture(tex, cls)
   local tc = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[cls:upper()]
@@ -490,7 +493,9 @@ function ns.refreshBis()
   if not spec then return end
   cur.spec = spec.key
   local cc = U.classColor(spec.cls:upper())
-  win.title:SetText(T("title"))
+  local view = ns.TBC and cur.view or "bis"
+  win.title:SetText(ns.TBC and ns.tbcText("title") or T("title"))
+  win.views:Update(view)
   -- Tarjeta de la spec.
   win.heroIcon:SetTexture("Interface\\Icons\\" .. (SPEC_ICON[spec.key] or "INV_Misc_QuestionMark"))
   win.heroEdge:SetColor(cc[1], cc[2], cc[3], 1)
@@ -522,6 +527,17 @@ function ns.refreshBis()
       if b.ic.SetDesaturated then b.ic:SetDesaturated(s.key ~= spec.key) end
       b:ClearAllPoints(); b:SetPoint("TOPLEFT", win, "TOPLEFT", 12 + (i - 1) * (bw + 6), win.specY)
     end
+  end
+  win.heroCount:SetShown(view == "bis")
+  win.bisBody:SetShown(view == "bis")
+  win.tbcBody:SetShown(view ~= "bis")
+  win.webLabel:SetText(T("web"))
+  if view ~= "bis" then
+    local extra = ns.tbcDraw(view, spec.key)
+    win.web.tip = ns.tbcText("tipWeb")
+    win.web:SetText("https://rebirthknights.fun/tbc/" .. view .. "?spec=" .. spec.key .. extra)
+    if win.web.SetCursorPosition then win.web:SetCursorPosition(0) end
+    return
   end
   -- Tiers con cuántas piezas BiS de cada uno.
   local cnt = {}
@@ -610,9 +626,8 @@ function ns.refreshBis()
     end
   end
   win.child:SetHeight(math.max(1, y))
-  win.webLabel:SetText(T("web"))
   win.web.tip = T("tipWeb")
-  win.web:SetText("https://rebirthknights.fun/bis?spec=" .. spec.key .. "&tier=" .. tier)
+  win.web:SetText("https://rebirthknights.fun/tbc/bis?spec=" .. spec.key .. "&tier=" .. tier)
   if win.web.SetCursorPosition then win.web:SetCursorPosition(0) end
 end
 
@@ -630,7 +645,8 @@ local function create()
   local U = ns.ui
   win = U.window("RebirthTrackBisFrame", W, H, T("title"), { point = { "CENTER", 0, 0 } })
   U.scalable(win, "bis")
-  local y = win.top - 10
+  win.views = ns.tbcTabs(win, win.top, W, function(key) if ns.TBC then cur.view = key; ns.refreshBis() end end)
+  local y = win.top - 46
   -- Tarjeta: ícono grande de la spec, nombre en el color de la clase y cuántas piezas del tier.
   local hero = CreateFrame("Frame", nil, win)
   hero:SetPoint("TOPLEFT", 12, y); hero:SetPoint("TOPRIGHT", -12, y); hero:SetHeight(60)
@@ -681,10 +697,15 @@ local function create()
     win.specBtns[i] = b
   end
   y = y - 38
+  -- Lo propio del BiS va en su marco: se esconde entero al pasar a Talentos o Rotación.
+  local ft = U.footer(win, 36)
+  win.tbcBody = ns.tbcCreate(win, ft, y, W)
+  win.bisBody = CreateFrame("Frame", nil, win)
+  win.bisBody:SetPoint("TOPLEFT", 0, 0); win.bisBody:SetPoint("BOTTOMRIGHT", 0, 0)
   -- T0 / T0.5 / T1.
   local list = {}
   for _, t in ipairs(TIERS) do list[#list + 1] = { t, t } end
-  win.tabs = U.tabs(win, y, list, function(key) state().tier = key; ns.refreshBis() end)
+  win.tabs = U.tabs(win.bisBody, y, list, function(key) state().tier = key; ns.refreshBis() end)
   -- Modo realista, a la derecha de los tiers.
   win.real = U.button(win.tabs, "", nil, function()
     local tier = state().tier or "T0.5"
@@ -693,14 +714,13 @@ local function create()
   end, { h = 22 })
   win.real:SetPoint("RIGHT", -8, 0)
   y = y - 30
-  win.summary = U.font(win, "GameFontHighlightSmall", U.C.text, "LEFT")
+  win.summary = U.font(win.bisBody, "GameFontHighlightSmall", U.C.text, "LEFT")
   win.summary:SetPoint("TOPLEFT", 12, y - 6); win.summary:SetPoint("RIGHT", -12, 0)
   if win.summary.SetWordWrap then win.summary:SetWordWrap(true) end
   y = y - 32
-  U.hline(win, y)
+  U.hline(win.bisBody, y)
   -- La lista.
-  local ft = U.footer(win, 36)
-  local scroll = CreateFrame("ScrollFrame", "RebirthTrackBisScroll", win)
+  local scroll = CreateFrame("ScrollFrame", "RebirthTrackBisScroll", win.bisBody)
   scroll:SetPoint("TOPLEFT", 1, y - 1); scroll:SetPoint("BOTTOMRIGHT", ft, "TOPRIGHT", 0, 0)
   win.child = CreateFrame("Frame", nil, scroll); win.child:SetSize(W - 2, 1)
   scroll:SetScrollChild(win.child)
@@ -722,7 +742,20 @@ local function create()
   win:SetScript("OnShow", ns.refreshBis)
 end
 
--- /rt bis y el botón de la ventana del addon: abre (con tu spec) o cierra.
+-- /rt bis, /rt talentos, /rt rotacion y el submenú TBC: abre esa vista (con tu spec); si ya está a la
+-- vista, la cierra (`stay`: no la cierra).
+function ns.openTbc(view, stay)
+  if win and win:IsShown() and ns.TBC and (cur.view ~= view or stay) then
+    cur.view = view; ns.refreshBis()
+    if win.Raise then win:Raise() end
+    return
+  end
+  if not (win and win:IsShown()) then
+    if view ~= "bis" and isForever() and not ns.TBC then (ns.say or print)(ns.tbcText("noData")); return end
+    cur.view = view
+  end
+  ns.openBis()
+end
 function ns.openBis(arg)
   local say = ns.say or print
   if arg == "diag" then -- /rt bis diag: qué spec detecta y con qué
