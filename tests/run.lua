@@ -4346,3 +4346,96 @@ do
   B.resetHook(); B.resetTipCache()
   print("tooltip liviano OK (" .. n .. " búsquedas en 20 redibujados)")
 end
+
+-- Mayús+clic en cualquier cosa de TBC o del BiS: su enlace al chat (ítems, talentos, hechizos de la
+-- rotación, recetas y misiones de la sintonización); sin Mayús, el clic hace lo de siempre.
+do
+  local B, X = ns._bis, ns._tbc
+  local function shown(kind)
+    local out = {}
+    for _, o in ipairs(X.pools[kind] or {}) do if o.shown then out[#out + 1] = o end end
+    return out
+  end
+  local sent, shift = {}, false
+  local keep = { ChatEdit_InsertLink, IsModifiedClick, GetItemInfo, GetSpellLink, C_QuestLog, ChatFrame_OpenChat, C_Item, GetLocale, WOW_PROJECT_ID, UnitClass, ns.say, GameTooltip, ns.myProfessionRanks }
+  WOW_PROJECT_ID, ns.say = 18, function() end
+  UnitClass = function() return "Sacerdote", "PRIEST" end
+  ns.myProfessionRanks = function() return {} end
+  GameTooltip = setmetatable({}, { __index = function() return function() end end })
+  C_Item = nil
+  ChatEdit_InsertLink = function(l) sent[#sent + 1] = l; return true end
+  IsModifiedClick = function(k) return k == "CHATLINK" and shift end
+  GetItemInfo = function(id) id = tonumber(id); return "Ítem " .. id, "|cffa335ee|Hitem:" .. id .. "::::::::60:::::|h[Ítem " .. id .. "]|h|r" end
+  GetSpellLink = function(id) return "|cff71d5ff|Hspell:" .. id .. "|h[Hechizo " .. id .. "]|h|r" end
+  C_QuestLog = { GetTitleForQuestID = function(id) return id == 4182 and "Dragonkin Menace" or nil end }
+  local function shiftClick(o, which)
+    shift = true; local before = #sent
+    if which == "box" then o.box.scripts.OnClick(o.box) else o.scripts.OnClick(o) end
+    shift = false
+    return #sent > before and sent[#sent] or nil
+  end
+  ns.db().settings.lang = "es"; GetLocale = function() return "esMX" end
+  B.cur.spec, B.cur.auto = "shadow-priest", false
+  local n = {}
+  -- Talentos: el orden y las celdas del árbol (sin Mayús, la celda se elige como siempre).
+  ns.openTbc("talentos", true)
+  -- El orden de talentos está en las builds para subir de nivel (fuego: la 3).
+  B.cur.spec, B.cur.auto = "fire-mage", false; ns.refreshBis()
+  X.cur.build = 3; ns.refreshBis()
+  local r = shown("line")[1]
+  assert(r and r.share and r.share[1] == "spell", "fila del orden de talentos")
+  assert(shiftClick(r):find("|Hspell:" .. r.share[2] .. "|h", 1, true), "talento al chat")
+  assert(shiftClick(r, "box"):find("|Hspell:", 1, true), "también desde el ícono")
+  local cell
+  for _, f in ipairs(shown("tree")) do for _, c in ipairs(f.cells) do if c.shown and c.talent and c.talent.id then cell = c end end end
+  assert(cell, "una celda con talento")
+  assert(shiftClick(cell):find("|Hspell:" .. cell.talent.id .. "|h", 1, true), "celda del árbol al chat")
+  local before = #sent
+  cell.scripts.OnClick(cell)
+  assert(#sent == before and X.cur.sel == cell.index, "sin Mayús elige el talento y no manda nada")
+  n.talent = true
+  -- Rotación: los pasos con hechizo y los consumibles.
+  B.cur.spec = "shadow-priest"
+  ns.openTbc("rotacion", true)
+  for _, o in ipairs(shown("line")) do
+    if o.share and o.share[1] == "spell" and not n.spell then n.spell = assert(shiftClick(o):find("|Hspell:" .. o.share[2] .. "|h", 1, true), "paso al chat") end
+    if o.itemID and not n.cons then n.cons = assert(shiftClick(o):find("|Hitem:" .. o.itemID .. ":", 1, true), "consumible al chat") end
+  end
+  -- Botín.
+  ns.openTbc("botin", true)
+  for _, o in ipairs(shown("line")) do
+    if o.itemID and not n.loot then n.loot = assert(shiftClick(o):find("|Hitem:" .. o.itemID .. ":", 1, true), "botín al chat") end
+  end
+  -- Profesiones: el ítem que fabrica o, si no fabrica nada (encantamientos), la receta.
+  ns.openTbc("profesiones", true)
+  X.cur.prof, X.cur.cat = "enchanting", 0; ns.refreshBis()
+  for _, o in ipairs(shown("line")) do
+    if o.itemID and not n.craft then n.craft = assert(shiftClick(o):find("|Hitem:" .. o.itemID .. ":", 1, true), "lo que fabrica al chat") end
+    if not o.itemID and o.recipe and not n.recipe then n.recipe = assert(shiftClick(o):find("|Hspell:" .. o.recipe .. "|h", 1, true), "la receta al chat") end
+  end
+  -- Sintonización: la misión de cada paso, con el nombre del cliente si lo sabe y si no el del addon.
+  ns.openTbc("attune", true)
+  local steps = shown("line")
+  local l1 = shiftClick(steps[1])
+  assert(l1 == "|cffffff00|Hquest:4182:-1|h[Dragonkin Menace]|h|r", tostring(l1))
+  local l2 = shiftClick(steps[2])
+  assert(l2 and l2:find("|Hquest:4183:-1|h[Los verdaderos maestros]|h", 1, true), "sin el nombre del cliente, el del paso: " .. tostring(l2))
+  n.quest = true
+  -- BiS: la fila y el ícono.
+  ns.openTbc("bis", true)
+  local row
+  for _, x in ipairs(B.rows()) do if x.shown and x.icon.id then row = x; break end end
+  shift = true; local b0 = #sent; row.scripts.OnClick(row); row.icon.scripts.OnClick(row.icon); shift = false
+  assert(#sent == b0 + 2 and sent[#sent]:find("|Hitem:" .. row.icon.id .. ":", 1, true), "BiS al chat")
+  n.bis = true
+  -- Sin la caja del chat abierta, la abre con el enlace.
+  local opened
+  ChatEdit_InsertLink = function() return false end
+  ChatFrame_OpenChat = function(l) opened = l end
+  shiftClick(row)
+  assert(opened and opened:find("|Hitem:", 1, true), "abre el chat con el enlace")
+  for _, k in ipairs({ "talent", "spell", "cons", "loot", "craft", "recipe", "quest", "bis" }) do assert(n[k], "faltó probar: " .. k) end
+  B.cur.view = "bis"; if B.window() then B.window():Hide() end
+  ChatEdit_InsertLink, IsModifiedClick, GetItemInfo, GetSpellLink, C_QuestLog, ChatFrame_OpenChat, C_Item, GetLocale, WOW_PROJECT_ID, UnitClass, ns.say, GameTooltip, ns.myProfessionRanks = table.unpack(keep, 1, 13)
+  print("enlaces al chat OK (" .. #sent .. " enlaces)")
+end

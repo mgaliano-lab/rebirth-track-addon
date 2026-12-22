@@ -275,9 +275,15 @@ local function line(size, tip)
     b:SetScript("OnLeave", function(self) if self.hl.SetVertexColor then self.hl:SetVertexColor(U.C.hover[1], U.C.hover[2], U.C.hover[3], 0) end; GameTooltip:Hide() end)
     b.box:SetScript("OnEnter", function(self) local f = b.iconTip or b.tip; if f then f(self) end end)
     b.box:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Mayús+clic: lo que muestra la fila al chat (r.share = { tipo, id, nombre }; con ítem, el ítem).
+    local function share(row)
+      local sh = row.share or (row.itemID and { "item", row.itemID })
+      if sh then U.share(sh[1], sh[2], sh[3], sh[4]) end
+    end
+    b:SetScript("OnClick", share); b.box:SetScript("OnClick", function() share(b) end)
     return b
   end)
-  r.tip, r.iconTip, r.itemID = tip, nil, nil
+  r.tip, r.iconTip, r.itemID, r.share = tip, nil, nil, nil
   r.n:SetText(""); r.tag:SetText("")
   r.box:SetSize(size, size); r.box:ClearAllPoints()
   r.edgeT:SetColor(U.C.line[1], U.C.line[2], U.C.line[3], 1)
@@ -315,7 +321,8 @@ local function treeCell(f, n)
   b.edgeT = U.edge(b, U.C.line, 1, "OVERLAY")
   b.rank = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall"); b.rank:SetPoint("BOTTOMRIGHT", -2, 2)
   local function see(self) cur.sel = self.index; showSel(); talentTip(self, self.talent, self.points) end
-  b:SetScript("OnEnter", see); b:SetScript("OnClick", see)
+  b:SetScript("OnEnter", see)
+  b:SetScript("OnClick", function(self) if not (self.talent and U.share("spell", self.talent.id)) then see(self) end end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   f.cells[n] = b
   return b
@@ -416,6 +423,7 @@ local function drawTalents(g, y)
     for _, p in ipairs(b.path) do
       local x, rank = list[p[1]], p[4]
       local r = line(22, function(self) talentTip(self, x, rank) end)
+      r.share = x.id and { "spell", x.id } or nil
       r:SetHeight(28); r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("RIGHT", child, "RIGHT", -PAD, 0)
       r.n:SetPoint("LEFT", 0, 0); r.n:SetWidth(46)
       r.n:SetText(p[2] == p[3] and tostring(p[2]) or (p[2] .. "-" .. p[3]))
@@ -439,6 +447,7 @@ local function drawRotation(g, y)
     local main = mainSkill(g.cls, s)
     local r = line(30, function(self) skillsTip(self, list) end)
     r.iconTip = main and function(self) skillsTip(self, { main }) end or nil
+    r.share = main and main.id and { "spell", main.id } or nil
     r.n:SetPoint("LEFT", 0, 0); r.n:SetWidth(18); r.n:SetText(tostring(i))
     r.box:SetPoint("LEFT", 26, 0)
     -- Un paso que no nombra hechizos («usá una mascota…»): el ícono de la spec, sin tooltip.
@@ -467,6 +476,7 @@ local function drawRotation(g, y)
     for _, en in ipairs(g.news) do
       local k = skillOf(g.cls, en)
       local r = line(24, function(self) if k then skillsTip(self, { k }) end end)
+      r.share = k and k.id and { "spell", k.id } or nil
       r:SetHeight(30); r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("RIGHT", child, "RIGHT", -PAD, 0)
       r.box:SetPoint("LEFT", 0, 0); setIcon(r.ic, k and k.i)
       r.fs:SetPoint("LEFT", 32, 0); r.fs:SetWidth(W - 80); r.fs:SetText(k and nameOf(k) or en)
@@ -721,6 +731,9 @@ local function drawAttune(spec, y)
     local ok = done[s.n]
     local r = line(18, nil)
     r.step = s.n
+    local qn
+    for _, g in ipairs((lang() == "es" and s.es) or s.en) do if g[2] == "quest" and g[3] == s.quest then qn = g[1] end end
+    r.share = s.quest and { "quest", s.quest, qn } or nil
     r.n:SetPoint("TOPLEFT", 0, -6); r.n:SetWidth(22); r.n:SetText(tostring(s.n))
     r.box:SetPoint("TOPLEFT", 28, -4)
     r.ic:SetTexture(ok and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\RaidFrame\\ReadyCheck-Waiting")
@@ -868,6 +881,7 @@ local function drawProf(spec, y)
       local q = U.QUALITY[it and it[4] or 1] or U.QUALITY[1]
       local row = line(30, function(self) recipeTip(self, r) end)
       row.recipe, row.itemID = r[1], r[6]
+      row.share = r[6] and { "item", r[6] } or { "spell", r[1] }
       row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("RIGHT", child, "RIGHT", -PAD, 0)
       if color then local c = SKILL_HEX[color]; row.edgeT:SetColor(tonumber(c:sub(1, 2), 16) / 255, tonumber(c:sub(3, 4), 16) / 255, tonumber(c:sub(5, 6), 16) / 255, 1) end
       row.box:SetPoint("TOPLEFT", 0, -4); setIcon(row.ic, (it and it[3]) or r[4])

@@ -500,6 +500,47 @@ local function itemQuality(id)
 end
 U.itemIcon, U.itemQuality = itemIcon, itemQuality
 
+-- Mayús+clic (el clic de «enlazar en el chat» del juego): el enlace de un ítem, hechizo o misión al chat,
+-- como en las ventanas del juego. kind = "item" | "spell" | "quest". El nombre del enlace lo pone el
+-- cliente (el servidor descarta enlaces con otro nombre); `name` solo se usa en misiones que el cliente no
+-- conoce todavía. Devuelve true si era un clic para enlazar (aunque el ítem todavía no esté en caché).
+local function insertLink(l)
+  if not l then return end
+  if ChatEdit_InsertLink and ChatEdit_InsertLink(l) then return end
+  if ChatFrame_OpenChat then ChatFrame_OpenChat(l) end
+end
+function U.linkOf(kind, id, name, level)
+  id = tonumber(id)
+  if not id then return nil end
+  if kind == "item" then
+    local gi = (C_Item and C_Item.GetItemInfo) or rawget(_G, "GetItemInfo")
+    if not gi then return nil end
+    local _, l = gi(id)
+    return l
+  elseif kind == "spell" then
+    return (C_Spell and C_Spell.GetSpellLink and C_Spell.GetSpellLink(id)) or (GetSpellLink and GetSpellLink(id)) or nil
+  elseif kind == "quest" then
+    local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id)
+    title = (type(title) == "string" and title ~= "") and title or name
+    return title and ("|cffffff00|Hquest:%d:%d|h[%s]|h|r"):format(id, level or -1, title) or nil
+  end
+end
+function U.wantsLink()
+  if IsModifiedClick then return IsModifiedClick("CHATLINK") and true or false end
+  return IsShiftKeyDown and IsShiftKeyDown() and true or false
+end
+function U.share(kind, id, name, level)
+  if not id or not U.wantsLink() then return false end
+  local l = U.linkOf(kind, id, name, level)
+  if l then insertLink(l); return true end
+  -- Un ítem que el cliente todavía no cargó: se pide y se enlaza cuando llega.
+  if kind == "item" and Item and Item.CreateFromItemID then
+    local it = Item:CreateFromItemID(tonumber(id))
+    if it and it.ContinueOnItemLoad then it:ContinueOnItemLoad(function() insertLink(U.linkOf("item", id)) end) end
+  end
+  return true
+end
+
 -- Ícono de ítem con el borde de su calidad y la cantidad en la esquina; tooltip del ítem.
 function U.icon(parent, size)
   local f = CreateFrame("Button", nil, parent)
@@ -526,6 +567,7 @@ function U.icon(parent, size)
     GameTooltip:Show()
   end)
   f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  f:SetScript("OnClick", function(self) U.share("item", self.id) end)
   return f
 end
 
