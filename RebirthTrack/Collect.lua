@@ -30,6 +30,8 @@
 --     gb1  pestaña;nombre;ítem:cantidad,…;casillero=ítem:cantidad,… · gbm1 balance · gx1 mensaje del día;información  (de la guild)
 --   RebirthTrackDB.events = lo que pasa una vez (la hora es la del hecho):
 --     lt1  botín en instancias (raro o mejor): quién;instancia;dificultad;ítem;cantidad;nombre de la instancia
+--     ld1  con botín maestro, un ítem que el maestro levantó y entregó por intercambio: quién lo dio;a quién;
+--          instancia;ítem (el sitio se lo pasa a quien lo recibió; sin ld1 queda en el maestro)
 --     rl1  tirada de botín en instancias (poco común o mejor), al cerrarse: instancia;dificultad;nombre de la
 --          instancia;ítem;calidad;nombre del ítem;resultado (w ganó alguien, p pasaron todos, ? sin cierre);
 --          ganador;su elección;su número;jefe (si cayó hace poco);quién:elección:número,…
@@ -59,7 +61,7 @@ local SHARED = { p1 = true, sk1 = true, r1 = true, cd1 = true, eq1 = true, t1 = 
 local KEYED = { r1 = true, cd1 = true, gb1 = true, tt1 = true, rd1 = true } -- una por profesión, rama o pestaña
 local MAX_EVENTS, MAX_PEERS, MAX_REPLY, CHUNK = 1500, 400, 40, 200
 -- Hechos que viajan de addon en addon (ver «Reenvío» más abajo): las tiradas y el botín de instancias.
-local RELAY = { rl1 = true, lt1 = true }
+local RELAY = { rl1 = true, lt1 = true, ld1 = true }
 local RELAY_FOR, MAX_RELAY, MAX_RELAY_REPLY = 14 * 86400, 400, 20
 local INSPECT_EVERY = 6 * 3600
 
@@ -818,6 +820,75 @@ local function selfName()
   return n
 end
 
+-- ── Botín maestro: entregas por intercambio ──────────────────────────────────────────
+-- Con botín maestro, el maestro levanta el ítem y después se lo da a quien corresponde por intercambio.
+-- Lo levantado queda anotado a su nombre (lt1) y pendiente acá; si lo entrega por intercambio antes de las
+-- 2 h (lo que el juego deja intercambiar el botín ligado), sale un ld1 y el sitio lo pasa a quien lo
+-- recibió. Si no lo entrega, queda en el maestro. Lo anotan el que da y el que recibe (los dos ven el
+-- intercambio) y viaja por el canal como el botín.
+local ML_WINDOW = 2 * 3600
+local function shortName(n) return (tostring(n or ""):gsub("%-.*$", ""):lower()) end
+local function masterLooter()
+  local m, party, raid
+  if GetLootMethod then m, party, raid = GetLootMethod()
+  elseif C_PartyInfo and C_PartyInfo.GetLootMethod then m = C_PartyInfo.GetLootMethod() end
+  if not (m == "master" or (Enum and Enum.LootMethod and m == Enum.LootMethod.Masterlooter)) then return false end
+  local name
+  if raid then name = UnitName("raid" .. raid) elseif party then name = party == 0 and UnitName("player") or UnitName("party" .. party) end
+  return true, name
+end
+local function pendingML()
+  local d = store()
+  d.mlPending = d.mlPending or {}
+  local now = time()
+  for i = #d.mlPending, 1, -1 do if now - (tonumber(d.mlPending[i].at) or 0) > ML_WINDOW then table.remove(d.mlPending, i) end end
+  return d.mlPending
+end
+local function addPendingML(who, id, instanceId)
+  local on, ml = masterLooter()
+  if not on or (ml and shortName(ml) ~= shortName(who)) then return end
+  local p = pendingML()
+  p[#p + 1] = { who = shortName(who), item = tonumber(id), inst = tonumber(instanceId) or 0, at = time() }
+end
+local function takePendingML(who, id)
+  local p, w = pendingML(), shortName(who)
+  for i = #p, 1, -1 do if p[i].who == w and p[i].item == id then return table.remove(p, i) end end
+end
+-- El intercambio en curso: con quién y qué va de cada lado (se lee mientras está abierto: al cerrarse el
+-- juego ya no lo dice, y el «Intercambio completado» llega después).
+local trade
+local function tradeItems(fn)
+  local out = {}
+  for i = 1, 6 do
+    local l = fn and fn(i)
+    local id = type(l) == "string" and tonumber(l:match("item:(%d+)"))
+    if id then out[#out + 1] = id end
+  end
+  return out
+end
+local function onTradeShow()
+  local name = UnitName and UnitName("NPC")
+  trade = name and { target = name, guid = UnitGUID and UnitGUID("NPC"), give = {}, get = {} } or nil
+end
+local function onTradeItems()
+  if not trade then return end
+  trade.give, trade.get = tradeItems(GetTradePlayerItemLink), tradeItems(GetTradeTargetItemLink)
+end
+local function onTradeDone()
+  local t = trade
+  trade = nil
+  if not t then return end
+  local mine = selfName()
+  for _, id in ipairs(t.give) do
+    local p = takePendingML(mine, id)
+    if p then event("ld1", t.guid or "", J(tok(mine), tok(t.target), p.inst, id)) end
+  end
+  for _, id in ipairs(t.get) do
+    local p = takePendingML(t.target, id)
+    if p then event("ld1", me() or "", J(tok(t.target), tok(mine), p.inst, id)) end
+  end
+end
+
 local function onLoot(msg)
   if type(msg) ~= "string" or not inInstance() then return end
   for _, p in ipairs(getLootPatterns()) do
@@ -829,6 +900,7 @@ local function onLoot(msg)
       if id and quality(link) >= 2 then
         local name, _, difficulty, _, _, _, _, instanceId = GetInstanceInfo()
         event("lt1", (p.self and me() or UnitGUID(who)) or "", J(tok(who), instanceId or 0, difficulty or 0, id, tonumber(count) or 1, tok(name)))
+        addPendingML(who, id, instanceId)
         if p.self and ns.lootGlowAdd then pcall(ns.lootGlowAdd, tonumber(id)) end -- brilla en las bolsas
       end
       return
@@ -1355,6 +1427,12 @@ local ON = {
   OWNED_AUCTIONS_UPDATED = function() soon("owned", collectOwnedAuctions, 1) end,
   MAIL_INBOX_UPDATE = function() soon("mail", collectInvoices, 1) end,
   CHAT_MSG_LOOT = function(msg) pcall(onLoot, msg); pcall(onRollMsg, msg) end,
+  TRADE_SHOW = function() pcall(onTradeShow) end,
+  TRADE_PLAYER_ITEM_CHANGED = function() pcall(onTradeItems) end,
+  TRADE_TARGET_ITEM_CHANGED = function() pcall(onTradeItems) end,
+  TRADE_ACCEPT_UPDATE = function() pcall(onTradeItems) end,
+  UI_INFO_MESSAGE = function(a, b) if ERR_TRADE_COMPLETE and (a == ERR_TRADE_COMPLETE or b == ERR_TRADE_COMPLETE) then pcall(onTradeDone) end end,
+  TRADE_CLOSED = function() local t = trade; if C_Timer and C_Timer.After then C_Timer.After(5, function() if trade == t then trade = nil end end) end end,
   START_LOOT_ROLL = function(rollID) pcall(onStartRoll, rollID) end,
   ENCOUNTER_START = function(id, name) onEncounterStart(id, name) end,
   ENCOUNTER_END = function(...) pcall(onEncounterEnd, ...) end,
@@ -1396,7 +1474,7 @@ function ns.dataSummary()
 end
 
 -- Para las pruebas.
-ns._collect = { put = put, collectPosition = collectPosition, resetPosition = function() last.at = -math.huge end, putPeer = putPeer, share = share, pattern = pattern,
+ns._collect = { onTradeShow = onTradeShow, onTradeItems = onTradeItems, onTradeDone = onTradeDone, pendingML = pendingML,  put = put, collectPosition = collectPosition, resetPosition = function() last.at = -math.huge end, putPeer = putPeer, share = share, pattern = pattern,
   collectTalentTree = collectTalentTree, collectOwnedAuctions = collectOwnedAuctions, collectInvoices = collectInvoices, readTradeSkill = readTradeSkill,
   readCraft = readCraft, scanCooldowns = scanCooldowns, collectGuildBank = collectGuildBank, collectGuildEvents = collectGuildEvents, collectGuildMoneyLog = collectGuildMoneyLog, onLoot = onLoot,
   onRollMsg = onRollMsg, putRelay = putRelay, relayIndex = relayIndex, pruneRelay = pruneRelay, onStartRoll = onStartRoll, onEncounterEnd = onEncounterEnd, flushStaleRolls = flushStaleRolls, fmtPattern = fmtPattern, openRolls = function() return rolls end,

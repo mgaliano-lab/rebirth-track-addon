@@ -357,6 +357,57 @@ assert(C.pattern("%1$s gana: %2$s") == "^(.+) gana: (.+)$", C.pattern("%1$s gana
 function UnitBuff(u, i) if u == "player" and i <= 2 then return "Buff", "", 1, nil, 0, 0, "player", false, false, ({ 22888, 17628 })[i] end end
 fire("ENCOUNTER_START", 663, "Lucifron", 9, 40)
 assert(has(RebirthTrackDB.events, "^bf1;Player%-6065%-044C2423;%d+;663;Lucifron;22888,17628$"), "anota los buffs")
+-- Botín maestro: lo que el maestro levanta queda a su nombre hasta que lo entrega por intercambio (ld1).
+do
+  local lm, un, ug, gp, gt, err = GetLootMethod, UnitName, UnitGUID, GetTradePlayerItemLink, GetTradeTargetItemLink, ERR_TRADE_COMPLETE
+  ERR_TRADE_COMPLETE = ERR_TRADE_COMPLETE or "Intercambio completo."
+  local with, give, get = "Healz", {}, {}
+  UnitName = function(u) if u == "NPC" then return with end return un(u) end
+  UnitGUID = function(u) if u == "NPC" then return "Player-6065-0000AAAA" end return ug(u) end
+  GetTradePlayerItemLink = function(i) return give[i] end
+  GetTradeTargetItemLink = function(i) return get[i] end
+  local link = function(id) return "|cffa335ee|Hitem:" .. id .. ":0:0:0|h[X]|h|r" end
+  local function doTrade(g, r, done)
+    give, get = g, r
+    fire("TRADE_SHOW"); fire("TRADE_PLAYER_ITEM_CHANGED", 1); fire("TRADE_ACCEPT_UPDATE", 1, 1)
+    if done then fire("UI_INFO_MESSAGE", 0, ERR_TRADE_COMPLETE) end
+    fire("TRADE_CLOSED")
+  end
+  GetLootMethod = function() return "master", 0, nil end -- el maestro soy yo
+  local before = #events("^ld1;")
+  fire("CHAT_MSG_LOOT", "Recibes botín: " .. link(19019) .. ".")
+  fire("CHAT_MSG_LOOT", "Recibes botín: " .. link(19020) .. ".")
+  fire("CHAT_MSG_LOOT", "Recibes botín: " .. link(19021) .. ".")
+  assert(#C.pendingML() == 3, #C.pendingML())
+  doTrade({ link(19019) }, {}, true) -- entregado a Healz
+  local ld = events("^ld1;")
+  assert(#ld == before + 1 and ld[#ld]:match("^ld1;Player%-6065%-0000AAAA;%d+;Roguebash;Healz;409;19019$"), ld[#ld])
+  doTrade({ link(19020) }, {}, false) -- intercambio cancelado: no se entregó
+  assert(#events("^ld1;") == before + 1, "un intercambio cancelado no entrega")
+  fire("UI_INFO_MESSAGE", 0, ERR_TRADE_COMPLETE) -- un «completado» suelto después no cuenta
+  assert(#events("^ld1;") == before + 1)
+  doTrade({ link(19019) }, {}, true) -- lo ya entregado no se entrega dos veces
+  assert(#events("^ld1;") == before + 1)
+  assert(#C.pendingML() == 2, "19020 y 19021 siguen en el maestro")
+  -- Lo que levanta otro maestro y me lo da a mí: lo anoto yo (dueño = yo).
+  GetLootMethod = function() return "master", nil, 3 end
+  local raidU = UnitName; UnitName = function(u) if u == "raid3" then return "Healz" end return raidU(u) end
+  fire("CHAT_MSG_LOOT", "Healz recibe botín: " .. link(19030) .. ".")
+  doTrade({}, { link(19030) }, true)
+  ld = events("^ld1;")
+  assert(ld[#ld]:match("^ld1;Player%-6065%-044C2423;%d+;Healz;Roguebash;409;19030$"), ld[#ld])
+  -- Si el que levanta no es el maestro (o no hay botín maestro), no queda pendiente.
+  fire("CHAT_MSG_LOOT", "Tankz recibe botín: " .. link(19031) .. ".")
+  GetLootMethod = function() return "group" end
+  fire("CHAT_MSG_LOOT", "Recibes botín: " .. link(19032) .. ".")
+  local p = C.pendingML()
+  for _, x in ipairs(p) do assert(x.item ~= 19031 and x.item ~= 19032, x.item) end
+  -- Pasadas las 2 h ya no se puede intercambiar: deja de estar pendiente.
+  for _, x in ipairs(p) do x.at = x.at - 3 * 3600 end
+  assert(#C.pendingML() == 0)
+  GetLootMethod, UnitName, UnitGUID, GetTradePlayerItemLink, GetTradeTargetItemLink, ERR_TRADE_COMPLETE = lm, un, ug, gp, gt, err
+end
+print("botín maestro: entregas OK")
 function IsInInstance() return false end
 print("banda OK")
 
