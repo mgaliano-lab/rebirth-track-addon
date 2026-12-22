@@ -20,6 +20,7 @@ assert(loadfile("RebirthTrack/BisData.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/TbcData.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/LootTablesData.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/ExtrasData.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/ProfessionsData.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Tbc.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Bis.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Recruit.lua"))("RebirthTrack", ns)
@@ -3773,17 +3774,17 @@ do
   assert(B.item(id).name == ns.BIS.items[id][1], "y en inglés")
   ns.db().settings.lang = "es"
 
-  -- El botón TBC abre un submenú con las cuatro vistas; elegir una lo cierra y abre la ventana ahí.
+  -- El botón TBC abre un submenú con las siete vistas; elegir una lo cierra y abre la ventana ahí.
   w:Hide()
   local tile
   for _, t in ipairs(RebirthTrackFrame and RebirthTrackFrame.meTiles or {}) do if t.label == "tlBis" then tile = t end end
   assert(tile and tile.show(), "el botón TBC está en Forever")
   tile.scripts.OnClick(tile)
   local m = X.menu()
-  assert(tile.fs.text == "TBC" and m and m.shown and #m.rows == 6 and not w.shown, "abre el submenú, no la ventana")
-  assert(m.rows[2].name.text == "Talentos" and m.rows[3].name.text == "Rotación" and m.rows[4].name.text == "Botín" and m.rows[5].name.text == "Ranking" and m.rows[6].name.text == "Sintonización")
+  assert(tile.fs.text == "TBC" and m and m.shown and #m.rows == 7 and not w.shown, "abre el submenú, no la ventana")
+  assert(m.rows[2].name.text == "Talentos" and m.rows[3].name.text == "Rotación" and m.rows[4].name.text == "Botín" and m.rows[5].name.text == "Profesiones" and m.rows[6].name.text == "Ranking" and m.rows[7].name.text == "Sintonización")
   tile.scripts.OnClick(tile); assert(not m.shown, "otro clic lo cierra")
-  for i, v in ipairs({ "bis", "talentos", "rotacion", "botin", "ranking", "attune" }) do
+  for i, v in ipairs({ "bis", "talentos", "rotacion", "botin", "profesiones", "ranking", "attune" }) do
     tile.scripts.OnClick(tile)
     m.rows[i].scripts.OnClick(m.rows[i])
     assert(not m.shown and w.shown and B.cur.view == v, "submenú: " .. v)
@@ -4048,6 +4049,151 @@ do
   WOW_PROJECT_ID, UnitClass, GetLocale, ns.say, GameTooltip = saveProj, saveClass, saveLoc, saveSay, saveTip
   ns.db().settings.lang = saveLang
   print(("Botín OK: %d instancias, %d ítems dibujados, %d tooltips"):format(#D.instances, lines, tips))
+end
+
+-- Profesiones (solo WoW Forever): las recetas de cada profesión por categoría, con colores según el nivel.
+do
+  local X, B, D = ns._tbc, ns._bis, ns.PROFESSIONS
+  local saveProj, saveClass, saveLoc = WOW_PROJECT_ID, UnitClass, GetLocale
+  local saveSay, saveLang, saveTip, saveRanks = ns.say, ns.db().settings.lang, GameTooltip, ns.myProfessionRanks
+  ns.say = function() end
+  WOW_PROJECT_ID = 18
+  UnitClass = function() return "Sacerdote", "PRIEST" end
+  local tip = {}
+  GameTooltip = setmetatable({
+    SetOwner = function() tip = { lines = {} } end,
+    AddLine = function(_, t) assert(type(t) == "string" and t ~= "", "línea vacía en el tooltip"); tip.lines[#tip.lines + 1] = t end,
+    SetItemByID = function(_, id) assert(type(id) == "number"); tip.item = id end,
+  }, { __index = function() return function() end end })
+  local function shown(kind)
+    local out = {}
+    for _, o in ipairs(X.pools[kind] or {}) do if o.shown then out[#out + 1] = o end end
+    return out
+  end
+  local function clean(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
+  local function click(b) b.scripts.OnClick(b) end
+  assert(D and #D.profs == 8, "las 8 profesiones")
+
+  -- Las cuentas: colores como en el juego (aunque se aprenda ya amarilla), costo y monedas.
+  assert(X.skillColor({ 100, 120, 140, 160 }, 99) == "none" and X.skillColor({ 100, 120, 140, 160 }, 100) == "orange"
+    and X.skillColor({ 100, 120, 140, 160 }, 120) == "yellow" and X.skillColor({ 100, 120, 140, 160 }, 140) == "green"
+    and X.skillColor({ 100, 120, 140, 160 }, 160) == "grey" and X.skillColor({ 205, 200, 212, 225 }, 205) == "yellow", "colores")
+  assert(clean(X.money(12345)) == "1 23 45" and clean(X.money(0)) == "0" and clean(X.money(500)) == "5", clean(X.money(12345)))
+  local priced, unknown
+  for _, p in ipairs(D.profs) do for _, c in ipairs(p.cats) do for _, r in ipairs(c.recipes) do
+    local sum, ok = 0, true
+    for i = 1, #r[8], 2 do local it = D.items[r[8][i]]; if not it or not it[5] or r[8][i + 1] < 1 then ok = false else sum = sum + it[5] * r[8][i + 1] end end
+    assert(X.recipeCost(r) == (ok and sum or nil), "costo de " .. r[2])
+    if ok then priced = true end
+    for i = 2, #r[8], 2 do if r[8][i] == 0 then unknown = r end end
+  end end end
+  assert(priced and unknown and X.recipeCost(unknown) == nil, "sin la cantidad de un material no hay costo")
+
+  ns.myProfessionRanks = function() return {} end
+  ns.db().settings.lang = "es"; GetLocale = function() return "esMX" end
+  if B.window() then B.window():Hide() end
+  SlashCmdList.REBIRTHTRACK("oficios")
+  local w = B.window()
+  assert(w.shown and B.cur.view == "profesiones" and w.tbcBody.shown, "/rt oficios abre las profesiones")
+  assert(w.web.text:find("/tbc/profesiones?spec=", 1, true) and w.web.text:find("&p=alchemy&cat=0", 1, true), w.web.text)
+  assert(#shown("profBtn") == 8 and #shown("profCatBtn") == 1 and #shown("profUp") == 0, "8 profesiones, la categoría y sin filtro (no la tiene)")
+  local notYours = false
+  for _, o in ipairs(shown("label")) do if o.text:find("No tenés esta profesión", 1, true) then notYours = true end end
+  assert(notYours, "avisa que no tiene la profesión")
+
+  -- Cada profesión y cada categoría, en los dos idiomas y con el cliente en otro: todas las recetas, con su
+  -- nombre en el idioma del addon y su tooltip.
+  local rows, tips = 0, 0
+  for _, lg in ipairs({ "es", "en" }) do
+    ns.db().settings.lang = lg
+    GetLocale = function() return "esMX" end
+    local match = lg == "es"
+    for _, p in ipairs(D.profs) do
+      local btn
+      for _, b in ipairs(shown("profBtn")) do if b.key == p.key then btn = b end end
+      assert(btn, p.key); click(btn)
+      assert(X.cur.prof == p.key and X.cur.cat == 1, "elegir otra profesión arranca en su primera categoría: " .. p.key .. " " .. tostring(X.cur.cat))
+      for ci, c in ipairs(p.cats) do
+        click(shown("profCatBtn")[1])
+        assert(#shown("profCat") == #p.cats, "despliega las categorías")
+        click(shown("profCat")[ci])
+        assert(X.cur.cat == ci and #shown("profCat") == 0, "elegir una la cierra")
+        assert(w.web.text:find("&p=" .. p.key .. "&cat=" .. (ci - 1), 1, true), w.web.text)
+        local list = shown("line")
+        assert(#list == #c.recipes, p.key .. "/" .. c.en .. ": " .. #list .. " de " .. #c.recipes)
+        for i, r in ipairs(list) do
+          local rec = c.recipes[i]
+          local name = lg == "es" and (rec[3] or rec[2]) or rec[2]
+          assert(r.recipe == rec[1] and clean(r.fs.text):find(name, 1, true), clean(r.fs.text))
+          if rec[14] then assert(clean(r.fs.text):find(lg == "es" and (rec[14][2] or rec[14][1]) or rec[14][1], 1, true), "la descripción, en el idioma del addon: " .. rec[2]) end
+          assert(clean(r.fs.text):find(lg == "es" and (rec[11] and "" or "Entrenador") or (rec[11] and "" or "Trainer"), 1, true), "cómo se aprende")
+          r.scripts.OnEnter(r); tips = tips + 1
+          if match and rec[6] then assert(tip.item == rec[6], "tooltip del juego")
+          else assert(not tip.item and clean(tip.lines[1]) == name, "otro idioma: el nombre del addon: " .. tostring(tip.lines[1])) end
+        end
+        rows = rows + #list
+        local cb = clean(shown("profCatBtn")[1].fs.text)
+        assert(cb:find((lg == "es" and "Categoría: " or "Category: ") .. (c[lg] or c.en), 1, true), "la categoría elegida, en el idioma del addon: " .. cb)
+      end
+    end
+  end
+
+  -- Con el nivel del personaje: el filtro de lo que todavía sube deja solo naranjas, amarillas y verdes.
+  ns.db().settings.lang = "es"
+  local alch = X.profByKey("alchemy")
+  ns.myProfessionRanks = function() return { [alch.id] = 150 } end
+  X.cur.prof, X.cur.cat, X.cur.up = "alchemy", 1, false
+  local best, bi = 0, 1
+  for i, c in ipairs(alch.cats) do
+    local n = 0
+    for _, r in ipairs(c.recipes) do local k = X.skillColor(r[5], 150); if k ~= "orange" and k ~= "yellow" and k ~= "green" then n = n + 1 end end
+    if n > 0 and n < #c.recipes and #c.recipes > best then best, bi = #c.recipes, i end
+  end
+  X.cur.cat = bi; ns.refreshBis()
+  local yours = false
+  for _, o in ipairs(shown("label")) do if clean(o.text) == "Tu nivel: 150" then yours = true end end
+  assert(yours and #shown("profUp") == 1, "muestra el nivel y el filtro")
+  local total = #shown("line")
+  click(shown("profUp")[1])
+  assert(X.cur.up, "filtro prendido")
+  local up = shown("line")
+  assert(#up > 0 and #up < total, #up .. " de " .. total)
+  local byId = {}
+  for _, r in ipairs(alch.cats[bi].recipes) do byId[r[1]] = r end
+  for _, r in ipairs(up) do local k = X.skillColor(byId[r.recipe][5], 150); assert(k == "orange" or k == "yellow" or k == "green", k) end
+  click(shown("profUp")[1]); assert(not X.cur.up)
+
+  -- Lo que se fabrica y es BiS de la spec elegida va marcado.
+  local hit
+  for _, p in ipairs(D.profs) do for ci, c in ipairs(p.cats) do for _, r in ipairs(c.recipes) do
+    for _, b in ipairs(r[6] and D.bis[r[6]] or {}) do if b[3] == 0 and not hit then hit = { p = p.key, cat = ci, id = r[1], spec = b[1] } end end
+  end end end
+  assert(hit, "algo de lo que se fabrica es BiS")
+  B.cur.spec, B.cur.auto, X.cur.prof, X.cur.cat = hit.spec, false, hit.p, hit.cat
+  ns.refreshBis()
+  local tagged
+  for _, r in ipairs(shown("line")) do if r.recipe == hit.id then tagged = r end end
+  assert(tagged and clean(tagged.tag.text):find("BiS", 1, true), "marca el BiS de la spec")
+
+  -- En inglés, los textos fijos también.
+  ns.db().settings.lang = "en"; ns.myProfessionRanks = function() return { [alch.id] = 150 } end
+  X.cur.prof, X.cur.cat = "alchemy", 1; ns.refreshBis()
+  local en = false
+  for _, o in ipairs(shown("label")) do if clean(o.text) == "Your skill: 150" then en = true end end
+  assert(en and clean(shown("profCatBtn")[1].fs.text):find("Category: ", 1, true) and clean(shown("profUp")[1].fs.text) == "Only what still gives me skill", "en inglés")
+  ns.db().settings.lang = "es"
+
+  -- Sin los datos la vista lo avisa, sin romper.
+  local keep = ns.PROFESSIONS
+  ns.PROFESSIONS = nil; ns.refreshBis()
+  local warned = false
+  for _, o in ipairs(shown("para")) do if o.text:find("ProfessionsData", 1, true) then warned = true end end
+  assert(warned, "sin datos: avisa")
+  ns.PROFESSIONS = keep
+  B.cur.view = "bis"; w:Hide()
+  WOW_PROJECT_ID, UnitClass, GetLocale, ns.say, GameTooltip, ns.myProfessionRanks = saveProj, saveClass, saveLoc, saveSay, saveTip, saveRanks
+  ns.db().settings.lang = saveLang
+  print(("Profesiones OK: %d profesiones, %d recetas dibujadas, %d tooltips"):format(#D.profs, rows, tips))
 end
 
 -- BiS con lo que llevás puesto: BiS, opción, fuera de la lista y vacío; anillos en cualquier lugar.
