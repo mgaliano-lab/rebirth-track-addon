@@ -13,6 +13,30 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.31.0] - 2026-12-22
+
+### Para todos
+
+- **Profesiones de WoW Forever** (`/rt oficios`): nueva pestaña en la ventana de TBC con todas las
+  recetas de las 8 profesiones, por categoría. Cada receta muestra sus niveles con los colores del juego,
+  los materiales, qué hace (los encantamientos), qué hace falta (yunque, herramientas), cómo se aprende
+  (entrenador o receta y a quién se compra), el costo aproximado y si es nueva de Forever o BiS de tu spec.
+- Con tu nivel en esa profesión, las recetas llevan su color y podés ver solo las que todavía te suben.
+- Las pestañas de la ventana de TBC ahora son íconos (con siete, los nombres no entraban): el nombre
+  aparece al pasar el mouse.
+
+### Técnico
+
+- `ProfessionsData.lua` (`ns.PROFESSIONS`), generado por `raidtrack/scripts/gen-professions.mjs` desde
+  wowtbc + tablas del cliente en esMX; los pares en/es que se repiten van una vez en una tabla `P`.
+- `Tbc.lua`: vista `profesiones` (`drawProf`) con pools `profBtn`, `profCatBtn`, `profCat`, `profUp`;
+  `skillColor`, `recipeCost` (nil si falta precio o cantidad) y `money` (con íconos de moneda).
+  Cambiar de profesión vuelve a su primera categoría.
+- `Milestones.lua`: `ns.myProfessionRanks()` devuelve el nivel por línea de habilidad.
+- `/rt oficios`, `oficio`, `guiaprof`, `crafting`, `profguide`. `/rt profesiones` sigue siendo la de la guild.
+- Pruebas: bloque «Profesiones OK» (las 2173 recetas en los dos idiomas con su tooltip, filtro por
+  nivel, BiS, costo y sin datos); el submenú pasa a 7 vistas.
+
 ## [0.30.0] - 2026-12-22
 
 ### Para todos

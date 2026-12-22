@@ -120,6 +120,13 @@ local function readProfessions()
   return out
 end
 
+-- El nivel en cada profesión por su línea de habilidad ({ [171] = 225 }): lo usa la guía de profesiones (Tbc.lua).
+ns.myProfessionRanks = function()
+  local out = {}
+  for k, v in pairs(readProfessions()) do out[BY_KEY[k].line] = v end
+  return out
+end
+
 -- ── Aviso en pantalla ───────────────────────────────────────────────────────────────────────
 -- WoW no dibuja emojis (salen cuadrados): el festejo va con íconos del juego.
 local STAR = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:0|t"
