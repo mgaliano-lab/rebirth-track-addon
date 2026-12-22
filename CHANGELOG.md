@@ -13,6 +13,22 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.33.0] - 2026-12-22
+
+### Para todos
+
+- **Botín maestro**: lo que levanta el maestro queda a su nombre hasta que lo entrega. Cuando se lo da a
+  alguien por intercambio, el addon anota la entrega y en el sitio el ítem pasa a quien lo recibió. Si no
+  lo entrega (o pasan las 2 h en que el juego deja intercambiarlo), queda en el maestro.
+
+### Técnico
+
+- `Collect.lua`: con botín maestro, cada `lt1` del maestro queda pendiente (`RebirthTrackDB.mlPending`,
+  2 h). El intercambio se lee mientras está abierto (`TRADE_SHOW`, `TRADE_*_ITEM_CHANGED`,
+  `TRADE_ACCEPT_UPDATE`) y al «Intercambio completado» sale `ld1` (dador;receptor;instancia;ítem), con
+  dueño = GUID del receptor. Lo anotan los dos lados y viaja por el canal como el botín (`RELAY`).
+  Un intercambio cancelado o un ítem ya entregado no anota nada.
+
 ## [0.32.0] - 2026-12-22
 
 ### Para todos
