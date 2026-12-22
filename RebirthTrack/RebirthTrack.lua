@@ -68,7 +68,7 @@ local TEXTS = {
     bPlan = "Plan del personaje", tPlan = "Tu plan del sitio (ruta de profesión, talentos y Legado) contra tu avance real (/rt plan).",
     bRanks = "Rangos (oficiales)", tRanksBtn = "Aplicar los rangos de la guild que sugiere el sitio (/rt rangos).",
     bRecruit = "Invitador", tRecruit = "Mensaje para sumar gente a la guild (web y Discord): gritarlo o mandarlo al canal de Mundo, e invitar a la guild (/rt invitar).",
-    tBis = "TBC (WoW Forever), según wowtbc: el BiS de tu spec, los talentos recomendados, la rotación con sus consumibles, qué suelta cada jefe, las recetas de cada profesión, el ranking de DPS y la sintonización de Onyxia (/rt bis, /rt talentos, /rt rotacion, /rt drops, /rt oficios, /rt ranking, /rt sintonizacion).",
+    tBis = "TBC (WoW Forever), según wowtbc: el BiS de tu spec, los talentos recomendados, la rotación con sus consumibles, qué suelta cada jefe, las recetas de cada profesión, el armado de raid, el ranking de DPS y la sintonización de Onyxia (/rt bis, /rt talentos, /rt rotacion, /rt drops, /rt oficios, /rt armado, /rt ranking, /rt sintonizacion).",
     bPositions = "Posiciones de la guild", tPositions = "Lista de las posiciones que llegaron por el canal (zona, coordenadas y hace cuánto) para ver que se esté sincronizando (/rt posiciones).",
     optPins = "Mostrar a la guild en el mapa del juego", optPinsTip = "Un punto del color de su clase por cada miembro que comparte su posición, en el mapa del mundo (el de Blizzard o el addon de mapa que uses). No reemplaza tu mapa.",
     bBank = "Banco personal", tBank = "Lo que tenés en el banco, sin ir al banco (/rt banco). Se anota cada vez que lo abrís y queda solo en tu PC.",
@@ -120,6 +120,7 @@ local TEXTS = {
       "/rt bis · /rt talentos · /rt rotacion (WoW Forever: BiS, talentos y rotación recomendados para tu spec)",
       "/rt drops · tablas (WoW Forever: qué suelta cada jefe de cada raid y mazmorra)",
       "/rt oficios · guiaprof (WoW Forever: todas las recetas de cada profesión, con materiales y costo)",
+      "/rt armado · raidcomp (WoW Forever: qué buffs y debuffs tiene tu grupo o banda)",
       "/rt ranking (WoW Forever: qué specs hacen más daño, según wowtbc)",
       "/rt sintonizacion (WoW Forever: los pasos para entrar a Onyxia, marcados solos)",
       "/rt profesiones · professions (profesiones y recetas de la guild)",
@@ -183,7 +184,7 @@ local TEXTS = {
     bPlan = "Character plan", tPlan = "Your plan from the site (profession route, talents and Legacy) against your real progress (/rt plan).",
     bRanks = "Ranks (officers)", tRanksBtn = "Apply the guild ranks the site suggests (/rt ranks).",
     bRecruit = "Recruiter", tRecruit = "Message to bring people into the guild (website and Discord): yell it or send it to the World channel, and invite to the guild (/rt invite).",
-    tBis = "TBC (WoW Forever), according to wowtbc: your spec's BiS, recommended talents, rotation with its consumables, what each boss drops, every profession's recipes, the DPS ranking and the Onyxia attunement (/rt bis, /rt talents, /rt rotation, /rt drops, /rt crafting, /rt ranking, /rt attune).",
+    tBis = "TBC (WoW Forever), according to wowtbc: your spec's BiS, recommended talents, rotation with its consumables, what each boss drops, every profession's recipes, the raid comp, the DPS ranking and the Onyxia attunement (/rt bis, /rt talents, /rt rotation, /rt drops, /rt crafting, /rt raidcomp, /rt ranking, /rt attune).",
     bPositions = "Guild positions", tPositions = "List of the positions that arrived over the channel (zone, coordinates and how long ago) to check it's syncing (/rt positions).",
     optPins = "Show the guild on the game's map", optPinsTip = "A class-coloured dot for each member sharing their position, on the world map (Blizzard's or whatever map addon you use). It doesn't replace your map.",
     bBank = "Personal bank", tBank = "What's in your bank, without going there (/rt bank). Recorded every time you open it; stays on your PC only.",
@@ -235,6 +236,7 @@ local TEXTS = {
       "/rt bis · /rt talents · /rt rotation (WoW Forever: recommended BiS, talents and rotation for your spec)",
       "/rt drops · tables (WoW Forever: what each raid and dungeon boss drops)",
       "/rt crafting · profguide (WoW Forever: every recipe of each profession, with materials and cost)",
+      "/rt raidcomp · armado (WoW Forever: which buffs and debuffs your group or raid has)",
       "/rt ranking (WoW Forever: which specs deal the most damage, according to wowtbc)",
       "/rt attune (WoW Forever: the steps to enter Onyxia, checked off by themselves)",
       "/rt professions · profesiones (guild professions and recipes)",
@@ -781,19 +783,31 @@ end
 -- ¿Este personaje ya está vinculado al sitio? Lo dice la app en Plans.lua (RebirthTrackLinked).
 local LINK_GAMES = { [1] = "retail", [2] = "era", [5] = "anniversary", [11] = "classic", [14] = "classic", [19] = "classic", [18] = "forever" }
 local function linkKey(s) return (tostring(s or ""):lower():gsub("[%s%-'%.]", "")) end
+-- Plans.lua viene vacío con cada versión del addon y la app lo vuelve a escribir después: si el juego carga
+-- antes, no hay lista. Para que actualizar no «desvincule», se recuerda por personaje lo último que dijo la
+-- app (RebirthTrackDB.linked) y se usa solo mientras no haya lista; con lista, manda la lista.
 local function isLinked()
-  local src = rawget(_G, "RebirthTrackLinked")
-  local list = type(src) == "table" and type(src.games) == "table" and src.games[LINK_GAMES[WOW_PROJECT_ID or 0] or ""] or nil
-  if type(list) ~= "table" then return false end
   local guid = UnitGUID and UnitGUID("player")
   local name = linkKey(UnitName("player"))
-  local realms = { [linkKey(GetRealmName and GetRealmName())] = true, [linkKey(ns.selfRealm and ns.selfRealm())] = true }
-  for _, line in ipairs(list) do
-    local g, n, r = tostring(line):match("^([^;]*);([^;]*);(.*)$")
-    if g and g ~= "" and g == guid then return true end
-    if n and linkKey(n) == name and (r == "" or realms[linkKey(r)]) then return true end
+  local me = (guid and guid ~= "" and guid) or (name .. "-" .. linkKey(GetRealmName and GetRealmName()))
+  local src = rawget(_G, "RebirthTrackLinked")
+  if type(src) ~= "table" or type(src.games) ~= "table" then
+    local remembered = db().linked
+    return type(remembered) == "table" and remembered[me] == true
   end
-  return false
+  local list = src.games[LINK_GAMES[WOW_PROJECT_ID or 0] or ""]
+  local found = false
+  if type(list) == "table" then
+    local realms = { [linkKey(GetRealmName and GetRealmName())] = true, [linkKey(ns.selfRealm and ns.selfRealm())] = true }
+    for _, line in ipairs(list) do
+      local g, n, r = tostring(line):match("^([^;]*);([^;]*);(.*)$")
+      if (g and g ~= "" and g == guid) or (n and linkKey(n) == name and (r == "" or realms[linkKey(r)])) then found = true; break end
+    end
+  end
+  local d = db()
+  d.linked = d.linked or {}
+  d.linked[me] = found or nil
+  return found
 end
 ns.isLinked = function() return isLinked() end
 
@@ -1518,7 +1532,7 @@ local COMMANDS = {
   posiciones = "positions", positions = "positions", ubicaciones = "positions",
   bis = "bis", tier = "bis", tiers = "bis", tbc = "bis",
   talentos = "talents", talento = "talents", talents = "talents", talent = "talents", builds = "talents",
-  drops = "droptables", drop = "droptables", tablas = "droptables", tabla = "droptables", tables = "droptables", droptables = "droptables", oficios = "profguide", oficio = "profguide", guiaprof = "profguide", crafting = "profguide", profguide = "profguide", ranking = "ranking", rankings = "ranking", dps = "ranking", attune = "attune", attunement = "attune", sintonizacion = "attune", ["sintonización"] = "attune", onyxia = "attune",
+  drops = "droptables", drop = "droptables", tablas = "droptables", tabla = "droptables", tables = "droptables", droptables = "droptables", oficios = "profguide", oficio = "profguide", guiaprof = "profguide", crafting = "profguide", profguide = "profguide", armado = "raidcomp", raidcomp = "raidcomp", comp = "raidcomp", banda = "raidcomp", ranking = "ranking", rankings = "ranking", dps = "ranking", attune = "attune", attunement = "attune", sintonizacion = "attune", ["sintonización"] = "attune", onyxia = "attune",
   rotacion = "rotation", ["rotación"] = "rotation", rotation = "rotation", consumibles = "rotation", consumables = "rotation",
   invitar = "recruit", invitador = "recruit", reclutar = "recruit", recruit = "recruit", invite = "recruit",
   borrar = "reset", reset = "reset",
@@ -1562,6 +1576,7 @@ SlashCmdList.REBIRTHTRACK = function(msg)
   elseif cmd == "rotation" then ns.openTbc("rotacion")
   elseif cmd == "droptables" then ns.openTbc("botin")
   elseif cmd == "profguide" then ns.openTbc("profesiones")
+  elseif cmd == "raidcomp" then ns.openTbc("armado")
   elseif cmd == "ranking" then ns.openTbc("ranking")
   elseif cmd == "attune" then ns.openTbc("attune")
   elseif cmd == "alerttest" then

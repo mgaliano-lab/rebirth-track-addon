@@ -488,7 +488,11 @@ local function row(i)
   r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
   r.worn = U.pill(r)
   -- Clic en la fila o en un ícono: ese ítem en la guía de mazmorras (si cae de una mazmorra o banda).
-  local function jump(self) if self.ej then openJournal(self.ej, self) end end
+  -- Mayús+clic: el ítem al chat.
+  local function jump(self)
+    if ns.ui.share("item", self.icon and self.icon.id or self.id) then return end
+    if self.ej then openJournal(self.ej, self) end
+  end
   r:SetScript("OnClick", jump)
   r.icon:SetScript("OnClick", jump)
   r.onEnter = function(self)
@@ -514,7 +518,10 @@ local function sub(i)
   r.glow = U.tex(r, "BORDER", U.C.gold, 0.12); r.glow:SetAllPoints(r)
   r.bar = U.tex(r, "ARTWORK", U.C.gold); r.bar:SetWidth(3); r.bar:SetPoint("TOPLEFT", 0, 0); r.bar:SetPoint("BOTTOMLEFT", 0, 0)
   r.worn = U.pill(r); r.worn:SetPoint("RIGHT", -72, 0)
-  local function jump(self) if self.ej then openJournal(self.ej, self) end end
+  local function jump(self)
+    if ns.ui.share("item", self.icon and self.icon.id or self.id) then return end
+    if self.ej then openJournal(self.ej, self) end
+  end
   r:SetScript("OnClick", jump); r.icon:SetScript("OnClick", jump)
   r:SetScript("OnEnter", function(self)
     if self.bgT.SetVertexColor then self.bgT:SetVertexColor(U.C.hover[1], U.C.hover[2], U.C.hover[3], 1) end

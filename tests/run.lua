@@ -21,6 +21,7 @@ assert(loadfile("RebirthTrack/TbcData.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/LootTablesData.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/ExtrasData.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/ProfessionsData.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/RaidCompData.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Tbc.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Bis.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Recruit.lua"))("RebirthTrack", ns)
@@ -2408,7 +2409,7 @@ end
 
 -- Personaje ya vinculado (Plans.lua › RebirthTrackLinked): sin «Vincular» y con «✓ Vinculado».
 do
-  assert(not ns.isLinked(), "sin la lista: no vinculado")
+  assert(not ns.isLinked(), "sin la lista y sin recordarlo: no vinculado")
   assert(pcall(click, "Vincular"), "sin vincular, está el mosaico")
   RebirthTrackLinked = { games = { anniversary = { "Player-6065-044C2423;Roguebash;Nightslayer" } } }
   assert(ns.isLinked(), "por guid")
@@ -2420,7 +2421,18 @@ do
   ns.refreshMain()
   local tileShown, chip
   for _, f in ipairs(__frames or {}) do end
+  -- Al actualizar el addon Plans.lua llega vacío (sin lista) hasta que la app lo reescribe: sigue vinculado.
+  assert(ns.isLinked(), "con la lista")
   RebirthTrackLinked = nil
+  assert(ns.isLinked(), "Plans.lua vacío tras actualizar: recuerda que estaba vinculado")
+  ns.refreshMain()
+  -- Con lista, manda la lista: si la app dice que ya no está, deja de estarlo (y se olvida).
+  RebirthTrackLinked = { games = { anniversary = {} } }
+  assert(not ns.isLinked(), "la lista sin él: desvinculado")
+  RebirthTrackLinked = nil
+  assert(not ns.isLinked(), "y no lo vuelve a recordar")
+  RebirthTrackLinked = { games = {} }
+  assert(not ns.isLinked(), "lista de la app sin este juego: no vinculado")
   ns.refreshMain()
   print("vinculado OK")
 end
@@ -3774,17 +3786,17 @@ do
   assert(B.item(id).name == ns.BIS.items[id][1], "y en inglés")
   ns.db().settings.lang = "es"
 
-  -- El botón TBC abre un submenú con las siete vistas; elegir una lo cierra y abre la ventana ahí.
+  -- El botón TBC abre un submenú con las ocho vistas; elegir una lo cierra y abre la ventana ahí.
   w:Hide()
   local tile
   for _, t in ipairs(RebirthTrackFrame and RebirthTrackFrame.meTiles or {}) do if t.label == "tlBis" then tile = t end end
   assert(tile and tile.show(), "el botón TBC está en Forever")
   tile.scripts.OnClick(tile)
   local m = X.menu()
-  assert(tile.fs.text == "TBC" and m and m.shown and #m.rows == 7 and not w.shown, "abre el submenú, no la ventana")
-  assert(m.rows[2].name.text == "Talentos" and m.rows[3].name.text == "Rotación" and m.rows[4].name.text == "Botín" and m.rows[5].name.text == "Profesiones" and m.rows[6].name.text == "Ranking" and m.rows[7].name.text == "Sintonización")
+  assert(tile.fs.text == "TBC" and m and m.shown and #m.rows == 8 and not w.shown, "abre el submenú, no la ventana")
+  assert(m.rows[2].name.text == "Talentos" and m.rows[3].name.text == "Rotación" and m.rows[4].name.text == "Botín" and m.rows[5].name.text == "Profesiones" and m.rows[6].name.text == "Armado" and m.rows[7].name.text == "Ranking" and m.rows[8].name.text == "Sintonización")
   tile.scripts.OnClick(tile); assert(not m.shown, "otro clic lo cierra")
-  for i, v in ipairs({ "bis", "talentos", "rotacion", "botin", "profesiones", "ranking", "attune" }) do
+  for i, v in ipairs({ "bis", "talentos", "rotacion", "botin", "profesiones", "armado", "ranking", "attune" }) do
     tile.scripts.OnClick(tile)
     m.rows[i].scripts.OnClick(m.rows[i])
     assert(not m.shown and w.shown and B.cur.view == v, "submenú: " .. v)
@@ -4095,7 +4107,7 @@ do
   SlashCmdList.REBIRTHTRACK("oficios")
   local w = B.window()
   assert(w.shown and B.cur.view == "profesiones" and w.tbcBody.shown, "/rt oficios abre las profesiones")
-  assert(w.web.text:find("/tbc/profesiones?spec=", 1, true) and w.web.text:find("&p=alchemy&cat=0", 1, true), w.web.text)
+  assert(w.web.text:find("/tbc/profesiones?spec=", 1, true) and w.web.text:find("&p=alchemy", 1, true) and not w.web.text:find("&cat=", 1, true), "abre con todas las categorías (la web también): " .. w.web.text)
   assert(#shown("profBtn") == 8 and #shown("profCatBtn") == 1 and #shown("profUp") == 0, "8 profesiones, la categoría y sin filtro (no la tiene)")
   local notYours = false
   for _, o in ipairs(shown("label")) do if o.text:find("No tenés esta profesión", 1, true) then notYours = true end end
@@ -4112,11 +4124,20 @@ do
       local btn
       for _, b in ipairs(shown("profBtn")) do if b.key == p.key then btn = b end end
       assert(btn, p.key); click(btn)
-      assert(X.cur.prof == p.key and X.cur.cat == 1, "elegir otra profesión arranca en su primera categoría: " .. p.key .. " " .. tostring(X.cur.cat))
+      assert(X.cur.prof == p.key and X.cur.cat == 0, "elegir otra profesión arranca con todas las categorías: " .. p.key .. " " .. tostring(X.cur.cat))
+      -- Todas: cada receta de la profesión, con el nombre de cada categoría arriba de las suyas.
+      local total, heads = 0, 0
+      for _, c in ipairs(p.cats) do total = total + #c.recipes end
+      assert(#shown("line") == total, p.key .. " todas: " .. #shown("line") .. " de " .. total)
+      for _, o in ipairs(shown("label")) do for _, c in ipairs(p.cats) do if clean(o.text) == (c[lg] or c.en) then heads = heads + 1 end end end
+      assert(heads >= #p.cats, p.key .. ": el título de cada categoría (" .. heads .. ")")
+      local all = clean(shown("profCatBtn")[1].fs.text)
+      assert(all:find((lg == "es" and "Categoría: Todas las categorías  " or "Category: All categories  ") .. total, 1, true), all)
       for ci, c in ipairs(p.cats) do
         click(shown("profCatBtn")[1])
-        assert(#shown("profCat") == #p.cats, "despliega las categorías")
-        click(shown("profCat")[ci])
+        assert(#shown("profCat") == #p.cats + 1, "despliega «Todas» y las categorías")
+        assert(clean(shown("profCat")[1].fs.text):find(lg == "es" and "Todas las categorías" or "All categories", 1, true), "«Todas» primero")
+        click(shown("profCat")[ci + 1])
         assert(X.cur.cat == ci and #shown("profCat") == 0, "elegir una la cierra")
         assert(w.web.text:find("&p=" .. p.key .. "&cat=" .. (ci - 1), 1, true), w.web.text)
         local list = shown("line")
@@ -4135,6 +4156,9 @@ do
         local cb = clean(shown("profCatBtn")[1].fs.text)
         assert(cb:find((lg == "es" and "Categoría: " or "Category: ") .. (c[lg] or c.en), 1, true), "la categoría elegida, en el idioma del addon: " .. cb)
       end
+      -- Volver a «Todas» desde la lista.
+      click(shown("profCatBtn")[1]); click(shown("profCat")[1])
+      assert(X.cur.cat == 0 and #shown("line") == total and not w.web.text:find("&cat=", 1, true), "vuelve a todas")
     end
   end
 
@@ -4322,4 +4346,207 @@ do
   WOW_PROJECT_ID, TooltipDataProcessor, Enum, RebirthTrackLootHistory, db.shared, ns._events.events = keepProj, keepTDP, keepEnum, keepHist, keepShared, keepUp
   B.resetHook(); B.resetTipCache()
   print("tooltip liviano OK (" .. n .. " búsquedas en 20 redibujados)")
+end
+
+-- Mayús+clic en cualquier cosa de TBC o del BiS: su enlace al chat (ítems, talentos, hechizos de la
+-- rotación, recetas y misiones de la sintonización); sin Mayús, el clic hace lo de siempre.
+do
+  local B, X = ns._bis, ns._tbc
+  local function shown(kind)
+    local out = {}
+    for _, o in ipairs(X.pools[kind] or {}) do if o.shown then out[#out + 1] = o end end
+    return out
+  end
+  local sent, shift = {}, false
+  local keep = { ChatEdit_InsertLink, IsModifiedClick, GetItemInfo, GetSpellLink, C_QuestLog, ChatFrame_OpenChat, C_Item, GetLocale, WOW_PROJECT_ID, UnitClass, ns.say, GameTooltip, ns.myProfessionRanks }
+  WOW_PROJECT_ID, ns.say = 18, function() end
+  UnitClass = function() return "Sacerdote", "PRIEST" end
+  ns.myProfessionRanks = function() return {} end
+  GameTooltip = setmetatable({}, { __index = function() return function() end end })
+  C_Item = nil
+  ChatEdit_InsertLink = function(l) sent[#sent + 1] = l; return true end
+  IsModifiedClick = function(k) return k == "CHATLINK" and shift end
+  GetItemInfo = function(id) id = tonumber(id); return "Ítem " .. id, "|cffa335ee|Hitem:" .. id .. "::::::::60:::::|h[Ítem " .. id .. "]|h|r" end
+  GetSpellLink = function(id) return "|cff71d5ff|Hspell:" .. id .. "|h[Hechizo " .. id .. "]|h|r" end
+  C_QuestLog = { GetTitleForQuestID = function(id) return id == 4182 and "Dragonkin Menace" or nil end }
+  local function shiftClick(o, which)
+    shift = true; local before = #sent
+    if which == "box" then o.box.scripts.OnClick(o.box) else o.scripts.OnClick(o) end
+    shift = false
+    return #sent > before and sent[#sent] or nil
+  end
+  ns.db().settings.lang = "es"; GetLocale = function() return "esMX" end
+  B.cur.spec, B.cur.auto = "shadow-priest", false
+  local n = {}
+  -- Talentos: el orden y las celdas del árbol (sin Mayús, la celda se elige como siempre).
+  ns.openTbc("talentos", true)
+  -- El orden de talentos está en las builds para subir de nivel (fuego: la 3).
+  B.cur.spec, B.cur.auto = "fire-mage", false; ns.refreshBis()
+  X.cur.build = 3; ns.refreshBis()
+  local r = shown("line")[1]
+  assert(r and r.share and r.share[1] == "spell", "fila del orden de talentos")
+  assert(shiftClick(r):find("|Hspell:" .. r.share[2] .. "|h", 1, true), "talento al chat")
+  assert(shiftClick(r, "box"):find("|Hspell:", 1, true), "también desde el ícono")
+  local cell
+  for _, f in ipairs(shown("tree")) do for _, c in ipairs(f.cells) do if c.shown and c.talent and c.talent.id then cell = c end end end
+  assert(cell, "una celda con talento")
+  assert(shiftClick(cell):find("|Hspell:" .. cell.talent.id .. "|h", 1, true), "celda del árbol al chat")
+  local before = #sent
+  cell.scripts.OnClick(cell)
+  assert(#sent == before and X.cur.sel == cell.index, "sin Mayús elige el talento y no manda nada")
+  n.talent = true
+  -- Rotación: los pasos con hechizo y los consumibles.
+  B.cur.spec = "shadow-priest"
+  ns.openTbc("rotacion", true)
+  for _, o in ipairs(shown("line")) do
+    if o.share and o.share[1] == "spell" and not n.spell then n.spell = assert(shiftClick(o):find("|Hspell:" .. o.share[2] .. "|h", 1, true), "paso al chat") end
+    if o.itemID and not n.cons then n.cons = assert(shiftClick(o):find("|Hitem:" .. o.itemID .. ":", 1, true), "consumible al chat") end
+  end
+  -- Botín.
+  ns.openTbc("botin", true)
+  for _, o in ipairs(shown("line")) do
+    if o.itemID and not n.loot then n.loot = assert(shiftClick(o):find("|Hitem:" .. o.itemID .. ":", 1, true), "botín al chat") end
+  end
+  -- Profesiones: el ítem que fabrica o, si no fabrica nada (encantamientos), la receta.
+  ns.openTbc("profesiones", true)
+  X.cur.prof, X.cur.cat = "enchanting", 0; ns.refreshBis()
+  for _, o in ipairs(shown("line")) do
+    if o.itemID and not n.craft then n.craft = assert(shiftClick(o):find("|Hitem:" .. o.itemID .. ":", 1, true), "lo que fabrica al chat") end
+    if not o.itemID and o.recipe and not n.recipe then n.recipe = assert(shiftClick(o):find("|Hspell:" .. o.recipe .. "|h", 1, true), "la receta al chat") end
+  end
+  -- Sintonización: la misión de cada paso, con el nombre del cliente si lo sabe y si no el del addon.
+  ns.openTbc("attune", true)
+  local steps = shown("line")
+  local l1 = shiftClick(steps[1])
+  assert(l1 == "|cffffff00|Hquest:4182:-1|h[Dragonkin Menace]|h|r", tostring(l1))
+  local l2 = shiftClick(steps[2])
+  assert(l2 and l2:find("|Hquest:4183:-1|h[Los verdaderos maestros]|h", 1, true), "sin el nombre del cliente, el del paso: " .. tostring(l2))
+  n.quest = true
+  -- BiS: la fila y el ícono.
+  ns.openTbc("bis", true)
+  local row
+  for _, x in ipairs(B.rows()) do if x.shown and x.icon.id then row = x; break end end
+  shift = true; local b0 = #sent; row.scripts.OnClick(row); row.icon.scripts.OnClick(row.icon); shift = false
+  assert(#sent == b0 + 2 and sent[#sent]:find("|Hitem:" .. row.icon.id .. ":", 1, true), "BiS al chat")
+  n.bis = true
+  -- Sin la caja del chat abierta, la abre con el enlace.
+  local opened
+  ChatEdit_InsertLink = function() return false end
+  ChatFrame_OpenChat = function(l) opened = l end
+  shiftClick(row)
+  assert(opened and opened:find("|Hitem:", 1, true), "abre el chat con el enlace")
+  for _, k in ipairs({ "talent", "spell", "cons", "loot", "craft", "recipe", "quest", "bis" }) do assert(n[k], "faltó probar: " .. k) end
+  B.cur.view = "bis"; if B.window() then B.window():Hide() end
+  ChatEdit_InsertLink, IsModifiedClick, GetItemInfo, GetSpellLink, C_QuestLog, ChatFrame_OpenChat, C_Item, GetLocale, WOW_PROJECT_ID, UnitClass, ns.say, GameTooltip, ns.myProfessionRanks = table.unpack(keep, 1, 13)
+  print("enlaces al chat OK (" .. #sent .. " enlaces)")
+end
+
+-- Armado de raid (WoW Forever): la banda de verdad por subgrupo, la spec de cada uno (la tuya, la elegida
+-- arriba; la de los demás con clic, guardada) y qué buffs y debuffs hay, con lo dudoso como «puede ser».
+do
+  local B, X, D = ns._bis, ns._tbc, ns.RAID_COMP
+  local function shown(kind)
+    local out = {}
+    for _, o in ipairs(X.pools[kind] or {}) do if o.shown then out[#out + 1] = o end end
+    return out
+  end
+  local function clean(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t ", "")) end
+  local keep = { WOW_PROJECT_ID, UnitClass, ns.say, GameTooltip, GetLocale, IsInRaid, GetNumGroupMembers, GetRaidRosterInfo, Ambiguate, IsModifiedClick, ChatEdit_InsertLink, GetSpellLink, ns.db().settings.lang }
+  WOW_PROJECT_ID, ns.say = 18, function() end
+  UnitClass = function() return "Sacerdote", "PRIEST" end
+  local tip = {}
+  GameTooltip = setmetatable({
+    SetOwner = function() tip = { lines = {} } end,
+    AddLine = function(_, t) tip.lines[#tip.lines + 1] = t end,
+    SetSpellByID = function(_, id) tip.spell = id end,
+  }, { __index = function() return function() end end })
+  ns.db().settings.lang = "es"; GetLocale = function() return "enUS" end
+  ns.db().compSpecs = nil
+  -- La banda: yo (sacerdote) y un guerrero en el 1; paladín, chamán y brujo en el 2; un druida en el 4.
+  local raid = {
+    { "Roguebash", 1, "PRIEST" }, { "Gruñon-Otroreino", 1, "WARRIOR" },
+    { "Luzia", 2, "PALADIN" }, { "Totemo", 2, "SHAMAN" }, { "Pactito", 2, "WARLOCK" }, { "Osito", 4, "DRUID" },
+  }
+  IsInRaid = function() return true end
+  GetNumGroupMembers = function() return #raid end
+  GetRaidRosterInfo = function(i) local r = raid[i]; if r then return r[1], 0, r[2], 60, "x", r[3] end end
+  Ambiguate = function(n) return (n:gsub("%-.*$", "")) end
+  if B.window() then B.window():Hide() end
+  SlashCmdList.REBIRTHTRACK("armado")
+  local w = B.window()
+  assert(w.shown and B.cur.view == "armado", "/rt armado abre el armado")
+  B.cur.spec, B.cur.auto = "shadow-priest", false; ns.refreshBis()
+  local heads = {}
+  for _, h in ipairs(shown("compHead")) do heads[#heads + 1] = h.text end
+  assert(table.concat(heads, ",") == "Grupo 1,Grupo 2,Grupo 4", table.concat(heads, ","))
+  local mem = shown("compMem")
+  assert(#mem == 6, "un botón por jugador")
+  local function btn(n) for _, b in ipairs(shown("compMem")) do if b.who == n then return b end end end
+  assert(clean(btn("Roguebash").fs.text):find("Roguebash  Sombra", 1, true) and btn("Roguebash").kind == "sel", "yo, con la spec de arriba: " .. clean(btn("Roguebash").fs.text))
+  assert(clean(btn("Gruñon-Otroreino").fs.text) == "Gruñon  ¿spec?", "nombre corto y sin spec: " .. clean(btn("Gruñon-Otroreino").fs.text))
+  local function rowOf(es) for _, r in ipairs(shown("line")) do if clean(r.fs.text):find(es, 1, true) == 1 then return r end end end
+  local function tagOf(es) return clean(rowOf(es).tag.text) end
+  -- Sin specs elegidas: lo de toda la clase cuenta; lo de una sola spec, «puede ser»; lo que nadie da, falta.
+  assert(tagOf("Grito de batalla") == "1", "todos los guerreros: " .. tagOf("Grito de batalla"))
+  assert(tagOf("Pacto de sangre") == "puede ser", "solo Demonología: " .. tagOf("Pacto de sangre"))
+  assert(tagOf("Intelecto Arcano") == "Falta" and rowOf("Intelecto Arcano").tag.text:find(ns.ui.HEX.red, 1, true), "sin mago, falta en rojo")
+  assert(tagOf("Inspiración oscura") == "1  grupo 1", "mi spec cuenta, en mi grupo: " .. tagOf("Inspiración oscura"))
+  assert(tagOf("Tótem Fuente de maná") == "1  grupo 2", "buff de grupo: en qué grupo está: " .. tagOf("Tótem Fuente de maná"))
+  -- Elegir specs con clic: Armas → Furia → Protección → sin spec; queda guardado por nombre.
+  local g = btn("Gruñon-Otroreino")
+  g.scripts.OnClick(g); assert(ns.db().compSpecs["Gruñon-Otroreino"] == "arms-warrior")
+  g = btn("Gruñon-Otroreino"); g.scripts.OnClick(g); assert(ns.db().compSpecs["Gruñon-Otroreino"] == "fury-warrior")
+  g = btn("Gruñon-Otroreino"); g.scripts.OnClick(g); assert(ns.db().compSpecs["Gruñon-Otroreino"] == "protection-warrior")
+  g = btn("Gruñon-Otroreino"); g.scripts.OnClick(g); assert(ns.db().compSpecs["Gruñon-Otroreino"] == nil, "y vuelve a sin spec")
+  local me = btn("Roguebash"); me.scripts.OnClick(me)
+  assert(not (ns.db().compSpecs or {})["Roguebash"], "la mía no se cambia con clic (es la de arriba)")
+  ns.db().compSpecs = { Pactito = "demonology-warlock", Osito = "feral-tank-druid", ["Gruñon-Otroreino"] = "fury-warrior" }
+  ns.refreshBis()
+  assert(tagOf("Pacto de sangre") == "1  grupo 2", "con Demonología, seguro: " .. tagOf("Pacto de sangre"))
+  assert(tagOf("Líder de la manada") == "1", "feral tanque da Líder de la manada: " .. tagOf("Líder de la manada"))
+  assert(tagOf("Forma de lechúcico lunar"):find("Falta", 1, true) and not rowOf("Forma de lechúcico lunar").tag.text:find(ns.ui.HEX.red, 1, true), "falta, pero su fila ya está cubierta: sin rojo")
+  -- El enlace a la web arma el mismo código que /tbc/armado.
+  local idx = {}
+  for i, k in ipairs(D.specs) do idx[k] = i end
+  local function c(k) return ("%02d"):format(k and idx[k] or 0) end
+  want = c("shadow-priest") .. c("fury-warrior") .. "000000" .. "00" .. "00" .. c("demonology-warlock") .. "0000" .. "0000000000" .. c("feral-tank-druid") .. "00000000"
+  assert(w.web.text:find("/tbc/armado?", 1, true) and w.web.text:find("&c=" .. want, 1, true), w.web.text .. " ≠ " .. want)
+  -- Tooltip: con el cliente en otro idioma, el texto del addon; Mayús+clic, el hechizo al chat.
+  local bs = rowOf("Grito de batalla")
+  bs.scripts.OnEnter(bs)
+  assert(tip.lines[1] == "Grito de batalla" and table.concat(tip.lines, "\n"):find("139 p.", 1, true) and table.concat(tip.lines, "\n"):find("Lo dan: ", 1, true), table.concat(tip.lines, " | "))
+  local sent
+  IsModifiedClick = function() return true end
+  ChatEdit_InsertLink = function(l) sent = l; return true end
+  GetSpellLink = function(id) return "|Hspell:" .. id .. "|h[x]|h" end
+  bs.scripts.OnClick(bs)
+  assert(sent == "|Hspell:" .. bs.share[2] .. "|h[x]|h", "buff al chat")
+  IsModifiedClick = function() return false end
+  -- Cambia la banda: se redibuja sola.
+  raid[#raid + 1] = { "Magito", 4, "MAGE" }
+  fire("GROUP_ROSTER_UPDATE")
+  assert(#shown("compMem") == 7 and tagOf("Intelecto Arcano") == "1", "entró un mago: " .. tagOf("Intelecto Arcano"))
+  -- En inglés.
+  ns.db().settings.lang = "en"; ns.refreshBis()
+  assert(shown("compHead")[1].text == "Group 1" and tagOf("Arcane Intellect") == "1" and tagOf("Moonkin Form"):find("Missing", 1, true), "en inglés")
+  ns.db().settings.lang = "es"
+  -- Solo, sin grupo: se ve solo uno mismo, con el aviso.
+  IsInRaid = function() return false end
+  GetNumGroupMembers = function() return 0 end
+  ns.refreshBis()
+  local solo = false
+  for _, o in ipairs(shown("para")) do if o.text:find("No estás en un grupo", 1, true) then solo = true end end
+  assert(#shown("compMem") == 1 and solo and w.web.text:find("&c=" .. c("shadow-priest") .. "00000000", 1, true), "solo: " .. w.web.text)
+  -- Sin los datos, avisa.
+  local keepD = ns.RAID_COMP
+  ns.RAID_COMP = nil; ns.refreshBis()
+  local warned = false
+  for _, o in ipairs(shown("para")) do if o.text:find("RaidCompData", 1, true) then warned = true end end
+  assert(warned, "sin datos: avisa")
+  ns.RAID_COMP = keepD
+  B.cur.view = "bis"; w:Hide()
+  ns.db().compSpecs = nil
+  WOW_PROJECT_ID, UnitClass, ns.say, GameTooltip, GetLocale, IsInRaid, GetNumGroupMembers, GetRaidRosterInfo, Ambiguate, IsModifiedClick, ChatEdit_InsertLink, GetSpellLink = table.unpack(keep, 1, 12)
+  ns.db().settings.lang = keep[13]
+  print("Armado de raid OK")
 end

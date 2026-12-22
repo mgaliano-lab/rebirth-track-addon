@@ -17,14 +17,15 @@ local VIEWS = {
   { key = "rotacion", icon = "INV_Misc_PocketWatch_01" },
   { key = "botin", icon = "INV_Misc_Bag_10" },
   { key = "profesiones", icon = "Trade_BlackSmithing" },
+  { key = "armado", icon = "Spell_Holy_PrayerOfFortitude" },
   { key = "ranking", icon = "Ability_DualWield" },
   { key = "attune", icon = "INV_Misc_Head_Dragon_01" },
 }
 
 local TEXTS = {
   es = {
-    view = { bis = "BiS", talentos = "Talentos", rotacion = "Rotación", botin = "Botín", profesiones = "Profesiones", ranking = "Ranking", attune = "Sintonización" },
-    hint = { bis = "Qué equipo buscar en cada tier", talentos = "Build de raid y para subir de nivel", rotacion = "Qué usar, en qué orden y consumibles", botin = "Qué suelta cada jefe de cada raid y mazmorra", profesiones = "Todas las recetas de cada profesión, con materiales y costo", ranking = "Qué specs hacen más daño, según los registros", attune = "Los pasos para entrar a la Guarida de Onyxia" },
+    view = { bis = "BiS", talentos = "Talentos", rotacion = "Rotación", botin = "Botín", profesiones = "Profesiones", armado = "Armado", ranking = "Ranking", attune = "Sintonización" },
+    hint = { bis = "Qué equipo buscar en cada tier", talentos = "Build de raid y para subir de nivel", rotacion = "Qué usar, en qué orden y consumibles", botin = "Qué suelta cada jefe de cada raid y mazmorra", profesiones = "Todas las recetas de cada profesión, con materiales y costo", armado = "Qué buffs y debuffs tiene tu grupo o banda", ranking = "Qué specs hacen más daño, según los registros", attune = "Los pasos para entrar a la Guarida de Onyxia" },
     title = "TBC · WoW Forever", noData = "Faltan los datos de TBC (TbcData.lua).",
     rank = "rango %d de %d", noPoints = "sin puntos en esta build", order = "En qué orden ponerlos", level = "Nivel %s",
     free = "Quedan %d puntos sin asignar: wowtbc pone en un talento más puntos de los que admite.",
@@ -36,11 +37,20 @@ local TEXTS = {
     tipWeb = "Con el link a la calculadora: copialo (Ctrl+C) y abrilo en el navegador.",
     prof = {
       head = "Todas las recetas de la profesión en Forever, según wowtbc. Colores como en el juego: naranja siempre sube, amarillo casi siempre, verde a veces, gris ya no.",
-      cat = "Categoría", yours = "Tu nivel: %d", notYours = "No tenés esta profesión: los colores no se marcan.", onlyUp = "Solo lo que todavía me sube",
+      cat = "Categoría", allCats = "Todas las categorías", yours = "Tu nivel: %d", notYours = "No tenés esta profesión: los colores no se marcan.", onlyUp = "Solo lo que todavía me sube",
       trainer = "Entrenador", learn = "pide %d", auto = "Se aprende con la profesión", buyFrom = "se compra a %s", other = "botín, misión u otra fuente",
       needs = "Hace falta", makes = "fabrica %d", new = "Nuevo", cost = "Costo aprox. %s", costTip = "Lo que cuestan los materiales, según los precios de subasta que junta wowtbc.",
       bis = "BiS de tu spec", nothing = "Ninguna receta de esta categoría sube con tu nivel.",
       noData = "Faltan los datos de profesiones (ProfessionsData.lua).", source = "Datos: wowtbc.gg al %s. Los precios son aproximados.",
+    },
+    comp = {
+      head = "Qué buffs y debuffs tiene tu grupo o banda según el planificador de wowtbc. Tu spec es la elegida arriba; la de los demás se elige tocando su nombre (queda guardada).",
+      solo = "No estás en un grupo: se ve solo tu personaje.", group = "Grupo %d", players = "%d jugadores",
+      missing = "faltan %d", allOk = "no falta ninguno", buffs = "Buffs", debuffs = "Debuffs",
+      none = "Falta", maybe = "puede ser", groupOnly = "solo su grupo", inGroups = "grupo %s",
+      pick = "Clic: cambiar la spec de %s (%s).", mine = "Tu spec: la que está elegida arriba.", unknown = "¿spec?",
+      maybeTip = "Lo da alguna spec de alguien sin spec elegida.", by = "Lo dan: %s",
+      noData = "Faltan los datos del armado (RaidCompData.lua).", source = "Datos: planificador de raid de wowtbc.gg, al %s.",
     },
     att = {
       head = "La cadena de misiones para entrar a la Guarida de Onyxia (wowtbc). Se marca sola con las misiones que este personaje ya completó.",
@@ -68,8 +78,8 @@ local TEXTS = {
     },
   },
   en = {
-    view = { bis = "BiS", talentos = "Talents", rotacion = "Rotation", botin = "Loot", profesiones = "Professions", ranking = "Ranking", attune = "Attunement" },
-    hint = { bis = "Which gear to look for in each tier", talentos = "Raid and leveling builds", rotacion = "What to use, in what order, and consumables", botin = "What each raid and dungeon boss drops", profesiones = "Every recipe of each profession, with materials and cost", ranking = "Which specs deal the most damage, according to logs", attune = "The steps to enter Onyxia's Lair" },
+    view = { bis = "BiS", talentos = "Talents", rotacion = "Rotation", botin = "Loot", profesiones = "Professions", armado = "Raid comp", ranking = "Ranking", attune = "Attunement" },
+    hint = { bis = "Which gear to look for in each tier", talentos = "Raid and leveling builds", rotacion = "What to use, in what order, and consumables", botin = "What each raid and dungeon boss drops", profesiones = "Every recipe of each profession, with materials and cost", armado = "Which buffs and debuffs your group or raid has", ranking = "Which specs deal the most damage, according to logs", attune = "The steps to enter Onyxia's Lair" },
     title = "TBC · WoW Forever", noData = "The TBC data is missing (TbcData.lua).",
     rank = "rank %d of %d", noPoints = "no points in this build", order = "In what order to take them", level = "Level %s",
     free = "%d points left unassigned: wowtbc puts more points in one talent than it allows.",
@@ -81,11 +91,20 @@ local TEXTS = {
     tipWeb = "With the calculator link: copy it (Ctrl+C) and open it in the browser.",
     prof = {
       head = "Every recipe of the profession in Forever, according to wowtbc. Colors as in the game: orange always gives skill, yellow almost always, green sometimes, grey no more.",
-      cat = "Category", yours = "Your skill: %d", notYours = "You don't have this profession: colors are not marked.", onlyUp = "Only what still gives me skill",
+      cat = "Category", allCats = "All categories", yours = "Your skill: %d", notYours = "You don't have this profession: colors are not marked.", onlyUp = "Only what still gives me skill",
       trainer = "Trainer", learn = "requires %d", auto = "Learned with the profession", buyFrom = "sold by %s", other = "drop, quest or other source",
       needs = "Requires", makes = "makes %d", new = "New", cost = "Approx. cost %s", costTip = "What the materials cost, from the auction prices gathered by wowtbc.",
       bis = "BiS for your spec", nothing = "No recipe in this category gives skill at your level.",
       noData = "The professions data is missing (ProfessionsData.lua).", source = "Data: wowtbc.gg, as of %s. Prices are approximate.",
+    },
+    comp = {
+      head = "Which buffs and debuffs your group or raid has, according to wowtbc's planner. Your spec is the one selected above; pick everyone else's by clicking their name (it is saved).",
+      solo = "You are not in a group: only your character is shown.", group = "Group %d", players = "%d players",
+      missing = "%d missing", allOk = "nothing missing", buffs = "Buffs", debuffs = "Debuffs",
+      none = "Missing", maybe = "maybe", groupOnly = "their group only", inGroups = "group %s",
+      pick = "Click: change %s's spec (%s).", mine = "Your spec: the one selected above.", unknown = "spec?",
+      maybeTip = "Some spec of someone without a chosen spec provides it.", by = "Provided by: %s",
+      noData = "Raid comp data is missing (RaidCompData.lua).", source = "Data: wowtbc.gg raid planner, as of %s.",
     },
     att = {
       head = "The quest chain to enter Onyxia's Lair (wowtbc). It checks itself off with the quests this character already completed.",
@@ -275,9 +294,15 @@ local function line(size, tip)
     b:SetScript("OnLeave", function(self) if self.hl.SetVertexColor then self.hl:SetVertexColor(U.C.hover[1], U.C.hover[2], U.C.hover[3], 0) end; GameTooltip:Hide() end)
     b.box:SetScript("OnEnter", function(self) local f = b.iconTip or b.tip; if f then f(self) end end)
     b.box:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Mayús+clic: lo que muestra la fila al chat (r.share = { tipo, id, nombre }; con ítem, el ítem).
+    local function share(row)
+      local sh = row.share or (row.itemID and { "item", row.itemID })
+      if sh then U.share(sh[1], sh[2], sh[3], sh[4]) end
+    end
+    b:SetScript("OnClick", share); b.box:SetScript("OnClick", function() share(b) end)
     return b
   end)
-  r.tip, r.iconTip, r.itemID = tip, nil, nil
+  r.tip, r.iconTip, r.itemID, r.share = tip, nil, nil, nil
   r.n:SetText(""); r.tag:SetText("")
   r.box:SetSize(size, size); r.box:ClearAllPoints()
   r.edgeT:SetColor(U.C.line[1], U.C.line[2], U.C.line[3], 1)
@@ -315,7 +340,8 @@ local function treeCell(f, n)
   b.edgeT = U.edge(b, U.C.line, 1, "OVERLAY")
   b.rank = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall"); b.rank:SetPoint("BOTTOMRIGHT", -2, 2)
   local function see(self) cur.sel = self.index; showSel(); talentTip(self, self.talent, self.points) end
-  b:SetScript("OnEnter", see); b:SetScript("OnClick", see)
+  b:SetScript("OnEnter", see)
+  b:SetScript("OnClick", function(self) if not (self.talent and U.share("spell", self.talent.id)) then see(self) end end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   f.cells[n] = b
   return b
@@ -416,6 +442,7 @@ local function drawTalents(g, y)
     for _, p in ipairs(b.path) do
       local x, rank = list[p[1]], p[4]
       local r = line(22, function(self) talentTip(self, x, rank) end)
+      r.share = x.id and { "spell", x.id } or nil
       r:SetHeight(28); r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("RIGHT", child, "RIGHT", -PAD, 0)
       r.n:SetPoint("LEFT", 0, 0); r.n:SetWidth(46)
       r.n:SetText(p[2] == p[3] and tostring(p[2]) or (p[2] .. "-" .. p[3]))
@@ -439,6 +466,7 @@ local function drawRotation(g, y)
     local main = mainSkill(g.cls, s)
     local r = line(30, function(self) skillsTip(self, list) end)
     r.iconTip = main and function(self) skillsTip(self, { main }) end or nil
+    r.share = main and main.id and { "spell", main.id } or nil
     r.n:SetPoint("LEFT", 0, 0); r.n:SetWidth(18); r.n:SetText(tostring(i))
     r.box:SetPoint("LEFT", 26, 0)
     -- Un paso que no nombra hechizos («usá una mascota…»): el ícono de la spec, sin tooltip.
@@ -467,6 +495,7 @@ local function drawRotation(g, y)
     for _, en in ipairs(g.news) do
       local k = skillOf(g.cls, en)
       local r = line(24, function(self) if k then skillsTip(self, { k }) end end)
+      r.share = k and k.id and { "spell", k.id } or nil
       r:SetHeight(30); r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("RIGHT", child, "RIGHT", -PAD, 0)
       r.box:SetPoint("LEFT", 0, 0); setIcon(r.ic, k and k.i)
       r.fs:SetPoint("LEFT", 32, 0); r.fs:SetWidth(W - 80); r.fs:SetText(k and nameOf(k) or en)
@@ -721,6 +750,9 @@ local function drawAttune(spec, y)
     local ok = done[s.n]
     local r = line(18, nil)
     r.step = s.n
+    local qn
+    for _, g in ipairs((lang() == "es" and s.es) or s.en) do if g[2] == "quest" and g[3] == s.quest then qn = g[1] end end
+    r.share = s.quest and { "quest", s.quest, qn } or nil
     r.n:SetPoint("TOPLEFT", 0, -6); r.n:SetWidth(22); r.n:SetText(tostring(s.n))
     r.box:SetPoint("TOPLEFT", 28, -4)
     r.ic:SetTexture(ok and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\RaidFrame\\ReadyCheck-Waiting")
@@ -802,14 +834,17 @@ local function drawProf(spec, y)
   local U, D, L = ns.ui, ns.PROFESSIONS, T("prof")
   if not D then return (para(L.noData, y, U.HEX.red)) end
   local p = profByKey(cur.prof or "") or D.profs[1]
-  if cur.prof ~= p.key then cur.prof, cur.cat, cur.copen = p.key, 1, false end
-  if not p.cats[cur.cat or 1] then cur.cat = 1 end
-  local cat = p.cats[cur.cat]
+  -- cur.cat 0 = todas las categorías (lo que abre por defecto); 1… = una sola.
+  if cur.prof ~= p.key then cur.prof, cur.cat, cur.copen = p.key, 0, false end
+  if (cur.cat or 0) ~= 0 and not p.cats[cur.cat] then cur.cat = 0 end
+  cur.cat = cur.cat or 0
+  local total = 0
+  for _, c in ipairs(p.cats) do total = total + #c.recipes end
   -- Las 8 profesiones, de a 4 por fila.
   local bw = math.floor((W - PAD * 2 - 3 * 6) / 4)
   for i, x in ipairs(D.profs) do
     local b = take("profBtn", function() return U.button(child, "", nil, function(self)
-      if cur.prof ~= self.key then cur.prof, cur.cat, cur.copen = self.key, 1, false end -- otra profesión: desde su primera categoría
+      if cur.prof ~= self.key then cur.prof, cur.cat, cur.copen = self.key, 0, false end -- otra profesión: todas sus categorías
       ns.refreshBis()
     end, { h = 24, w = 100 }) end)
     b.key, b.fixed = x.key, bw
@@ -822,20 +857,23 @@ local function drawProf(spec, y)
   -- La categoría: un botón que despliega la lista.
   local db = take("profCatBtn", function() return U.button(child, "", nil, function() cur.copen = not cur.copen; ns.refreshBis() end, { h = 24, w = 100 }) end)
   db.fixed = W - PAD * 2
-  db:SetLabel(L.cat .. ": " .. (cat[lang()] or cat.en) .. "  |cff" .. U.HEX.muted .. #cat.recipes .. "|r  " .. (cur.copen and U.ICON.up or U.ICON.down))
+  local cat = p.cats[cur.cat]
+  db:SetLabel(L.cat .. ": " .. (cat and (cat[lang()] or cat.en) or L.allCats) .. "  |cff" .. U.HEX.muted .. (cat and #cat.recipes or total) .. "|r  " .. (cur.copen and U.ICON.up or U.ICON.down))
   db:SetKind("sel")
   db:SetPoint("TOPLEFT", PAD, y)
   y = y - 30
   if cur.copen then
     local cw = math.floor((W - PAD * 2 - 6) / 2)
-    for i, c in ipairs(p.cats) do
+    -- Primero «Todas las categorías» y después cada una.
+    for i = 0, #p.cats do
+      local c = p.cats[i]
       local b = take("profCat", function() return U.button(child, "", nil, function(self) cur.cat, cur.copen = self.idx, false; ns.refreshBis() end, { h = 22, w = 100 }) end)
       b.idx, b.fixed = i, cw
-      b:SetLabel((c[lang()] or c.en) .. "  |cff" .. U.HEX.muted .. #c.recipes .. "|r")
+      b:SetLabel((c and (c[lang()] or c.en) or L.allCats) .. "  |cff" .. U.HEX.muted .. (c and #c.recipes or total) .. "|r")
       b:SetKind(i == cur.cat and "sel" or nil)
-      b:SetPoint("TOPLEFT", PAD + ((i - 1) % 2) * (cw + 6), y - math.floor((i - 1) / 2) * 26)
+      b:SetPoint("TOPLEFT", PAD + (i % 2) * (cw + 6), y - math.floor(i / 2) * 26)
     end
-    y = y - math.ceil(#p.cats / 2) * 26 - 4
+    y = y - math.ceil((#p.cats + 1) / 2) * 26 - 4
   end
   -- El nivel del personaje y, si lo tiene, el filtro de lo que todavía sube.
   local lvl = myRank(p)
@@ -849,14 +887,20 @@ local function drawProf(spec, y)
     y = label(L.notYours, y)
   end
   local any = false
-  for _, r in ipairs(cat.recipes) do
+  local shown = cat and { cat } or p.cats
+  for _, c in ipairs(shown) do
+  local titled = false
+  for _, r in ipairs(c.recipes) do
     local color = lvl and skillColor(r[5], lvl)
     if not (lvl and cur.up and color ~= "orange" and color ~= "yellow" and color ~= "green") then
       any = true
+      -- Con todas las categorías, el nombre de cada una arriba de sus recetas.
+      if not cat and not titled then titled = true; y = label("|cff" .. U.HEX.gold .. (c[lang()] or c.en) .. "|r", y - 4) end
       local it = r[6] and profItem(r[6])
       local q = U.QUALITY[it and it[4] or 1] or U.QUALITY[1]
       local row = line(30, function(self) recipeTip(self, r) end)
       row.recipe, row.itemID = r[1], r[6]
+      row.share = r[6] and { "item", r[6] } or { "spell", r[1] }
       row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("RIGHT", child, "RIGHT", -PAD, 0)
       if color then local c = SKILL_HEX[color]; row.edgeT:SetColor(tonumber(c:sub(1, 2), 16) / 255, tonumber(c:sub(3, 4), 16) / 255, tonumber(c:sub(5, 6), 16) / 255, 1) end
       row.box:SetPoint("TOPLEFT", 0, -4); setIcon(row.ic, (it and it[3]) or r[4])
@@ -903,9 +947,192 @@ local function drawProf(spec, y)
       y = y - h
     end
   end
+  end
   if not any then y = para(L.nothing, y - 4, U.HEX.muted) end
   y = para(L.source:format(dateText(D.at)), y - 8, U.HEX.muted)
-  return y, "&p=" .. p.key .. "&cat=" .. ((cur.cat or 1) - 1)
+  return y, "&p=" .. p.key .. (cat and ("&cat=" .. (cur.cat - 1)) or "")
+end
+
+-- ── Armado de raid ───────────────────────────────────────────────────────────────────────
+-- El grupo o la banda de verdad (subgrupos 1-8), con la spec de cada uno: la tuya es la elegida arriba; la
+-- de los demás se elige con clic y se guarda por nombre (RebirthTrackDB.compSpecs). Sin spec elegida, cuenta
+-- lo que dan todas las specs de su clase y lo que da solo alguna queda como «puede ser».
+local function compRoster()
+  local out, me = {}, UnitName and UnitName("player")
+  local n = GetNumGroupMembers and GetNumGroupMembers() or 0
+  if IsInRaid and IsInRaid() then
+    for i = 1, n do
+      local name, _, sub, _, _, file = GetRaidRosterInfo(i)
+      if name then out[#out + 1] = { group = sub or 1, name = name, cls = file and file:lower(), me = Ambiguate and Ambiguate(name, "short") == me or name == me } end
+    end
+  else
+    local units = { "player" }
+    for i = 1, math.min(4, math.max(0, n - 1)) do units[#units + 1] = "party" .. i end
+    for _, u in ipairs(units) do
+      local name = UnitName(u)
+      local _, file = UnitClass(u)
+      if name then out[#out + 1] = { group = 1, name = name, cls = file and file:lower(), me = u == "player" } end
+    end
+  end
+  return out
+end
+local function classSpecs(D, cls)
+  local out = {}
+  for _, k in ipairs(D.specs) do if cls and k:sub(-#cls - 1) == "-" .. cls then out[#out + 1] = k end end
+  return out
+end
+local function compSpecOf(D, m, mySpec)
+  if m.me then return (mySpec and mySpec:sub(-#(m.cls or "") - 1) == "-" .. (m.cls or "")) and mySpec or nil end
+  local saved = ns.db().compSpecs
+  return saved and saved[m.name] or nil
+end
+-- Cuántos lo dan seguro y cuántos quizás (sin spec elegida y solo alguna de su clase lo da).
+local function compCount(D, a, members)
+  local by, sure, maybe, groups = {}, 0, 0, {}
+  for _, k in ipairs(a.by) do by[k] = true end
+  for _, m in ipairs(members) do
+    local yes = false
+    if m.spec then yes = by[m.spec] or false
+    else
+      local list, some, all = classSpecs(D, m.cls), false, true
+      for _, k in ipairs(list) do if by[k] then some = true else all = false end end
+      if some and all then yes = true elseif some then maybe = maybe + 1 end
+    end
+    if yes then sure = sure + 1; groups[m.group] = true end
+  end
+  return sure, maybe, groups
+end
+-- El enlace de /tbc/armado: dos dígitos por puesto (el n.º de la spec en D.specs; 00 vacío o sin spec).
+local function compCode(D, members)
+  local idx = {}
+  for i, k in ipairs(D.specs) do idx[k] = i end
+  local slots, last = {}, 0
+  for g = 1, 8 do slots[g] = {} end
+  for _, m in ipairs(members) do
+    local t = slots[m.group]
+    if t and #t < 5 then t[#t + 1] = m.spec and idx[m.spec] or 0; last = math.max(last, m.group) end
+  end
+  local out = {}
+  for g = 1, last do for i = 1, 5 do out[#out + 1] = ("%02d"):format(slots[g][i] or 0) end end
+  return table.concat(out)
+end
+local function compTip(owner, a)
+  local C = T("comp")
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  if a.id and GameTooltip.SetSpellByID and clientMatches() then GameTooltip:SetSpellByID(a.id)
+  else addText(lang() == "es" and a.es or a.en, a.group and C.groupOnly or nil, (lang() == "es" and a.des) or a.den or T("noText")) end
+  local names = {}
+  for _, k in ipairs(a.by) do local n = ns.bisSpecLabel and ns.bisSpecLabel(k) or k; names[#names + 1] = n end
+  if #names > 0 then GameTooltip:AddLine(C.by:format(table.concat(names, ", ")), 0.54, 0.565, 0.616, true) end
+  GameTooltip:Show()
+end
+local function drawComp(spec, y)
+  local U, D, C = ns.ui, ns.RAID_COMP, T("comp")
+  if not D then return (para(C.noData, y, U.HEX.red)) end
+  y = para(C.head, y, U.HEX.muted)
+  local members = compRoster()
+  for _, m in ipairs(members) do m.spec = compSpecOf(D, m, spec) end
+  if #members <= 1 then y = para(C.solo, y, U.HEX.amber) end
+  -- Los grupos, de a dos columnas; cada jugador, un botón que cambia su spec.
+  local cw = math.floor((W - PAD * 2 - 6) / 2)
+  local byGroup = {}
+  for _, m in ipairs(members) do byGroup[m.group] = byGroup[m.group] or {}; table.insert(byGroup[m.group], m) end
+  local col, rowTop, rowH = 0, y, 0
+  for g = 1, 8 do
+    local list = byGroup[g]
+    if list then
+      local x = PAD + col * (cw + 6)
+      local h = take("compHead", function() return U.font(child, "GameFontNormalSmall", U.C.gold, "LEFT") end)
+      h:SetPoint("TOPLEFT", x, rowTop); h:SetText(C.group:format(g))
+      local yy = rowTop - 16
+      for _, m in ipairs(list) do
+        local b = take("compMem", function() return U.button(child, "", nil, function(self)
+          if self.me then return end
+          local opts = classSpecs(D, self.cls)
+          local saved = ns.db().compSpecs or {}
+          ns.db().compSpecs = saved
+          local nxt = nil
+          for i, k in ipairs(opts) do if k == saved[self.who] then nxt = opts[i + 1]; break end end
+          if not saved[self.who] then nxt = opts[1] end
+          saved[self.who] = nxt
+          ns.refreshBis()
+        end, { h = 22, w = 100 }) end)
+        b.who, b.cls, b.me, b.fixed = m.name, m.cls, m.me, cw
+        local cc = m.cls and U.classColor(m.cls:upper()) or U.C.text
+        local hex = ("%02x%02x%02x"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5))
+        local sname = m.spec and ns.bisSpecLabel and (ns.bisSpecLabel(m.spec)):match("^(.-) · ") or nil
+        b:SetLabel((m.spec and ("|T" .. ICON .. (ns.specIcon(m.spec) or UNKNOWN) .. ":0|t ") or "") .. "|cff" .. hex .. (Ambiguate and Ambiguate(m.name, "short") or m.name) .. "|r  |cff" .. U.HEX.muted .. (sname or C.unknown) .. "|r")
+        b:SetKind(m.me and "sel" or nil)
+        b.tip = m.me and C.mine or C.pick:format(m.name, sname or C.unknown)
+        b:SetPoint("TOPLEFT", x, yy)
+        yy = yy - 24
+      end
+      rowH = math.max(rowH, rowTop - yy)
+      col = col + 1
+      if col == 2 then col, rowTop, rowH = 0, rowTop - rowH - 6, 0 end
+    end
+  end
+  y = rowTop - rowH - 6
+  -- Buffs y debuffs: los que wowtbc agrupa van juntos, separados de los demás.
+  local missing = 0
+  local function part(title, list)
+    local byName, used = {}, {}
+    for _, a in ipairs(list) do byName[a.en] = a end
+    local rows = {}
+    for _, a in ipairs(list) do
+      if not used[a.en] then
+        local names = { a.en }
+        for _, p in ipairs(D.pairs) do for _, n in ipairs(p) do if n == a.en then names = {}; for _, q in ipairs(p) do if byName[q] then names[#names + 1] = q end end end end end
+        for _, n in ipairs(names) do used[n] = true end
+        local items, covered = {}, false
+        for _, n in ipairs(names) do
+          local sure, maybe, groups = compCount(D, byName[n], members)
+          if sure > 0 then covered = true end
+          items[#items + 1] = { a = byName[n], sure = sure, maybe = maybe, groups = groups }
+        end
+        rows[#rows + 1] = { items = items, covered = covered }
+        if not covered then missing = missing + 1 end
+      end
+    end
+    y = label("|cff" .. U.HEX.gold .. title .. "|r", y - 6)
+    for _, r in ipairs(rows) do
+      for _, it in ipairs(r.items) do
+        local a = it.a
+        local row = line(20, function(self) compTip(self, a) end)
+        row.share = a.id and { "spell", a.id } or nil
+        row:SetHeight(24); row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("RIGHT", child, "RIGHT", -PAD, 0)
+        row.box:SetPoint("LEFT", 0, 0); setIcon(row.ic, a.icon)
+        row.fs:SetPoint("LEFT", 28, 0); row.fs:SetWidth(W - PAD * 2 - 28 - 120)
+        row.fs:SetText((lang() == "es" and a.es or a.en) .. (a.group and ("  |cff" .. U.HEX.muted .. C.groupOnly .. "|r") or ""))
+        local tag
+        if it.sure > 0 then
+          local gs = {}
+          for g = 1, 8 do if it.groups[g] then gs[#gs + 1] = g end end
+          tag = "|cff" .. U.HEX.green .. it.sure .. "|r" .. (a.group and ("  |cff" .. U.HEX.muted .. C.inGroups:format(table.concat(gs, ", ")) .. "|r") or "")
+        elseif it.maybe > 0 then tag = "|cff" .. U.HEX.amber .. C.maybe .. "|r"
+        else tag = "|cff" .. (r.covered and U.HEX.muted or U.HEX.red) .. C.none .. "|r" end
+        row.tag:SetText(tag)
+        y = y - 24
+      end
+      y = y - 4
+    end
+  end
+  local top = y
+  local sum = take("compSum", function() return U.font(child, "GameFontNormal", U.C.text, "LEFT") end)
+  y = y - 20
+  part(C.buffs, D.buffs)
+  part(C.debuffs, D.debuffs)
+  sum:SetPoint("TOPLEFT", PAD, top)
+  sum:SetText(C.players:format(#members) .. "  ·  " .. (missing > 0 and ("|cff" .. U.HEX.red .. C.missing:format(missing) .. "|r") or ("|cff" .. U.HEX.green .. C.allOk .. "|r")))
+  y = para(C.source:format(dateText(D.at)), y - 8, U.HEX.muted)
+  local code = compCode(D, members)
+  return y, code ~= "" and ("&c=" .. code) or ""
+end
+-- Si cambia el grupo con el armado a la vista, se redibuja.
+do
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("GROUP_ROSTER_UPDATE")
+  f:SetScript("OnEvent", function() if cur.view == "armado" and body and body:IsShown() and ns.refreshBis then ns.refreshBis() end end)
 end
 
 -- ── Vista ────────────────────────────────────────────────────────────────────────────────
@@ -928,11 +1155,11 @@ end
 
 function ns.tbcDraw(view, spec)
   local U = ns.ui
-  if view == "botin" or view == "profesiones" or view == "ranking" or view == "attune" then
+  if view == "botin" or view == "profesiones" or view == "armado" or view == "ranking" or view == "attune" then
     releaseAll()
     if cur.view ~= view or cur.drawn ~= spec then body:SetVerticalScroll(0) end
     cur.view, cur.drawn = view, spec
-    local draw = view == "botin" and drawLoot or view == "profesiones" and drawProf or view == "ranking" and drawRanking or drawAttune
+    local draw = view == "botin" and drawLoot or view == "profesiones" and drawProf or view == "armado" and drawComp or view == "ranking" and drawRanking or drawAttune
     local y, extra = draw(spec, -8)
     child:SetHeight(math.max(1, -y))
     return extra or ""
@@ -1008,6 +1235,8 @@ end
 
 -- ── Submenú del botón TBC en la ventana del addon ────────────────────────────────────────
 local menu
+-- Filas bajas: con todas las vistas el submenú no tiene que tapar los botones de abajo de la ventana.
+local MENU_ROW = 37
 local function menuTexts()
   for _, r in ipairs(menu.rows) do r.name:SetText(T("view")[r.key]); r.hint:SetText(T("hint")[r.key]) end
 end
@@ -1015,17 +1244,17 @@ function ns.tbcMenu(parent, y)
   local U = ns.ui
   if not menu then
     menu = CreateFrame("Frame", nil, parent)
-    menu:SetPoint("TOPLEFT", 12, y); menu:SetPoint("TOPRIGHT", -12, y); menu:SetHeight(#VIEWS * 46)
+    menu:SetPoint("TOPLEFT", 12, y); menu:SetPoint("TOPRIGHT", -12, y); menu:SetHeight(#VIEWS * MENU_ROW)
     -- Tapa los mosaicos de abajo mientras está abierto: va por encima y se queda con los clics.
     menu:SetFrameLevel((parent:GetFrameLevel() or 1) + 30); menu:EnableMouse(true)
     U.fill(menu, U.C.strip, 1); U.edge(menu, U.C.gold, 1, "OVERLAY")
     menu.rows = {}
     for i, v in ipairs(VIEWS) do
-      local r = U.row(menu, 46, 1)
-      r:SetPoint("TOPLEFT", 1, -(i - 1) * 46); r:SetPoint("RIGHT", -1, 0)
-      r.ic = texIcon(r); r.ic:SetSize(30, 30); r.ic:SetPoint("LEFT", 10, 0); setIcon(r.ic, v.icon)
-      r.name = U.font(r, "GameFontNormal", U.C.gold, "LEFT"); r.name:SetPoint("TOPLEFT", 50, -8)
-      r.hint = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.hint:SetPoint("BOTTOMLEFT", 50, 8); r.hint:SetWidth(250)
+      local r = U.row(menu, MENU_ROW, 1)
+      r:SetPoint("TOPLEFT", 1, -(i - 1) * MENU_ROW); r:SetPoint("RIGHT", -1, 0)
+      r.ic = texIcon(r); r.ic:SetSize(26, 26); r.ic:SetPoint("LEFT", 10, 0); setIcon(r.ic, v.icon)
+      r.name = U.font(r, "GameFontNormal", U.C.gold, "LEFT"); r.name:SetPoint("TOPLEFT", 46, -5)
+      r.hint = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.hint:SetPoint("BOTTOMLEFT", 46, 5); r.hint:SetWidth(262)
       if r.hint.SetWordWrap then r.hint:SetWordWrap(false) end
       r.key = v.key
       r:SetScript("OnClick", function(self) menu:Hide(); ns.openTbc(self.key, true) end)
@@ -1046,4 +1275,4 @@ function ns.tbcLang()
 end
 
 -- Para las pruebas.
-ns._tbc = { drawRanking = drawRanking, skillColor = skillColor, recipeCost = recipeCost, money = money, profByKey = profByKey, attuneState = attuneState, attuneFor = attuneFor, questDone = questDone, lootRank = lootRank, lootDesc = lootDesc, guideFor = guideFor, resolve = resolve, split = split, rankOf = rankOf, textOf = textOf, clientMatches = clientMatches, cur = cur, pools = pools, menu = function() return menu end, body = function() return body end, VIEWS = VIEWS }
+ns._tbc = { drawRanking = drawRanking, skillColor = skillColor, recipeCost = recipeCost, money = money, profByKey = profByKey, attuneState = attuneState, attuneFor = attuneFor, compRoster = compRoster, compCode = compCode, compCount = compCount, questDone = questDone, lootRank = lootRank, lootDesc = lootDesc, guideFor = guideFor, resolve = resolve, split = split, rankOf = rankOf, textOf = textOf, clientMatches = clientMatches, cur = cur, pools = pools, menu = function() return menu end, body = function() return body end, VIEWS = VIEWS }
