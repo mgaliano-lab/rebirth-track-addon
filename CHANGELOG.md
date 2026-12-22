@@ -13,6 +13,30 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.30.0] - 2026-12-22
+
+### Para todos
+
+- **Botín de WoW Forever** (`/rt drops`): nueva pestaña en la ventana de TBC con qué suelta cada jefe de
+  las 3 raids y las 34 mazmorras, y las recompensas de misión. Con tu spec elegida, cada pieza dice si
+  es BiS y en qué fase, y podés ver solo lo de tu lista. Los nombres van en el idioma del addon.
+- **Ranking de DPS** (`/rt ranking`): qué specs hacen más daño en Forever según wowtbc, con tu spec
+  resaltada.
+- **Sintonización de Onyxia** (`/rt sintonizacion`): los pasos para entrar a la Guarida de Onyxia de tu
+  facción, que se marcan solos con las misiones que tu personaje ya completó.
+
+### Técnico
+
+- Datos nuevos `LootTablesData.lua` (`ns.LOOT_TABLES`) y `ExtrasData.lua` (`ns.FOREVER_EXTRAS`),
+  generados por `raidtrack/scripts/gen-loot-tables.mjs` y `gen-forever-extras.mjs`; se cargan solo en
+  los `.toc` de Forever y Camelot.
+- `Tbc.lua`: vistas `botin`, `ranking` y `attune` (sin guía de spec; dibujan su propio contenido). La
+  sintonización lee `C_QuestLog.IsQuestFlaggedCompleted` y da por hechos los pasos que pide un paso hecho.
+- `ns.bisSpecLabel(key)` en `Bis.lua` para el nombre de una spec en el idioma del addon.
+- Tests «Botín OK», «Ranking OK» y «Sintonización OK» en `tests/run.lua`.
+- `Collect.lua`: al contestar un «E;» se reenvían las tiradas y el botín más nuevos primero (antes salía
+  un subconjunto al azar de `pairs` cuando había más que el tope, y el test de reenvío fallaba a veces).
+
 ## [0.29.1] - 2026-12-21
 
 ### Para todos

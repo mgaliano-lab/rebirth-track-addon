@@ -18,6 +18,8 @@ end
 assert(loadfile("RebirthTrack/Positions.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/BisData.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/TbcData.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/LootTablesData.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/ExtrasData.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Tbc.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Bis.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Recruit.lua"))("RebirthTrack", ns)
@@ -3771,17 +3773,17 @@ do
   assert(B.item(id).name == ns.BIS.items[id][1], "y en inglés")
   ns.db().settings.lang = "es"
 
-  -- El botón TBC abre un submenú con las tres vistas; elegir una lo cierra y abre la ventana ahí.
+  -- El botón TBC abre un submenú con las cuatro vistas; elegir una lo cierra y abre la ventana ahí.
   w:Hide()
   local tile
   for _, t in ipairs(RebirthTrackFrame and RebirthTrackFrame.meTiles or {}) do if t.label == "tlBis" then tile = t end end
   assert(tile and tile.show(), "el botón TBC está en Forever")
   tile.scripts.OnClick(tile)
   local m = X.menu()
-  assert(tile.fs.text == "TBC" and m and m.shown and #m.rows == 3 and not w.shown, "abre el submenú, no la ventana")
-  assert(m.rows[2].name.text == "Talentos" and m.rows[3].name.text == "Rotación")
+  assert(tile.fs.text == "TBC" and m and m.shown and #m.rows == 6 and not w.shown, "abre el submenú, no la ventana")
+  assert(m.rows[2].name.text == "Talentos" and m.rows[3].name.text == "Rotación" and m.rows[4].name.text == "Botín" and m.rows[5].name.text == "Ranking" and m.rows[6].name.text == "Sintonización")
   tile.scripts.OnClick(tile); assert(not m.shown, "otro clic lo cierra")
-  for i, v in ipairs({ "bis", "talentos", "rotacion" }) do
+  for i, v in ipairs({ "bis", "talentos", "rotacion", "botin", "ranking", "attune" }) do
     tile.scripts.OnClick(tile)
     m.rows[i].scripts.OnClick(m.rows[i])
     assert(not m.shown and w.shown and B.cur.view == v, "submenú: " .. v)
@@ -3795,6 +3797,257 @@ do
   WOW_PROJECT_ID, UnitClass, GetLocale, ns.say, GameTooltip = saveProj, saveClass, saveLoc, saveSay, saveTip
   ns.db().settings.lang = saveLang
   print(("TBC OK: %d vistas, %d tooltips (%d pasos sin hechizo)"):format(drawn, hovered, plain))
+end
+
+-- Ranking de DPS (solo WoW Forever): las specs de wowtbc en orden, con la elegida resaltada.
+do
+  local X, B, D = ns._tbc, ns._bis, ns.FOREVER_EXTRAS
+  local saveProj, saveClass, saveSay, saveLang = WOW_PROJECT_ID, UnitClass, ns.say, ns.db().settings.lang
+  ns.say = function() end
+  WOW_PROJECT_ID = 18
+  UnitClass = function() return "Sacerdote", "PRIEST" end
+  local function shown(kind)
+    local out = {}
+    for _, o in ipairs(X.pools[kind] or {}) do if o.shown then out[#out + 1] = o end end
+    return out
+  end
+  local function clean(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  assert(D and #D.rankings >= 20, "datos del ranking")
+  for i = 2, #D.rankings do assert(D.rankings[i][2] <= D.rankings[i - 1][2], "ordenado por DPS") end
+  if B.window() then B.window():Hide() end
+  ns.db().settings.lang = "es"
+  SlashCmdList.REBIRTHTRACK("ranking")
+  local w = B.window()
+  B.cur.spec, B.cur.auto = "shadow-priest", false; ns.refreshBis()
+  assert(w.shown and B.cur.view == "ranking" and w.tbcBody.shown, "/rt ranking")
+  assert(w.web.text:find("/tbc/ranking?spec=shadow-priest", 1, true), w.web.text)
+  local rows = shown("line")
+  assert(#rows == #D.rankings and #shown("rankBar") == #D.rankings, #rows .. " filas")
+  local mine = 0
+  for i, r in ipairs(rows) do
+    local spec = D.rankings[i][1]
+    local label = ns.bisSpecLabel(spec)
+    local t = clean(r.fs.text)
+    assert(t:find(label, 1, true) and t:find("DPS", 1, true), t)
+    assert(r.n.text == tostring(i))
+    if t:find("la spec elegida", 1, true) then mine = mine + 1; assert(spec == "shadow-priest") end
+  end
+  assert(mine == 1, "resalta la spec elegida")
+  assert(clean(rows[1].fs.text):find(",", 1, true), "decimales con coma en castellano")
+  ns.db().settings.lang = "en"; ns.refreshBis()
+  assert(clean(shown("line")[1].fs.text):find("%d%.%d DPS"), "y con punto en inglés: " .. shown("line")[1].fs.text)
+  local keep = ns.FOREVER_EXTRAS
+  ns.FOREVER_EXTRAS = nil; ns.refreshBis()
+  local warned = false
+  for _, o in ipairs(shown("para")) do if o.text:find("ExtrasData", 1, true) then warned = true end end
+  assert(warned, "sin datos: avisa")
+  ns.FOREVER_EXTRAS = keep
+  B.cur.view = "bis"; w:Hide()
+  WOW_PROJECT_ID, UnitClass, ns.say = saveProj, saveClass, saveSay
+  ns.db().settings.lang = saveLang
+  print(("Ranking OK: %d specs"):format(#D.rankings))
+end
+
+-- Sintonización de Onyxia (solo WoW Forever): la facción del personaje, los pasos marcados por las misiones
+-- completadas (y los anteriores que piden), y los textos en el idioma del addon.
+do
+  local X, B, D = ns._tbc, ns._bis, ns.FOREVER_EXTRAS
+  local saveProj, saveClass, saveSay, saveLang, saveFac, saveQL = WOW_PROJECT_ID, UnitClass, ns.say, ns.db().settings.lang, UnitFactionGroup, C_QuestLog
+  ns.say = function() end
+  WOW_PROJECT_ID = 18
+  UnitClass = function() return "Guerrero", "WARRIOR" end
+  UnitFactionGroup = function() return "Horde" end
+  local completed = {}
+  C_QuestLog = { IsQuestFlaggedCompleted = function(id) return completed[id] == true end }
+  local function shown(kind)
+    local out = {}
+    for _, o in ipairs(X.pools[kind] or {}) do if o.shown then out[#out + 1] = o end end
+    return out
+  end
+  local function clean(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  local function steps() local o = {}; for _, r in ipairs(shown("line")) do if r.step then o[#o + 1] = r end end; return o end
+  assert(D and #D.attunes == 2, "dos facciones")
+  for _, a in ipairs(D.attunes) do
+    assert(#a.steps >= 15 and a.steps[#a.steps].last, a.key)
+    for _, s in ipairs(a.steps) do
+      assert(s.en and #s.en > 0 and s.es and #s.es > 0, a.key .. " paso " .. s.n .. " sin texto")
+      for _, r in ipairs(s.req) do assert(r < s.n, "los pasos piden anteriores") end
+    end
+  end
+  if B.window() then B.window():Hide() end
+  X.cur.faction = nil
+  ns.db().settings.lang = "es"
+  SlashCmdList.REBIRTHTRACK("sintonizacion")
+  local w = B.window()
+  assert(w.shown and B.cur.view == "attune" and w.tbcBody.shown, "/rt sintonizacion")
+  assert(X.cur.faction == "horde" and w.web.text:find("/tbc/attune?", 1, true) and w.web.text:find("&faccion=horda", 1, true), w.web.text)
+  local H = X.attuneFor("horde")
+  local rows = steps()
+  assert(#rows == #H.steps, #rows .. " pasos")
+  for i, r in ipairs(rows) do
+    local t = clean(r.fs.text)
+    assert(not t:find("hecho", 1, true), "nada hecho todavía")
+    -- Los nombres oficiales en castellano van en el texto, en su color.
+    for _, g in ipairs(H.steps[i].es) do assert(t:find(g[1], 1, true), t) end
+  end
+  assert(clean(rows[1].fs.text):find("Hablá con", 1, true), rows[1].fs.text)
+  -- Completar la misión del paso 7 marca del 1 al 7 (los anteriores que pide), y nada más.
+  completed[H.steps[7].quest] = true
+  ns.refreshBis()
+  for i, r in ipairs(steps()) do
+    local t = clean(r.fs.text)
+    assert((t:find("hecho", 1, true) ~= nil) == (i <= 7), i .. ": " .. t)
+  end
+  -- Las tres «Prueba de los cráneos» van en cualquier orden.
+  local any = 0
+  for _, r in ipairs(steps()) do if clean(r.fs.text):find("en cualquier orden", 1, true) then any = any + 1 end end
+  assert(any == 3, any .. " en cualquier orden")
+  -- La última: todo hecho.
+  completed[H.steps[#H.steps].quest] = true
+  ns.refreshBis()
+  local all = 0
+  for _, r in ipairs(steps()) do if clean(r.fs.text):find("hecho", 1, true) then all = all + 1 end end
+  assert(all == #H.steps, all .. " hechos")
+  local okMsg = false
+  for _, o in ipairs(shown("para")) do if o.text:find("Ya podés entrar", 1, true) then okMsg = true end end
+  assert(okMsg, "avisa que ya podés entrar")
+  -- La Alianza, en inglés: otro texto, link sin facción.
+  ns.db().settings.lang = "en"
+  local clicked = 0
+  for _, b in ipairs(shown("attFac")) do if b.key == "alliance" then b.scripts.OnClick(b); clicked = clicked + 1 end end
+  assert(clicked == 1, "un botón por facción")
+  assert(X.cur.faction == "alliance" and not w.web.text:find("faccion", 1, true), w.web.text)
+  local A = X.attuneFor("alliance")
+  rows = steps()
+  assert(#rows == #A.steps and clean(rows[1].fs.text):find("Talk to", 1, true), rows[1].fs.text)
+  local keep = ns.FOREVER_EXTRAS
+  ns.FOREVER_EXTRAS = nil; ns.refreshBis()
+  local warned = false
+  for _, o in ipairs(shown("para")) do if o.text:find("ExtrasData", 1, true) then warned = true end end
+  assert(warned, "sin datos: avisa")
+  ns.FOREVER_EXTRAS = keep
+  B.cur.view = "bis"; w:Hide()
+  WOW_PROJECT_ID, UnitClass, ns.say, UnitFactionGroup, C_QuestLog = saveProj, saveClass, saveSay, saveFac, saveQL
+  ns.db().settings.lang = saveLang
+  print(("Sintonización OK: %d + %d pasos"):format(#H.steps, #A.steps))
+end
+
+-- Botín (solo WoW Forever): qué suelta cada jefe de cada raid y mazmorra, con el puesto en la lista BiS de la spec.
+do
+  local X, B, D = ns._tbc, ns._bis, ns.LOOT_TABLES
+  local saveProj, saveClass, saveLoc = WOW_PROJECT_ID, UnitClass, GetLocale
+  local saveSay, saveLang, saveTip = ns.say, ns.db().settings.lang, GameTooltip
+  ns.say = function() end
+  WOW_PROJECT_ID = 18
+  UnitClass = function() return "Sacerdote", "PRIEST" end
+  local tip = {}
+  GameTooltip = setmetatable({
+    SetOwner = function() tip = { lines = {} } end,
+    AddLine = function(_, t) assert(type(t) == "string" and t ~= "", "línea vacía en el tooltip"); tip.lines[#tip.lines + 1] = t end,
+    SetItemByID = function(_, id) assert(type(id) == "number"); tip.item = id end,
+  }, { __index = function() return function() end end })
+  local function shown(kind)
+    local out = {}
+    for _, o in ipairs(X.pools[kind] or {}) do if o.shown then out[#out + 1] = o end end
+    return out
+  end
+  local function clean(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
+  assert(D and #D.instances >= 30, "datos del botín")
+  local raids, dungeons = 0, 0
+  for _, x in ipairs(D.instances) do if x.kind == "raid" then raids = raids + 1 else dungeons = dungeons + 1 end end
+  assert(raids == 3 and dungeons >= 30, raids .. " raids, " .. dungeons .. " mazmorras")
+
+  if B.window() then B.window():Hide() end
+  SlashCmdList.REBIRTHTRACK("drops")
+  local w = B.window()
+  assert(w.shown and B.cur.view == "botin" and w.tbcBody.shown and not w.bisBody.shown, "/rt drops abre el botín")
+  assert(w.web.text:find("/tbc/botin?spec=", 1, true) and w.web.text:find("&i=hyjal-summit", 1, true), "arranca en Hyjal: " .. w.web.text)
+  assert(#shown("lootInst") == 3 and #shown("lootDrop") == 1, "tres raids y el botón de mazmorras")
+
+  -- Cada instancia, elegida con su botón, en los dos idiomas: todos los ítems, con nombre y tooltip.
+  local lines, tips = 0, 0
+  for _, lg in ipairs({ "es", "en" }) do
+    ns.db().settings.lang = lg
+    for _, loc in ipairs({ "esMX", "enUS" }) do
+      GetLocale = function() return loc end
+      local match = loc:sub(1, 2) == lg
+      for _, x in ipairs(D.instances) do
+        if x.kind == "dungeon" then
+          local d = shown("lootDrop")[1]
+          d.scripts.OnClick(d)
+          assert(#shown("lootInst") == 3 + dungeons, "el botón despliega las mazmorras")
+        end
+        local btn
+        for _, b in ipairs(shown("lootInst")) do if b.key == x.key then btn = b end end
+        assert(btn, x.key)
+        btn.scripts.OnClick(btn)
+        assert(X.cur.inst == x.key and #shown("lootInst") == 3, "elegir una cierra la lista: " .. x.key)
+        assert(w.web.text:find("&i=" .. x.key, 1, true), w.web.text)
+        local want = 0
+        for _, g in ipairs(x.bosses) do want = want + #g.items end
+        for _, g in ipairs(x.quests) do want = want + #g.items end
+        local rows = shown("line")
+        assert(#rows == want, x.key .. ": " .. #rows .. " de " .. want)
+        for _, r in ipairs(rows) do
+          local it = D.items[r.itemID]
+          local name = lg == "es" and it[2] or it[1]
+          assert(clean(r.fs.text):find(name, 1, true), clean(r.fs.text))
+          r.scripts.OnEnter(r); tips = tips + 1
+          if match then assert(tip.item == r.itemID, "tooltip del juego")
+          else assert(not tip.item and tip.lines[1] == name, "otro idioma: el nombre del addon, no el del cliente") end
+        end
+        lines = lines + #rows
+        -- Los nombres de jefes y misiones, en el idioma del addon.
+        local labels = {}
+        for _, o in ipairs(shown("label")) do labels[#labels + 1] = clean(o.text) end
+        local all = table.concat(labels, "\n")
+        for _, g in ipairs(x.bosses) do assert(all:find(g[lg] or g.en, 1, true), x.key .. ": falta " .. (g[lg] or g.en)) end
+      end
+    end
+  end
+
+  -- Con una spec: el puesto de cada ítem en su lista y el filtro «solo lo de la lista BiS».
+  ns.db().settings.lang = "es"; GetLocale = function() return "esMX" end
+  local hit
+  for _, x in ipairs(D.instances) do
+    for _, g in ipairs(x.bosses) do
+      for _, id in ipairs(g.items) do
+        for _, b in ipairs(D.bis[id] or {}) do if b[3] == 0 and not hit then hit = { inst = x, id = id, spec = b[1], phase = b[2] } end end
+      end
+    end
+  end
+  assert(hit, "algún ítem de las instancias es BiS de alguien")
+  B.cur.spec, X.cur.inst = hit.spec, hit.inst.key
+  ns.refreshBis()
+  local row
+  for _, r in ipairs(shown("line")) do if r.itemID == hit.id then row = r end end
+  assert(row and clean(row.tag.text):find("BiS en", 1, true), "marca el BiS de la spec: " .. (row and row.tag.text or "?"))
+  local total = #shown("line")
+  local chk = shown("lootOnly")[1]
+  chk.scripts.OnClick(chk)
+  assert(X.cur.only, "el filtro queda prendido")
+  local inList = 0
+  for _, r in ipairs(shown("line")) do
+    inList = inList + 1
+    assert(X.lootRank(r.itemID, hit.spec) and r.tag.text ~= "", "filtrado: solo los de la lista")
+  end
+  assert(inList >= 1 and inList < total, inList .. " de " .. total)
+  ns.db().settings.lang = "en"; ns.refreshBis()
+  for _, r in ipairs(shown("line")) do if r.itemID == hit.id then assert(clean(r.tag.text):find("BiS in", 1, true), r.tag.text) end end
+  ns.db().settings.lang = "es"
+  chk = shown("lootOnly")[1]; chk.scripts.OnClick(chk); assert(not X.cur.only)
+
+  -- Sin los datos del botín la vista lo avisa, sin romper.
+  local keep = ns.LOOT_TABLES
+  ns.LOOT_TABLES = nil; ns.refreshBis()
+  local warned = false
+  for _, o in ipairs(shown("para")) do if o.text:find("LootTablesData", 1, true) then warned = true end end
+  assert(warned, "sin datos: avisa")
+  ns.LOOT_TABLES = keep
+  B.cur.view = "bis"; w:Hide()
+  WOW_PROJECT_ID, UnitClass, GetLocale, ns.say, GameTooltip = saveProj, saveClass, saveLoc, saveSay, saveTip
+  ns.db().settings.lang = saveLang
+  print(("Botín OK: %d instancias, %d ítems dibujados, %d tooltips"):format(#D.instances, lines, tips))
 end
 
 -- BiS con lo que llevás puesto: BiS, opción, fuera de la lista y vacío; anillos en cualquier lugar.
