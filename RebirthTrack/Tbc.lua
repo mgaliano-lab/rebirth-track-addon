@@ -15,12 +15,15 @@ local VIEWS = {
   { key = "bis", icon = "INV_Helmet_03" },
   { key = "talentos", icon = "INV_Misc_Book_11" },
   { key = "rotacion", icon = "INV_Misc_PocketWatch_01" },
+  { key = "botin", icon = "INV_Misc_Bag_10" },
+  { key = "ranking", icon = "Ability_DualWield" },
+  { key = "attune", icon = "INV_Misc_Head_Dragon_01" },
 }
 
 local TEXTS = {
   es = {
-    view = { bis = "BiS", talentos = "Talentos", rotacion = "Rotación" },
-    hint = { bis = "Qué equipo buscar en cada tier", talentos = "Build de raid y para subir de nivel", rotacion = "Qué usar, en qué orden y consumibles" },
+    view = { bis = "BiS", talentos = "Talentos", rotacion = "Rotación", botin = "Botín", ranking = "Ranking", attune = "Sintonización" },
+    hint = { bis = "Qué equipo buscar en cada tier", talentos = "Build de raid y para subir de nivel", rotacion = "Qué usar, en qué orden y consumibles", botin = "Qué suelta cada jefe de cada raid y mazmorra", ranking = "Qué specs hacen más daño, según los registros", attune = "Los pasos para entrar a la Guarida de Onyxia" },
     title = "TBC · WoW Forever", noData = "Faltan los datos de TBC (TbcData.lua).",
     rank = "rango %d de %d", noPoints = "sin puntos en esta build", order = "En qué orden ponerlos", level = "Nivel %s",
     free = "Quedan %d puntos sin asignar: wowtbc pone en un talento más puntos de los que admite.",
@@ -30,10 +33,34 @@ local TEXTS = {
     ck = { flask = "Frascos y elixires", food = "Comida", potion = "Pociones", weapon = "Para el arma", misc = "Otros" },
     source = "Datos: guías de clase de wowtbc.gg, al %s.",
     tipWeb = "Con el link a la calculadora: copialo (Ctrl+C) y abrilo en el navegador.",
+    att = {
+      head = "La cadena de misiones para entrar a la Guarida de Onyxia (wowtbc). Se marca sola con las misiones que este personaje ya completó.",
+      alliance = "Alianza", horde = "Horda", progress = "%d de %d pasos", doneAll = "¡Listo! Ya podés entrar a la Guarida de Onyxia.",
+      anyOrder = "en cualquier orden", last = "último paso", done = "hecho",
+      noData = "Faltan los datos de la sintonización (ExtrasData.lua).", source = "Datos: wowtbc.gg, al %s.",
+    },
+    dpsRank = {
+      head = "DPS del 10 % mejor de los registros de combate (wowtbc). La spec elegida arriba, resaltada.",
+      line = "%s DPS · %s %% del primero · popularidad %s %%", mine = "la spec elegida",
+      note = "wowtbc no separa Supervivencia de Supervivencia melé ni Reprensión de Shockadin: las dos llevan el mismo número. Los sanadores no entran: mide daño.",
+      source = "Datos: ranking de wowtbc.gg, al %s.", noData = "Faltan los datos del ranking (ExtrasData.lua).",
+    },
+    loot = {
+      dungeons = "Mazmorras", size = "%d jugadores", levels = "niveles %d-%d", new = "nuevo", only = "Solo lo que está en la lista BiS de esta spec",
+      quests = "Misiones de la mazmorra", bisIn = "BiS en %s", altIn = "n.º %d en %s", ilvl = "nivel de objeto %d", nothing = "Nada de esta instancia está en la lista BiS de esta spec.",
+      noData = "Faltan los datos del botín (LootTablesData.lua).",
+      source = "Datos: tablas de botín de wowtbc.gg, al %s. Los jefes propios de Forever no tienen nombre en español y quedan en inglés.",
+      slot = { head = "Cabeza", neck = "Cuello", shoulder = "Hombros", back = "Espalda", chest = "Pecho", wrist = "Muñecas", hands = "Manos", waist = "Cintura", legs = "Piernas", feet = "Pies",
+        finger = "Dedo", trinket = "Abalorio", ["one-hand"] = "Una mano", ["two-hand"] = "Dos manos", ["main hand"] = "Mano derecha", ["off hand"] = "Mano izquierda",
+        ["held in off-hand"] = "Sostenido en la mano izquierda", ranged = "A distancia", thrown = "Arrojadiza", relic = "Reliquia", token = "Ficha" },
+      type = { cloth = "Tela", leather = "Cuero", mail = "Malla", plate = "Placas", shield = "Escudo", axe = "Hacha", sword = "Espada", mace = "Maza", dagger = "Daga",
+        ["fist weapon"] = "Arma de puño", polearm = "Arma de asta", staff = "Bastón", bow = "Arco", crossbow = "Ballesta", gun = "Arma de fuego", wand = "Varita",
+        thrown = "Arrojadiza", idol = "Ídolo", libram = "Tratado", totem = "Tótem" },
+    },
   },
   en = {
-    view = { bis = "BiS", talentos = "Talents", rotacion = "Rotation" },
-    hint = { bis = "Which gear to look for in each tier", talentos = "Raid and leveling builds", rotacion = "What to use, in what order, and consumables" },
+    view = { bis = "BiS", talentos = "Talents", rotacion = "Rotation", botin = "Loot", ranking = "Ranking", attune = "Attunement" },
+    hint = { bis = "Which gear to look for in each tier", talentos = "Raid and leveling builds", rotacion = "What to use, in what order, and consumables", botin = "What each raid and dungeon boss drops", ranking = "Which specs deal the most damage, according to logs", attune = "The steps to enter Onyxia's Lair" },
     title = "TBC · WoW Forever", noData = "The TBC data is missing (TbcData.lua).",
     rank = "rank %d of %d", noPoints = "no points in this build", order = "In what order to take them", level = "Level %s",
     free = "%d points left unassigned: wowtbc puts more points in one talent than it allows.",
@@ -43,6 +70,30 @@ local TEXTS = {
     ck = { flask = "Flasks and elixirs", food = "Food", potion = "Potions", weapon = "Weapon", misc = "Other" },
     source = "Data: class guides from wowtbc.gg, as of %s.",
     tipWeb = "With the calculator link: copy it (Ctrl+C) and open it in the browser.",
+    att = {
+      head = "The quest chain to enter Onyxia's Lair (wowtbc). It checks itself off with the quests this character already completed.",
+      alliance = "Alliance", horde = "Horde", progress = "%d of %d steps", doneAll = "Done! You can now enter Onyxia's Lair.",
+      anyOrder = "in any order", last = "last step", done = "done",
+      noData = "The attunement data is missing (ExtrasData.lua).", source = "Data: wowtbc.gg, as of %s.",
+    },
+    dpsRank = {
+      head = "DPS of the top 10% of combat logs (wowtbc). The spec picked above, highlighted.",
+      line = "%s DPS · %s%% of the top · popularity %s%%", mine = "selected spec",
+      note = "wowtbc doesn't separate Survival from Melee Survival or Retribution from Shockadin: both get the same number. Healers are not included: it measures damage.",
+      source = "Data: wowtbc.gg ranking, as of %s.", noData = "The ranking data is missing (ExtrasData.lua).",
+    },
+    loot = {
+      dungeons = "Dungeons", size = "%d players", levels = "levels %d-%d", new = "new", only = "Only what is on this spec's BiS list",
+      quests = "Dungeon quests", bisIn = "BiS in %s", altIn = "#%d in %s", ilvl = "item level %d", nothing = "Nothing from this instance is on this spec's BiS list.",
+      noData = "The loot data is missing (LootTablesData.lua).",
+      source = "Data: loot tables from wowtbc.gg, as of %s.",
+      slot = { head = "Head", neck = "Neck", shoulder = "Shoulder", back = "Back", chest = "Chest", wrist = "Wrist", hands = "Hands", waist = "Waist", legs = "Legs", feet = "Feet",
+        finger = "Finger", trinket = "Trinket", ["one-hand"] = "One-hand", ["two-hand"] = "Two-hand", ["main hand"] = "Main hand", ["off hand"] = "Off hand",
+        ["held in off-hand"] = "Held in off-hand", ranged = "Ranged", thrown = "Thrown", relic = "Relic", token = "Token" },
+      type = { cloth = "Cloth", leather = "Leather", mail = "Mail", plate = "Plate", shield = "Shield", axe = "Axe", sword = "Sword", mace = "Mace", dagger = "Dagger",
+        ["fist weapon"] = "Fist weapon", polearm = "Polearm", staff = "Staff", bow = "Bow", crossbow = "Crossbow", gun = "Gun", wand = "Wand",
+        thrown = "Thrown", idol = "Idol", libram = "Libram", totem = "Totem" },
+    },
   },
 }
 local function lang() return (ns.lang and ns.lang() == "en") and "en" or "es" end
@@ -435,6 +486,243 @@ local function drawRotation(g, y)
   return y
 end
 
+-- ── Botín ────────────────────────────────────────────────────────────────────────────────
+-- Qué suelta cada jefe (y dan las misiones) de una raid o mazmorra, con el puesto de cada ítem en la lista BiS
+-- de la spec elegida arriba. Los datos vienen de LootTablesData.lua (ns.LOOT_TABLES, desde wowtbc).
+local PHASE_NAME = { t1 = "T1", pre = "pre-raid", real = "pre-raid" }
+local PHASE_ORDER = { t1 = 1, pre = 2, real = 3 }
+local function lootRank(id, spec)
+  local best
+  for _, x in ipairs(ns.LOOT_TABLES.bis[id] or {}) do
+    if x[1] == spec and (not best or x[3] < best[2] or (x[3] == best[2] and PHASE_ORDER[x[2]] < PHASE_ORDER[best[1]])) then best = { x[2], x[3] } end
+  end
+  return best
+end
+local function lootDesc(it)
+  local L = T("loot")
+  local sl = it[6] and (L.slot[it[6]] or it[6])
+  local ty = it[7] and (L.type[it[7]] or it[7])
+  local out = sl or ""
+  if ty and ty ~= sl then out = out ~= "" and (out .. " · " .. ty) or ty end
+  if it[5] then out = (out ~= "" and (out .. " · ") or "") .. L.ilvl:format(it[5]) end
+  return out
+end
+local function instMeta(x)
+  local L = T("loot")
+  if x.size then return L.size:format(x.size) end
+  if x.lmin then return L.levels:format(x.lmin, x.lmax) end
+  return ""
+end
+local function instName(x) return x[lang()] or x.en end
+local function lootItemTip(owner, id)
+  local it = ns.LOOT_TABLES.items[id]
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  if GameTooltip.SetItemByID and clientMatches() then GameTooltip:SetItemByID(id)
+  else
+    local q = ns.ui.QUALITY[it[4]] or ns.ui.QUALITY[1]
+    GameTooltip:AddLine(lang() == "es" and it[2] or it[1], q[1], q[2], q[3])
+    GameTooltip:AddLine(lootDesc(it), 0.54, 0.565, 0.616)
+  end
+  GameTooltip:Show()
+end
+local function instByKey(key)
+  for _, x in ipairs(ns.LOOT_TABLES.instances) do if x.key == key then return x end end
+end
+
+local function drawLoot(spec, y)
+  local U, D, L = ns.ui, ns.LOOT_TABLES, T("loot")
+  if not D then return (para(L.noData, y, U.HEX.red)) end
+  local inst = instByKey(cur.inst or "") or instByKey("hyjal-summit") or D.instances[1]
+  cur.inst = inst.key
+  -- Raids: un botón cada una; mazmorras: un botón que despliega la lista.
+  local raids, dungeons = {}, {}
+  for _, x in ipairs(D.instances) do if x.kind == "raid" then raids[#raids + 1] = x else dungeons[#dungeons + 1] = x end end
+  local bw = math.floor((W - PAD * 2 - (#raids - 1) * 6) / #raids)
+  for i, x in ipairs(raids) do
+    local b = take("lootInst", function() return U.button(child, "", nil, function(self) cur.inst, cur.dopen = self.key, false; ns.refreshBis() end, { h = 24, w = 100 }) end)
+    b.key, b.fixed = x.key, bw
+    b:SetLabel(instName(x) .. "  |cff" .. U.HEX.muted .. instMeta(x) .. "|r")
+    b:SetKind(x.key == inst.key and "sel" or nil)
+    b:SetPoint("TOPLEFT", PAD + (i - 1) * (bw + 6), y)
+  end
+  y = y - 30
+  local dsel = inst.kind == "dungeon"
+  local db = take("lootDrop", function() return U.button(child, "", nil, function() cur.dopen = not cur.dopen; ns.refreshBis() end, { h = 24, w = 100 }) end)
+  db.fixed = W - PAD * 2
+  db:SetLabel(L.dungeons .. (dsel and (": " .. instName(inst) .. "  |cff" .. U.HEX.muted .. instMeta(inst) .. "|r") or "") .. "  " .. (cur.dopen and U.ICON.up or U.ICON.down))
+  db:SetKind(dsel and "sel" or nil)
+  db:SetPoint("TOPLEFT", PAD, y)
+  y = y - 30
+  if cur.dopen then
+    local cw = math.floor((W - PAD * 2 - 6) / 2)
+    for i, x in ipairs(dungeons) do
+      local b = take("lootInst", function() return U.button(child, "", nil, function(self) cur.inst, cur.dopen = self.key, false; ns.refreshBis() end, { h = 22, w = 100 }) end)
+      b.key, b.fixed = x.key, cw
+      b:SetLabel(instName(x) .. "  |cff" .. U.HEX.muted .. instMeta(x) .. "|r")
+      b:SetKind(x.key == inst.key and "sel" or nil)
+      b:SetPoint("TOPLEFT", PAD + ((i - 1) % 2) * (cw + 6), y - math.floor((i - 1) / 2) * 26)
+    end
+    y = y - math.ceil(#dungeons / 2) * 26 - 4
+  end
+  local ck = take("lootOnly", function() return U.check(child, "", function(v) cur.only = v; ns.refreshBis() end) end)
+  if ck.fs then ck.fs:SetText(L.only) else ck.fs = U.font(ck, "GameFontHighlightSmall", U.C.text, "LEFT"); ck.fs:SetPoint("LEFT", ck, "LEFT", 20, 0); ck.fs:SetText(L.only) end
+  ck:SetWidth(W - PAD * 2); ck:SetChecked(cur.only); ck:SetPoint("TOPLEFT", PAD, y - 4)
+  y = y - 26
+  y = label("|cff" .. U.HEX.gold .. instName(inst) .. "|r  " .. instMeta(inst) .. (inst.new and ("  |cff" .. U.HEX.green .. L.new .. "|r") or ""), y)
+  local shownAny = false
+  local function group(g, sub)
+    local list = {}
+    for _, id in ipairs(g.items) do
+      local it = D.items[id]
+      local r = it and lootRank(id, spec)
+      if it and (not cur.only or r) then list[#list + 1] = { id = id, it = it, r = r } end
+    end
+    if #list == 0 then return end
+    shownAny = true
+    y = label("|cff" .. U.HEX.text .. (g[lang()] or g.en) .. "|r" .. (sub and ("  |cff" .. U.HEX.muted .. sub .. "|r") or ""), y - 4)
+    for _, e in ipairs(list) do
+      local q = U.QUALITY[e.it[4]] or U.QUALITY[1]
+      local r = line(26, function(self) lootItemTip(self, e.id) end)
+      r.itemID = e.id
+      r:SetHeight(32); r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("RIGHT", child, "RIGHT", -PAD, 0)
+      r.edgeT:SetColor(q[1], q[2], q[3], 1)
+      r.box:SetPoint("LEFT", 0, 0); setIcon(r.ic, e.it[3])
+      r.fs:SetPoint("LEFT", 34, 0); r.fs:SetWidth(W - PAD * 2 - 34 - 110)
+      r.fs:SetText(("|cff%02x%02x%02x%s|r\n|cff%s%s|r"):format(math.floor(q[1] * 255 + 0.5), math.floor(q[2] * 255 + 0.5), math.floor(q[3] * 255 + 0.5),
+        lang() == "es" and e.it[2] or e.it[1], U.HEX.muted, lootDesc(e.it)))
+      if e.r then
+        r.tag:SetText("|cff" .. (e.r[2] == 0 and U.HEX.green or U.HEX.muted) .. (e.r[2] == 0 and L.bisIn:format(PHASE_NAME[e.r[1]]) or L.altIn:format(e.r[2] + 1, PHASE_NAME[e.r[1]])) .. "|r")
+      end
+      y = y - 32
+    end
+  end
+  for _, g in ipairs(inst.bosses) do group(g) end
+  if #inst.quests > 0 then
+    local before = y
+    local any = false
+    for _, g in ipairs(inst.quests) do
+      for _, id in ipairs(g.items) do if D.items[id] and (not cur.only or lootRank(id, spec)) then any = true end end
+    end
+    if any then y = label("|cff" .. U.HEX.gold .. L.quests .. "|r", before - 8) end
+    for _, g in ipairs(inst.quests) do group(g, g.lvl and T("level"):format(g.lvl) or nil) end
+  end
+  if not shownAny then y = para(L.nothing, y - 4, U.HEX.muted) end
+  y = para(L.source:format(dateText(D.at)), y - 8, U.HEX.muted)
+  return y, "&i=" .. inst.key
+end
+
+-- ── Ranking de DPS ───────────────────────────────────────────────────────────────────────
+local function num(n, d)
+  local s = ("%." .. (d or 1) .. "f"):format(n)
+  if lang() == "es" then s = s:gsub("%.", ",") end
+  return s
+end
+local function drawRanking(spec, y)
+  local U, D, R = ns.ui, ns.FOREVER_EXTRAS, T("dpsRank")
+  if not D then return (para(R.noData, y, U.HEX.red)) end
+  y = para(R.head, y, U.HEX.muted)
+  for i, r in ipairs(D.rankings) do
+    local name, cls = r[1], nil
+    if ns.bisSpecLabel then name, cls = ns.bisSpecLabel(r[1]) end
+    local cc = cls and U.classColor(cls:upper()) or U.C.text
+    local mine = r[1] == spec
+    local row = line(26, nil)
+    row:SetHeight(42); row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("RIGHT", child, "RIGHT", -PAD, 0)
+    row.n:SetPoint("LEFT", 0, 0); row.n:SetWidth(22); row.n:SetText(tostring(i))
+    row.box:SetPoint("LEFT", 28, 0); setIcon(row.ic, ns.specIcon and ns.specIcon(r[1]))
+    if mine then row.edgeT:SetColor(U.C.gold[1], U.C.gold[2], U.C.gold[3], 1) end
+    row.fs:SetPoint("TOPLEFT", 62, -4); row.fs:SetWidth(W - PAD * 2 - 62)
+    row.fs:SetText(("|cff%02x%02x%02x%s|r%s"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), name, mine and ("  |cff" .. U.HEX.gold .. "(" .. R.mine .. ")|r") or "")
+      .. "\n|cff" .. U.HEX.muted .. R.line:format(num(r[2]), num(r[3]), num(r[4])) .. "|r")
+    local bar = take("rankBar", function() return U.bar(child, 100, 4) end)
+    local bw = W - PAD * 2 - 62 - 8
+    bar:SetWidth(bw); bar:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 62, 6)
+    bar:SetValue(r[3] / 100, mine and U.C.gold or cc)
+    y = y - 46
+  end
+  y = para(R.note, y - 6, U.HEX.muted)
+  return (para(R.source:format(dateText(D.at)), y, U.HEX.muted))
+end
+
+-- ── Sintonización de Onyxia ──────────────────────────────────────────────────────────────
+-- Un paso está hecho si este personaje completó su misión o cualquier paso que lo pide (directo o no):
+-- los que solo dicen «hablá con…» no tienen misión propia y se dan por hechos cuando avanzaste.
+local SEG_HEX = { npc = "8ab8ff", quest = "f2c14e", item = "ffffff", zone = "f0a070" }
+local function questDone(id)
+  if not id then return false end
+  if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then return C_QuestLog.IsQuestFlaggedCompleted(id) and true or false end
+  return IsQuestFlaggedCompleted and IsQuestFlaggedCompleted(id) and true or false
+end
+local function attuneState(a)
+  local done = {}
+  for _, s in ipairs(a.steps) do if questDone(s.quest) then done[s.n] = true end end
+  local changed = true
+  while changed do
+    changed = false
+    for _, s in ipairs(a.steps) do
+      if done[s.n] then for _, r in ipairs(s.req) do if not done[r] then done[r], changed = true, true end end end
+    end
+  end
+  return done
+end
+local function attuneText(s)
+  local out = {}
+  for _, g in ipairs((lang() == "es" and s.es) or s.en) do
+    out[#out + 1] = g[2] and ("|cff" .. SEG_HEX[g[2]] .. g[1] .. "|r") or g[1]
+  end
+  return table.concat(out)
+end
+local function attuneFor(faction)
+  for _, a in ipairs(ns.FOREVER_EXTRAS.attunes) do if a.faction == faction then return a end end
+end
+local function drawAttune(spec, y)
+  local U, D, A = ns.ui, ns.FOREVER_EXTRAS, T("att")
+  if not (D and D.attunes) then return (para(A.noData, y, U.HEX.red)) end
+  if not cur.faction then
+    local f = UnitFactionGroup and UnitFactionGroup("player")
+    cur.faction = f == "Horde" and "horde" or "alliance"
+  end
+  local bw = math.floor((W - PAD * 2 - 6) / 2)
+  for i, f in ipairs({ "alliance", "horde" }) do
+    local b = take("attFac", function() return U.button(child, "", nil, function(self) cur.faction = self.key; ns.refreshBis() end, { h = 24, w = 100 }) end)
+    b.key, b.fixed = f, bw
+    b:SetLabel(A[f]); b:SetKind(f == cur.faction and "sel" or nil)
+    b:SetPoint("TOPLEFT", PAD + (i - 1) * (bw + 6), y)
+  end
+  y = para(A.head, y - 32, U.HEX.muted)
+  local a = attuneFor(cur.faction)
+  local done, n = attuneState(a), 0
+  local same = {}
+  for _, s in ipairs(a.steps) do local k = table.concat(s.req, ","); same[k] = (same[k] or 0) + 1 end
+  for _, s in ipairs(a.steps) do if done[s.n] then n = n + 1 end end
+  y = label("|cff" .. U.HEX.gold .. A.progress:format(n, #a.steps) .. "|r", y)
+  local bar = take("rankBar", function() return U.bar(child, 100, 4) end)
+  bar:SetWidth(W - PAD * 2); bar:SetPoint("TOPLEFT", PAD, y + 2); bar:SetValue(n / #a.steps, U.C.gold)
+  y = y - 8
+  if n == #a.steps then y = para(A.doneAll, y, U.HEX.green) end
+  for _, s in ipairs(a.steps) do
+    local ok = done[s.n]
+    local r = line(18, nil)
+    r.step = s.n
+    r.n:SetPoint("TOPLEFT", 0, -6); r.n:SetWidth(22); r.n:SetText(tostring(s.n))
+    r.box:SetPoint("TOPLEFT", 28, -4)
+    r.ic:SetTexture(ok and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\RaidFrame\\ReadyCheck-Waiting")
+    r.fs:SetPoint("TOPLEFT", 54, -6); r.fs:SetWidth(W - PAD * 2 - 54 - 8)
+    local tags = {}
+    if same[table.concat(s.req, ",")] > 1 then tags[#tags + 1] = A.anyOrder end
+    if s.last then tags[#tags + 1] = A.last end
+    if ok then tags[#tags + 1] = U.ICON.check .. " " .. A.done end
+    local txt = attuneText(s)
+    if ok then txt = "|cff" .. U.HEX.muted .. txt:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
+    r.fs:SetText(txt .. (#tags > 0 and ("\n|cff" .. (ok and U.HEX.green or U.HEX.muted) .. table.concat(tags, " · ") .. "|r") or ""))
+    local h = heightOf(r.fs, 90) + 12
+    r:SetHeight(h); r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("RIGHT", child, "RIGHT", -PAD, 0)
+    y = y - h - 2
+  end
+  y = para(A.source:format(dateText(D.at)), y - 8, U.HEX.muted)
+  return y, cur.faction == "horde" and "&faccion=horda" or ""
+end
+
 -- ── Vista ────────────────────────────────────────────────────────────────────────────────
 -- Bis.lua la arma una vez (debajo de las specs) y la redibuja con cada cambio de spec, vista o idioma.
 function ns.tbcCreate(parent, footer, y, width)
@@ -455,6 +743,15 @@ end
 
 function ns.tbcDraw(view, spec)
   local U = ns.ui
+  if view == "botin" or view == "ranking" or view == "attune" then
+    releaseAll()
+    if cur.view ~= view or cur.drawn ~= spec then body:SetVerticalScroll(0) end
+    cur.view, cur.drawn = view, spec
+    local draw = view == "botin" and drawLoot or view == "ranking" and drawRanking or drawAttune
+    local y, extra = draw(spec, -8)
+    child:SetHeight(math.max(1, -y))
+    return extra or ""
+  end
   local g, start = guideFor(spec)
   releaseAll()
   if not g then return "" end
@@ -562,4 +859,4 @@ function ns.tbcLang()
 end
 
 -- Para las pruebas.
-ns._tbc = { guideFor = guideFor, resolve = resolve, split = split, rankOf = rankOf, textOf = textOf, clientMatches = clientMatches, cur = cur, pools = pools, menu = function() return menu end, body = function() return body end, VIEWS = VIEWS }
+ns._tbc = { drawRanking = drawRanking, attuneState = attuneState, attuneFor = attuneFor, questDone = questDone, lootRank = lootRank, lootDesc = lootDesc, guideFor = guideFor, resolve = resolve, split = split, rankOf = rankOf, textOf = textOf, clientMatches = clientMatches, cur = cur, pools = pools, menu = function() return menu end, body = function() return body end, VIEWS = VIEWS }

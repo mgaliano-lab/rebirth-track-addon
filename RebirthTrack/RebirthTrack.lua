@@ -68,7 +68,7 @@ local TEXTS = {
     bPlan = "Plan del personaje", tPlan = "Tu plan del sitio (ruta de profesión, talentos y Legado) contra tu avance real (/rt plan).",
     bRanks = "Rangos (oficiales)", tRanksBtn = "Aplicar los rangos de la guild que sugiere el sitio (/rt rangos).",
     bRecruit = "Invitador", tRecruit = "Mensaje para sumar gente a la guild (web y Discord): gritarlo o mandarlo al canal de Mundo, e invitar a la guild (/rt invitar).",
-    tBis = "TBC (WoW Forever), según wowtbc: el BiS de tu spec, los talentos recomendados y la rotación con sus consumibles (/rt bis, /rt talentos, /rt rotacion).",
+    tBis = "TBC (WoW Forever), según wowtbc: el BiS de tu spec, los talentos recomendados, la rotación con sus consumibles qué suelta cada jefe, el ranking de DPS y la sintonización de Onyxia (/rt bis, /rt talentos, /rt rotacion, /rt drops, /rt ranking, /rt sintonizacion).",
     bPositions = "Posiciones de la guild", tPositions = "Lista de las posiciones que llegaron por el canal (zona, coordenadas y hace cuánto) para ver que se esté sincronizando (/rt posiciones).",
     optPins = "Mostrar a la guild en el mapa del juego", optPinsTip = "Un punto del color de su clase por cada miembro que comparte su posición, en el mapa del mundo (el de Blizzard o el addon de mapa que uses). No reemplaza tu mapa.",
     bBank = "Banco personal", tBank = "Lo que tenés en el banco, sin ir al banco (/rt banco). Se anota cada vez que lo abrís y queda solo en tu PC.",
@@ -118,6 +118,9 @@ local TEXTS = {
       "/rt mazmorras · dungeons",
       "/rt posiciones · positions (lista de la guild; tu posición se comparte siempre)",
       "/rt bis · /rt talentos · /rt rotacion (WoW Forever: BiS, talentos y rotación recomendados para tu spec)",
+      "/rt drops · tablas (WoW Forever: qué suelta cada jefe de cada raid y mazmorra)",
+      "/rt ranking (WoW Forever: qué specs hacen más daño, según wowtbc)",
+      "/rt sintonizacion (WoW Forever: los pasos para entrar a Onyxia, marcados solos)",
       "/rt profesiones · professions (profesiones y recetas de la guild)",
       "/rt invitar · invite (invitador: mensaje de reclutamiento e invitar a la guild)",
       "/rt opciones · options (Esc › Opciones › AddOns)",
@@ -179,7 +182,7 @@ local TEXTS = {
     bPlan = "Character plan", tPlan = "Your plan from the site (profession route, talents and Legacy) against your real progress (/rt plan).",
     bRanks = "Ranks (officers)", tRanksBtn = "Apply the guild ranks the site suggests (/rt ranks).",
     bRecruit = "Recruiter", tRecruit = "Message to bring people into the guild (website and Discord): yell it or send it to the World channel, and invite to the guild (/rt invite).",
-    tBis = "TBC (WoW Forever), according to wowtbc: your spec's BiS, recommended talents and rotation with its consumables (/rt bis, /rt talents, /rt rotation).",
+    tBis = "TBC (WoW Forever), according to wowtbc: your spec's BiS, recommended talents, rotation with its consumables what each boss drops, the DPS ranking and the Onyxia attunement (/rt bis, /rt talents, /rt rotation, /rt drops, /rt ranking, /rt attune).",
     bPositions = "Guild positions", tPositions = "List of the positions that arrived over the channel (zone, coordinates and how long ago) to check it's syncing (/rt positions).",
     optPins = "Show the guild on the game's map", optPinsTip = "A class-coloured dot for each member sharing their position, on the world map (Blizzard's or whatever map addon you use). It doesn't replace your map.",
     bBank = "Personal bank", tBank = "What's in your bank, without going there (/rt bank). Recorded every time you open it; stays on your PC only.",
@@ -229,6 +232,9 @@ local TEXTS = {
       "/rt dungeons · mazmorras",
       "/rt positions · posiciones (guild list; your position is always shared)",
       "/rt bis · /rt talents · /rt rotation (WoW Forever: recommended BiS, talents and rotation for your spec)",
+      "/rt drops · tables (WoW Forever: what each raid and dungeon boss drops)",
+      "/rt ranking (WoW Forever: which specs deal the most damage, according to wowtbc)",
+      "/rt attune (WoW Forever: the steps to enter Onyxia, checked off by themselves)",
       "/rt professions · profesiones (guild professions and recipes)",
       "/rt invite · invitar (recruiter: recruiting message and guild invite)",
       "/rt options · opciones (Esc › Options › AddOns)",
@@ -1510,6 +1516,7 @@ local COMMANDS = {
   posiciones = "positions", positions = "positions", ubicaciones = "positions",
   bis = "bis", tier = "bis", tiers = "bis", tbc = "bis",
   talentos = "talents", talento = "talents", talents = "talents", talent = "talents", builds = "talents",
+  drops = "droptables", drop = "droptables", tablas = "droptables", tabla = "droptables", tables = "droptables", droptables = "droptables", ranking = "ranking", rankings = "ranking", dps = "ranking", attune = "attune", attunement = "attune", sintonizacion = "attune", ["sintonización"] = "attune", onyxia = "attune",
   rotacion = "rotation", ["rotación"] = "rotation", rotation = "rotation", consumibles = "rotation", consumables = "rotation",
   invitar = "recruit", invitador = "recruit", reclutar = "recruit", recruit = "recruit", invite = "recruit",
   borrar = "reset", reset = "reset",
@@ -1551,6 +1558,9 @@ SlashCmdList.REBIRTHTRACK = function(msg)
     if arg == "diag" then ns.openBis(arg) else ns.openTbc("bis") end
   elseif cmd == "talents" then ns.openTbc("talentos")
   elseif cmd == "rotation" then ns.openTbc("rotacion")
+  elseif cmd == "droptables" then ns.openTbc("botin")
+  elseif cmd == "ranking" then ns.openTbc("ranking")
+  elseif cmd == "attune" then ns.openTbc("attune")
   elseif cmd == "alerttest" then
     if ns.milestoneTest then ns.milestoneTest(arg) end
   elseif cmd == "diag" then

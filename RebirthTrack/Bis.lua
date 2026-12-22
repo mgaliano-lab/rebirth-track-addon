@@ -1119,4 +1119,10 @@ do
 end
 
 -- Para las pruebas.
+-- «Sombra · Sacerdote» y la clase de una spec, en el idioma del addon (el ranking de Tbc.lua).
+function ns.bisSpecLabel(key)
+  local s = specByKey(key)
+  if not s then return key, nil end
+  return specName(s) .. " · " .. (T("classes")[s.cls] or s.cls), s.cls
+end
 ns._bis = { openJournal = openJournal, ejFind = ejFind, resetJournal = function() ejCache = nil end, window = function() return win end, rows = function() return rows end, subs = function() return subs end, worns = function() return worns end, wornFor = wornFor, mySpec = mySpec, detectSpec = detectSpec, how = how, howText = howText, counts = counts, item = item, cur = cur, phaseFor = function(t) return phaseFor(t) end, realOn = realOn, state = state, tooltipLines = tooltipLines, addTooltip = addTooltip, hookTooltips = hookTooltips, resetHook = function() tipHooked = false end, resetTipCache = function() mineCache.at = -100 end }

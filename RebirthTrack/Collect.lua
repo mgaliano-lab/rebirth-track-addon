@@ -256,14 +256,16 @@ local function onHello(rest)
   local asked = GetTime()
   local function fresh(k) return not ((heardAt[k] or -1) >= asked) end
   C_Timer.After(2 + math.random() * 6, function()
-    -- Tiradas y botín conocidos después de su última salida (de a pocos, sin repetir lo que ya mandó otro).
-    local relayed = 0
-    for line, known in pairs(relayIndex()) do
-      if relayed >= MAX_RELAY_REPLY then break end
-      if known > since and fresh("ev/" .. line) then
-        shareLater(line, function() return fresh("ev/" .. line) end)
-        relayed = relayed + 1
-      end
+    -- Tiradas y botín conocidos después de su última salida (de a pocos, sin repetir lo que ya mandó otro),
+    -- lo más nuevo primero: `pairs` no tiene orden, y con el tope quedaba afuera cualquiera.
+    local known = {}
+    for line, at in pairs(relayIndex()) do
+      if at > since and fresh("ev/" .. line) then known[#known + 1] = { line = line, at = at } end
+    end
+    table.sort(known, function(a, b) if a.at ~= b.at then return a.at > b.at end return a.line < b.line end)
+    for i = 1, math.min(#known, MAX_RELAY_REPLY) do
+      local line = known[i].line
+      shareLater(line, function() return fresh("ev/" .. line) end)
     end
     local list = {}
     for owner, c in pairs(store().data) do
