@@ -13,6 +13,42 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.32.0] - 2026-12-22
+
+### Para todos
+
+- **Armado de raid** (`/rt armado`, nueva vista en el botón TBC): muestra tu grupo o banda de verdad, grupo
+  por grupo, y qué buffs y debuffs tienen: cuántos dan cada uno, cuáles faltan y en qué grupo están los que
+  solo alcanzan a su grupo (auras, tótems, Pacto de sangre…). Tu spec es la elegida arriba; la de los demás
+  se elige tocando su nombre y queda guardada. Mientras no tengan spec elegida, cuenta lo que da toda su
+  clase y lo que depende de la spec aparece como «puede ser». Se actualiza sola cuando alguien entra o
+  sale, y el enlace a la web abre el mismo armado para compartirlo.
+- **Compartir en el chat**: Mayús+clic en cualquier cosa de TBC y del BiS la enlaza en el chat, como en el
+  juego: ítems del BiS, consumibles, botín, lo que fabrica cada receta (o la receta, si es un
+  encantamiento), talentos, hechizos de la rotación, buffs del armado y misiones de la sintonización.
+- **Profesiones**: abren con «Todas las categorías», con el nombre de cada categoría arriba de sus recetas.
+- **Ya no pide vincular después de actualizar**: el addon recuerda que el personaje estaba vinculado
+  mientras la app vuelve a escribir la lista.
+- El menú del botón TBC es más bajo y ya no tapa los botones de abajo de la ventana.
+
+### Técnico
+
+- `RaidCompData.lua` (nuevo, en `RebirthTrack.toc` y `_Camelot.toc`), generado por
+  `raidtrack/scripts/gen-raid-comp.mjs --lua`; trae `specs` en el orden del enlace `?c=` de la web.
+- `Tbc.lua`: vista `armado` (`drawComp`): `compRoster` (GetRaidRosterInfo por subgrupo o
+  player/party1-4), specs guardadas en `RebirthTrackDB.compSpecs`, `compCount` (seguro / puede ser por
+  clase), filas de wowtbc agrupadas, `compCode` para el enlace; redibuja con `GROUP_ROSTER_UPDATE`.
+- `UI.lua`: `U.share(kind, id, name)` / `U.linkOf` (ítem con `GetItemInfo`, y si no está en caché lo
+  enlaza al cargar con `Item:ContinueOnItemLoad`; hechizo con `GetSpellLink`; misión con
+  `C_QuestLog.GetTitleForQuestID` o el nombre del paso). `line()` de Tbc.lua lo usa con `row.share` o
+  `row.itemID`; las celdas del árbol de talentos y las filas del BiS también.
+- `isLinked()` guarda por personaje lo último que dijo la app (`RebirthTrackDB.linked`) y lo usa solo si
+  `RebirthTrackLinked` no está (Plans.lua vacío recién instalado).
+- Profesiones: `cur.cat = 0` es «todas» (por defecto), y el enlace a la web va sin `&cat=`.
+- Alias `/rt armado · raidcomp · comp · banda`. Pruebas: armado (banda, specs con clic, puede ser, buffs de
+  grupo, código del enlace, roster que cambia, inglés, solo, sin datos), enlaces al chat de cada vista,
+  «todas las categorías» y el vínculo recordado.
+
 ## [0.31.0] - 2026-12-22
 
 ### Para todos
