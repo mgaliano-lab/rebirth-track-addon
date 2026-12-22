@@ -4106,7 +4106,7 @@ do
   SlashCmdList.REBIRTHTRACK("oficios")
   local w = B.window()
   assert(w.shown and B.cur.view == "profesiones" and w.tbcBody.shown, "/rt oficios abre las profesiones")
-  assert(w.web.text:find("/tbc/profesiones?spec=", 1, true) and w.web.text:find("&p=alchemy&cat=0", 1, true), w.web.text)
+  assert(w.web.text:find("/tbc/profesiones?spec=", 1, true) and w.web.text:find("&p=alchemy", 1, true) and not w.web.text:find("&cat=", 1, true), "abre con todas las categorías (la web también): " .. w.web.text)
   assert(#shown("profBtn") == 8 and #shown("profCatBtn") == 1 and #shown("profUp") == 0, "8 profesiones, la categoría y sin filtro (no la tiene)")
   local notYours = false
   for _, o in ipairs(shown("label")) do if o.text:find("No tenés esta profesión", 1, true) then notYours = true end end
@@ -4123,11 +4123,20 @@ do
       local btn
       for _, b in ipairs(shown("profBtn")) do if b.key == p.key then btn = b end end
       assert(btn, p.key); click(btn)
-      assert(X.cur.prof == p.key and X.cur.cat == 1, "elegir otra profesión arranca en su primera categoría: " .. p.key .. " " .. tostring(X.cur.cat))
+      assert(X.cur.prof == p.key and X.cur.cat == 0, "elegir otra profesión arranca con todas las categorías: " .. p.key .. " " .. tostring(X.cur.cat))
+      -- Todas: cada receta de la profesión, con el nombre de cada categoría arriba de las suyas.
+      local total, heads = 0, 0
+      for _, c in ipairs(p.cats) do total = total + #c.recipes end
+      assert(#shown("line") == total, p.key .. " todas: " .. #shown("line") .. " de " .. total)
+      for _, o in ipairs(shown("label")) do for _, c in ipairs(p.cats) do if clean(o.text) == (c[lg] or c.en) then heads = heads + 1 end end end
+      assert(heads >= #p.cats, p.key .. ": el título de cada categoría (" .. heads .. ")")
+      local all = clean(shown("profCatBtn")[1].fs.text)
+      assert(all:find((lg == "es" and "Categoría: Todas las categorías  " or "Category: All categories  ") .. total, 1, true), all)
       for ci, c in ipairs(p.cats) do
         click(shown("profCatBtn")[1])
-        assert(#shown("profCat") == #p.cats, "despliega las categorías")
-        click(shown("profCat")[ci])
+        assert(#shown("profCat") == #p.cats + 1, "despliega «Todas» y las categorías")
+        assert(clean(shown("profCat")[1].fs.text):find(lg == "es" and "Todas las categorías" or "All categories", 1, true), "«Todas» primero")
+        click(shown("profCat")[ci + 1])
         assert(X.cur.cat == ci and #shown("profCat") == 0, "elegir una la cierra")
         assert(w.web.text:find("&p=" .. p.key .. "&cat=" .. (ci - 1), 1, true), w.web.text)
         local list = shown("line")
@@ -4146,6 +4155,9 @@ do
         local cb = clean(shown("profCatBtn")[1].fs.text)
         assert(cb:find((lg == "es" and "Categoría: " or "Category: ") .. (c[lg] or c.en), 1, true), "la categoría elegida, en el idioma del addon: " .. cb)
       end
+      -- Volver a «Todas» desde la lista.
+      click(shown("profCatBtn")[1]); click(shown("profCat")[1])
+      assert(X.cur.cat == 0 and #shown("line") == total and not w.web.text:find("&cat=", 1, true), "vuelve a todas")
     end
   end
 

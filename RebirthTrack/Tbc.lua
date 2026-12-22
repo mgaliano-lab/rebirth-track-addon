@@ -36,7 +36,7 @@ local TEXTS = {
     tipWeb = "Con el link a la calculadora: copialo (Ctrl+C) y abrilo en el navegador.",
     prof = {
       head = "Todas las recetas de la profesión en Forever, según wowtbc. Colores como en el juego: naranja siempre sube, amarillo casi siempre, verde a veces, gris ya no.",
-      cat = "Categoría", yours = "Tu nivel: %d", notYours = "No tenés esta profesión: los colores no se marcan.", onlyUp = "Solo lo que todavía me sube",
+      cat = "Categoría", allCats = "Todas las categorías", yours = "Tu nivel: %d", notYours = "No tenés esta profesión: los colores no se marcan.", onlyUp = "Solo lo que todavía me sube",
       trainer = "Entrenador", learn = "pide %d", auto = "Se aprende con la profesión", buyFrom = "se compra a %s", other = "botín, misión u otra fuente",
       needs = "Hace falta", makes = "fabrica %d", new = "Nuevo", cost = "Costo aprox. %s", costTip = "Lo que cuestan los materiales, según los precios de subasta que junta wowtbc.",
       bis = "BiS de tu spec", nothing = "Ninguna receta de esta categoría sube con tu nivel.",
@@ -81,7 +81,7 @@ local TEXTS = {
     tipWeb = "With the calculator link: copy it (Ctrl+C) and open it in the browser.",
     prof = {
       head = "Every recipe of the profession in Forever, according to wowtbc. Colors as in the game: orange always gives skill, yellow almost always, green sometimes, grey no more.",
-      cat = "Category", yours = "Your skill: %d", notYours = "You don't have this profession: colors are not marked.", onlyUp = "Only what still gives me skill",
+      cat = "Category", allCats = "All categories", yours = "Your skill: %d", notYours = "You don't have this profession: colors are not marked.", onlyUp = "Only what still gives me skill",
       trainer = "Trainer", learn = "requires %d", auto = "Learned with the profession", buyFrom = "sold by %s", other = "drop, quest or other source",
       needs = "Requires", makes = "makes %d", new = "New", cost = "Approx. cost %s", costTip = "What the materials cost, from the auction prices gathered by wowtbc.",
       bis = "BiS for your spec", nothing = "No recipe in this category gives skill at your level.",
@@ -802,14 +802,17 @@ local function drawProf(spec, y)
   local U, D, L = ns.ui, ns.PROFESSIONS, T("prof")
   if not D then return (para(L.noData, y, U.HEX.red)) end
   local p = profByKey(cur.prof or "") or D.profs[1]
-  if cur.prof ~= p.key then cur.prof, cur.cat, cur.copen = p.key, 1, false end
-  if not p.cats[cur.cat or 1] then cur.cat = 1 end
-  local cat = p.cats[cur.cat]
+  -- cur.cat 0 = todas las categorías (lo que abre por defecto); 1… = una sola.
+  if cur.prof ~= p.key then cur.prof, cur.cat, cur.copen = p.key, 0, false end
+  if (cur.cat or 0) ~= 0 and not p.cats[cur.cat] then cur.cat = 0 end
+  cur.cat = cur.cat or 0
+  local total = 0
+  for _, c in ipairs(p.cats) do total = total + #c.recipes end
   -- Las 8 profesiones, de a 4 por fila.
   local bw = math.floor((W - PAD * 2 - 3 * 6) / 4)
   for i, x in ipairs(D.profs) do
     local b = take("profBtn", function() return U.button(child, "", nil, function(self)
-      if cur.prof ~= self.key then cur.prof, cur.cat, cur.copen = self.key, 1, false end -- otra profesión: desde su primera categoría
+      if cur.prof ~= self.key then cur.prof, cur.cat, cur.copen = self.key, 0, false end -- otra profesión: todas sus categorías
       ns.refreshBis()
     end, { h = 24, w = 100 }) end)
     b.key, b.fixed = x.key, bw
@@ -822,20 +825,23 @@ local function drawProf(spec, y)
   -- La categoría: un botón que despliega la lista.
   local db = take("profCatBtn", function() return U.button(child, "", nil, function() cur.copen = not cur.copen; ns.refreshBis() end, { h = 24, w = 100 }) end)
   db.fixed = W - PAD * 2
-  db:SetLabel(L.cat .. ": " .. (cat[lang()] or cat.en) .. "  |cff" .. U.HEX.muted .. #cat.recipes .. "|r  " .. (cur.copen and U.ICON.up or U.ICON.down))
+  local cat = p.cats[cur.cat]
+  db:SetLabel(L.cat .. ": " .. (cat and (cat[lang()] or cat.en) or L.allCats) .. "  |cff" .. U.HEX.muted .. (cat and #cat.recipes or total) .. "|r  " .. (cur.copen and U.ICON.up or U.ICON.down))
   db:SetKind("sel")
   db:SetPoint("TOPLEFT", PAD, y)
   y = y - 30
   if cur.copen then
     local cw = math.floor((W - PAD * 2 - 6) / 2)
-    for i, c in ipairs(p.cats) do
+    -- Primero «Todas las categorías» y después cada una.
+    for i = 0, #p.cats do
+      local c = p.cats[i]
       local b = take("profCat", function() return U.button(child, "", nil, function(self) cur.cat, cur.copen = self.idx, false; ns.refreshBis() end, { h = 22, w = 100 }) end)
       b.idx, b.fixed = i, cw
-      b:SetLabel((c[lang()] or c.en) .. "  |cff" .. U.HEX.muted .. #c.recipes .. "|r")
+      b:SetLabel((c and (c[lang()] or c.en) or L.allCats) .. "  |cff" .. U.HEX.muted .. (c and #c.recipes or total) .. "|r")
       b:SetKind(i == cur.cat and "sel" or nil)
-      b:SetPoint("TOPLEFT", PAD + ((i - 1) % 2) * (cw + 6), y - math.floor((i - 1) / 2) * 26)
+      b:SetPoint("TOPLEFT", PAD + (i % 2) * (cw + 6), y - math.floor(i / 2) * 26)
     end
-    y = y - math.ceil(#p.cats / 2) * 26 - 4
+    y = y - math.ceil((#p.cats + 1) / 2) * 26 - 4
   end
   -- El nivel del personaje y, si lo tiene, el filtro de lo que todavía sube.
   local lvl = myRank(p)
@@ -849,10 +855,15 @@ local function drawProf(spec, y)
     y = label(L.notYours, y)
   end
   local any = false
-  for _, r in ipairs(cat.recipes) do
+  local shown = cat and { cat } or p.cats
+  for _, c in ipairs(shown) do
+  local titled = false
+  for _, r in ipairs(c.recipes) do
     local color = lvl and skillColor(r[5], lvl)
     if not (lvl and cur.up and color ~= "orange" and color ~= "yellow" and color ~= "green") then
       any = true
+      -- Con todas las categorías, el nombre de cada una arriba de sus recetas.
+      if not cat and not titled then titled = true; y = label("|cff" .. U.HEX.gold .. (c[lang()] or c.en) .. "|r", y - 4) end
       local it = r[6] and profItem(r[6])
       local q = U.QUALITY[it and it[4] or 1] or U.QUALITY[1]
       local row = line(30, function(self) recipeTip(self, r) end)
@@ -903,9 +914,10 @@ local function drawProf(spec, y)
       y = y - h
     end
   end
+  end
   if not any then y = para(L.nothing, y - 4, U.HEX.muted) end
   y = para(L.source:format(dateText(D.at)), y - 8, U.HEX.muted)
-  return y, "&p=" .. p.key .. "&cat=" .. ((cur.cat or 1) - 1)
+  return y, "&p=" .. p.key .. (cat and ("&cat=" .. (cur.cat - 1)) or "")
 end
 
 -- ── Vista ────────────────────────────────────────────────────────────────────────────────
