@@ -2408,7 +2408,7 @@ end
 
 -- Personaje ya vinculado (Plans.lua › RebirthTrackLinked): sin «Vincular» y con «✓ Vinculado».
 do
-  assert(not ns.isLinked(), "sin la lista: no vinculado")
+  assert(not ns.isLinked(), "sin la lista y sin recordarlo: no vinculado")
   assert(pcall(click, "Vincular"), "sin vincular, está el mosaico")
   RebirthTrackLinked = { games = { anniversary = { "Player-6065-044C2423;Roguebash;Nightslayer" } } }
   assert(ns.isLinked(), "por guid")
@@ -2420,7 +2420,18 @@ do
   ns.refreshMain()
   local tileShown, chip
   for _, f in ipairs(__frames or {}) do end
+  -- Al actualizar el addon Plans.lua llega vacío (sin lista) hasta que la app lo reescribe: sigue vinculado.
+  assert(ns.isLinked(), "con la lista")
   RebirthTrackLinked = nil
+  assert(ns.isLinked(), "Plans.lua vacío tras actualizar: recuerda que estaba vinculado")
+  ns.refreshMain()
+  -- Con lista, manda la lista: si la app dice que ya no está, deja de estarlo (y se olvida).
+  RebirthTrackLinked = { games = { anniversary = {} } }
+  assert(not ns.isLinked(), "la lista sin él: desvinculado")
+  RebirthTrackLinked = nil
+  assert(not ns.isLinked(), "y no lo vuelve a recordar")
+  RebirthTrackLinked = { games = {} }
+  assert(not ns.isLinked(), "lista de la app sin este juego: no vinculado")
   ns.refreshMain()
   print("vinculado OK")
 end

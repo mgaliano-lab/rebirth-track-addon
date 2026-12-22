@@ -781,19 +781,31 @@ end
 -- ¿Este personaje ya está vinculado al sitio? Lo dice la app en Plans.lua (RebirthTrackLinked).
 local LINK_GAMES = { [1] = "retail", [2] = "era", [5] = "anniversary", [11] = "classic", [14] = "classic", [19] = "classic", [18] = "forever" }
 local function linkKey(s) return (tostring(s or ""):lower():gsub("[%s%-'%.]", "")) end
+-- Plans.lua viene vacío con cada versión del addon y la app lo vuelve a escribir después: si el juego carga
+-- antes, no hay lista. Para que actualizar no «desvincule», se recuerda por personaje lo último que dijo la
+-- app (RebirthTrackDB.linked) y se usa solo mientras no haya lista; con lista, manda la lista.
 local function isLinked()
-  local src = rawget(_G, "RebirthTrackLinked")
-  local list = type(src) == "table" and type(src.games) == "table" and src.games[LINK_GAMES[WOW_PROJECT_ID or 0] or ""] or nil
-  if type(list) ~= "table" then return false end
   local guid = UnitGUID and UnitGUID("player")
   local name = linkKey(UnitName("player"))
-  local realms = { [linkKey(GetRealmName and GetRealmName())] = true, [linkKey(ns.selfRealm and ns.selfRealm())] = true }
-  for _, line in ipairs(list) do
-    local g, n, r = tostring(line):match("^([^;]*);([^;]*);(.*)$")
-    if g and g ~= "" and g == guid then return true end
-    if n and linkKey(n) == name and (r == "" or realms[linkKey(r)]) then return true end
+  local me = (guid and guid ~= "" and guid) or (name .. "-" .. linkKey(GetRealmName and GetRealmName()))
+  local src = rawget(_G, "RebirthTrackLinked")
+  if type(src) ~= "table" or type(src.games) ~= "table" then
+    local remembered = db().linked
+    return type(remembered) == "table" and remembered[me] == true
   end
-  return false
+  local list = src.games[LINK_GAMES[WOW_PROJECT_ID or 0] or ""]
+  local found = false
+  if type(list) == "table" then
+    local realms = { [linkKey(GetRealmName and GetRealmName())] = true, [linkKey(ns.selfRealm and ns.selfRealm())] = true }
+    for _, line in ipairs(list) do
+      local g, n, r = tostring(line):match("^([^;]*);([^;]*);(.*)$")
+      if (g and g ~= "" and g == guid) or (n and linkKey(n) == name and (r == "" or realms[linkKey(r)])) then found = true; break end
+    end
+  end
+  local d = db()
+  d.linked = d.linked or {}
+  d.linked[me] = found or nil
+  return found
 end
 ns.isLinked = function() return isLinked() end
 

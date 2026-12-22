@@ -1008,6 +1008,8 @@ end
 
 -- ── Submenú del botón TBC en la ventana del addon ────────────────────────────────────────
 local menu
+-- Filas bajas: con todas las vistas el submenú no tiene que tapar los botones de abajo de la ventana.
+local MENU_ROW = 37
 local function menuTexts()
   for _, r in ipairs(menu.rows) do r.name:SetText(T("view")[r.key]); r.hint:SetText(T("hint")[r.key]) end
 end
@@ -1015,17 +1017,17 @@ function ns.tbcMenu(parent, y)
   local U = ns.ui
   if not menu then
     menu = CreateFrame("Frame", nil, parent)
-    menu:SetPoint("TOPLEFT", 12, y); menu:SetPoint("TOPRIGHT", -12, y); menu:SetHeight(#VIEWS * 46)
+    menu:SetPoint("TOPLEFT", 12, y); menu:SetPoint("TOPRIGHT", -12, y); menu:SetHeight(#VIEWS * MENU_ROW)
     -- Tapa los mosaicos de abajo mientras está abierto: va por encima y se queda con los clics.
     menu:SetFrameLevel((parent:GetFrameLevel() or 1) + 30); menu:EnableMouse(true)
     U.fill(menu, U.C.strip, 1); U.edge(menu, U.C.gold, 1, "OVERLAY")
     menu.rows = {}
     for i, v in ipairs(VIEWS) do
-      local r = U.row(menu, 46, 1)
-      r:SetPoint("TOPLEFT", 1, -(i - 1) * 46); r:SetPoint("RIGHT", -1, 0)
-      r.ic = texIcon(r); r.ic:SetSize(30, 30); r.ic:SetPoint("LEFT", 10, 0); setIcon(r.ic, v.icon)
-      r.name = U.font(r, "GameFontNormal", U.C.gold, "LEFT"); r.name:SetPoint("TOPLEFT", 50, -8)
-      r.hint = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.hint:SetPoint("BOTTOMLEFT", 50, 8); r.hint:SetWidth(250)
+      local r = U.row(menu, MENU_ROW, 1)
+      r:SetPoint("TOPLEFT", 1, -(i - 1) * MENU_ROW); r:SetPoint("RIGHT", -1, 0)
+      r.ic = texIcon(r); r.ic:SetSize(26, 26); r.ic:SetPoint("LEFT", 10, 0); setIcon(r.ic, v.icon)
+      r.name = U.font(r, "GameFontNormal", U.C.gold, "LEFT"); r.name:SetPoint("TOPLEFT", 46, -5)
+      r.hint = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.hint:SetPoint("BOTTOMLEFT", 46, 5); r.hint:SetWidth(262)
       if r.hint.SetWordWrap then r.hint:SetWordWrap(false) end
       r.key = v.key
       r:SetScript("OnClick", function(self) menu:Hide(); ns.openTbc(self.key, true) end)
