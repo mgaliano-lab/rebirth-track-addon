@@ -13,6 +13,34 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.35.1] - 2026-12-23
+
+### Para todos
+
+- **«Mi botín» muestra el nombre de cada ítem**: a veces quedaba un código en vez del nombre. Mientras el juego
+  lo trae dice «cargando…» y se completa solo. También en «¡Es tuyo!», Jugadores y Entregas.
+- **Ahora se ven todos los ítems**: antes la lista mostraba solo los primeros 10. Usa todo el alto de la ventana y
+  el resto se ve con la rueda del mouse.
+- **Jugadores y Encuentros, rehechos**: el puntaje en un anillo grande, columnas con los últimos jefes, cada parte
+  del puntaje con lo que pesa y los puntos que costó, y pestañas para sus peleas, sus bandas y su botín.
+- **Cada pelea, a fondo**: tabla con el ícono de la clase que se ordena tocando los títulos, filtro por rol, todos los
+  intentos del jefe a un toque y, con Rebirth Track Uploader 0.7.1, el gráfico de daño y sanación por segundo.
+- **Nombre y apellido en todo el addon**: Jugadores, Encuentros, Tiradas, Historial, Eventos, Pedidos y el consejo
+  mostraban a veces solo el nombre. También se completan los de las bandas que ya estaban guardadas.
+- **«Recibió» ya no repite ítems**: cada uno salía dos veces, una por la tirada y otra por el historial del sitio.
+
+### Técnico
+
+- `Records.lua`: `hero`, `cards`, `tabs`, `columns`, `parts`, `timeline`, `grid` y `entry`; en `UI.lua`, `U.medal`,
+  `U.gauge`, `U.wash` y `U.className`. El anillo y el degradé se dibujan con `tools/arte/anillo.mjs`.
+- `Perf.lua` lee tres datos nuevos de cada pelea (segundos por tramo, daño y sanación); sin ellos no hay gráfico.
+- `U.classOf` también busca la clase en el grupo y en las bandas guardadas: antes solo conocía a los de la guild.
+- `ns.ui.fullName(nombre, guid)`: el apellido sale del grupo, la guild, las bandas guardadas y lo que trae la app;
+  si hay dos con el mismo nombre y no se sabe cuál es, no se inventa.
+- `history()` descuenta de lo que trae el sitio las tiradas que anotó el addon (mismo ítem y jugador, hasta 24 h).
+- `GET_ITEM_INFO_RECEIVED` redibuja todas las ventanas de botín, una vez por tanda (antes, solo la mesa del
+  consejo); el ítem se pide al llegar (`I`). `openMyLoot` crea las filas según el alto.
+
 ## [0.35.0] - 2026-12-23
 
 ### Para todos

@@ -631,8 +631,95 @@ function U.bar(parent, w, h)
   return b
 end
 
--- Color de clase de un personaje de la guild (por nombre, con o sin reino).
-local classCache, classAt = {}, 0
+-- ── Estadísticas ─────────────────────────────────────────────────────────────────────────
+local MEDIA = "Interface\\AddOns\\RebirthTrack\\media\\"
+-- Medallón: el ícono de la clase o uno del addon, en un cuadro con borde del color que se pida.
+function U.medal(parent, size)
+  local m = CreateFrame("Frame", nil, parent); m:SetSize(size, size)
+  U.fill(m, C.input, 1); m.edgeT = U.edge(m, C.btnLine, 1)
+  m.tex = m:CreateTexture(nil, "ARTWORK"); m.tex:SetPoint("CENTER", 0, 0)
+  function m.Set(self, cls, icon, c)
+    local uv = cls and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[cls]
+    c = c or (cls and U.classColor(cls)) or C.muted
+    if uv then
+      self.tex:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"); self.tex:SetTexCoord(uv[1], uv[2], uv[3], uv[4])
+      self.tex:SetVertexColor(1, 1, 1, 1); self.tex:SetSize(size - 4, size - 4)
+    else
+      self.tex:SetTexture(MEDIA .. (icon or "raiders")); self.tex:SetTexCoord(0, 1, 0, 1)
+      self.tex:SetVertexColor(c[1], c[2], c[3], 1); self.tex:SetSize(size * 0.62, size * 0.62)
+    end
+    self.edgeT:SetColor(c[1], c[2], c[3], 0.55)
+  end
+  return m
+end
+-- Anillo de puntaje (0–100) con el número adentro y una palabra debajo.
+function U.gauge(parent, size)
+  local g = CreateFrame("Frame", nil, parent); g:SetSize(size, size)
+  g.track = tex(g, "ARTWORK", C.line); g.track:SetTexture(MEDIA .. "ring"); g.track:SetTexCoord(7 / 8, 1, 3 / 4, 1); g.track:SetAllPoints(g)
+  g.arc = tex(g, "OVERLAY", C.gold); g.arc:SetTexture(MEDIA .. "ring"); g.arc:SetAllPoints(g)
+  g.n = U.font(g, "GameFontNormalHuge", C.text, "CENTER"); g.n:SetPoint("CENTER", 0, 6)
+  g.l = U.font(g, "GameFontHighlightSmall", C.muted, "CENTER"); g.l:SetPoint("CENTER", 0, -13)
+  function g.Set(self, v, c, label)
+    c = v and c or C.muted
+    local i = v and math.max(0, math.min(31, math.floor(v / 100 * 32 + 0.5) - 1)) or 0
+    self.arc:SetShown(v ~= nil and v > 0)
+    self.arc:SetTexCoord(i % 8 / 8, (i % 8 + 1) / 8, math.floor(i / 8) / 4, (math.floor(i / 8) + 1) / 4)
+    self.arc:SetVertexColor(c[1], c[2], c[3], 1)
+    self.n:SetText(v and tostring(math.floor(v + 0.5)) or "—"); self.n:SetTextColor(c[1], c[2], c[3])
+    self.l:SetText(label or "")
+  end
+  return g
+end
+-- Mancha de color que se apaga hacia la derecha (fondo de los encabezados).
+function U.wash(frame, w)
+  local t = tex(frame, "BORDER", C.gold, 0.16); t:SetTexture(MEDIA .. "fade")
+  t:SetPoint("TOPLEFT", 1, -1); t:SetPoint("BOTTOMLEFT", 1, 1); t:SetWidth(w)
+  return t
+end
+
+-- WoW Forever: a cada personaje se lo muestra siempre como «Nombre Apellido». Hay datos que traen solo el nombre
+-- (las tiradas del chat, las bandas anotadas antes de la 0.34.0): el apellido sale del grupo, la guild, las bandas
+-- guardadas y lo que trae la app. Si dos se llaman igual manda el del grupo; si no se sabe cuál es, queda como vino.
+local people, peopleAt
+local function readPeople()
+  local p = { full = {}, first = {}, group = {}, guid = {} }
+  local function add(n, guid, group)
+    n = tostring(n or ""):gsub("%-[^%s]*$", "")
+    local f = n:match("^(%S+) %S")
+    if not f then return end
+    local k, l = n:lower(), f:lower()
+    p.full[k] = p.full[k] or n
+    if guid then p.guid[guid] = n end
+    for _, t in ipairs(group and { p.first, p.group } or { p.first }) do
+      if t[l] == nil then t[l] = k elseif t[l] ~= k then t[l] = false end
+    end
+  end
+  local function unit(u) if UnitExists and UnitExists(u) then add(GetUnitName(u, true), UnitGUID(u), true) end end
+  add(GetUnitName("player", true), UnitGUID("player"), true)
+  local raid = IsInRaid and IsInRaid()
+  for i = 1, GetNumGroupMembers and GetNumGroupMembers() or 0 do unit((raid and "raid" or "party") .. i) end
+  for i = 1, GetNumGuildMembers and GetGuildRosterInfo and GetNumGuildMembers() or 0 do
+    add((GetGuildRosterInfo(i)), (select(17, GetGuildRosterInfo(i))))
+  end
+  for _, s in ipairs((ns.db and ns.db() or {}).sessions or {}) do for g, m in pairs(s.roster or {}) do add(m.full, g) end end
+  if ns.perf then for _, x in ipairs(ns.perf.data().players) do add(x.name) end end
+  if ns._loot then for _, x in ipairs(ns._loot.webHistory()) do add(x.name) end end
+  return p
+end
+function U.fullName(name, guid)
+  local own = GetUnitName and GetUnitName("player", true)
+  if not name or name == "" or type(own) ~= "string" or not own:find(" ", 1, true) then return name end -- solo en Forever
+  local now = GetTime and GetTime() or 0
+  if not people or now - peopleAt > 15 or now < peopleAt then people, peopleAt = readPeople(), now end
+  local k = tostring(name):gsub("%-[^%s]*$", ""):lower()
+  if k:find(" ", 1, true) then return people.full[k] or name end
+  local hit = guid and people.guid[guid] or people.full[people.first[k] or people.group[k] or ""]
+  return hit or name
+end
+local classCache, classAt = {}, -1e9
+function U.forgetNames() people = nil; classAt = -1e9 end
+
+-- Clase de un personaje (por nombre, con o sin reino): el de la guild, el del grupo o el de una banda guardada.
 function U.classOf(name)
   if not name or name == "" then return nil end
   local now = GetTime and GetTime() or 0
@@ -643,13 +730,35 @@ function U.classOf(name)
       local n, _, _, _, _, _, _, _, _, _, cls = GetGuildRosterInfo(i)
       if n and cls then classCache[n:lower()] = cls; classCache[(n:gsub("%-.*$", "")):lower()] = cls end
     end
+    local function more(n, cls)
+      n = n and cls and tostring(n):gsub("%-.*$", ""):lower()
+      if n and not classCache[n] then classCache[n] = cls end
+    end
+    local raid = IsInRaid and IsInRaid()
+    for i = 1, GetNumGroupMembers and GetNumGroupMembers() or 0 do
+      local u = (raid and "raid" or "party") .. i
+      if UnitExists and UnitExists(u) then more((GetUnitName and GetUnitName(u, true)) or UnitName(u), select(2, UnitClass(u))) end
+    end
+    for _, s in ipairs((ns.db and ns.db() or {}).sessions or {}) do for _, m in pairs(s.roster or {}) do more(m.full or m.name, m.class) end end
   end
-  return classCache[name:lower()] or classCache[(name:gsub("%-.*$", "")):lower()]
+  local hit = classCache[name:lower()] or classCache[(name:gsub("%-.*$", "")):lower()]
+  if hit or name:find(" ", 1, true) then return hit end
+  return classCache[tostring(U.fullName(name)):lower()]
 end
 function U.classColor(cls)
   local c = cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
   if c then return { c.r, c.g, c.b } end
   return C.text
+end
+
+-- La clase en el idioma del addon (el juego la da en el suyo).
+local CLASS = {
+  es = { WARRIOR = "Guerrero", PALADIN = "Paladín", HUNTER = "Cazador", ROGUE = "Pícaro", PRIEST = "Sacerdote", SHAMAN = "Chamán", MAGE = "Mago", WARLOCK = "Brujo", DRUID = "Druida" },
+  en = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest", SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" },
+}
+function U.className(cls)
+  if not cls then return "" end
+  return (CLASS[ns.lang and ns.lang() or "es"] or CLASS.es)[cls] or LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cls] or cls
 end
 
 -- Punto de color (clase, en vivo). Redondo con la máscara del retrato si el cliente la tiene.

@@ -8,7 +8,12 @@ if fase == "combate" then -- tres noches inventadas contra Onyxia
   for k = 1, 5 do
     local kill = k == 1 or k == 4
     local sec = kill and 380 + k * 12 or 140 + k * 20
-    local f = { ("%d;1084;Onyxia;Guarida de Onyxia;40;%d;%d;1"):format(now - (k > 2 and 7 * 86400 or 0) - k * 900, sec, kill and 1 or 0) }
+    local step, d, h = math.ceil(sec / 60), {}, {}
+    for i = 1, math.ceil(sec / step) do
+      local t = i * step / sec
+      d[i] = math.floor(9000 * math.min(1, i / 4) * (t > .35 and t < .6 and .55 or 1) * (1 + .22 * math.sin(i * 1.7 + k)) * (t > .85 and 1.2 or 1)); h[i] = math.floor(3200 * (1 + .5 * math.sin(i * .9 + k)) * (t > .6 and 1.5 or 1))
+    end
+    local f = { ("%d;1084;Onyxia;Guarida de Onyxia;40;%d;%d;1;%d;%s;%s"):format(now - (k > 2 and 7 * 86400 or 0) - k * 900, sec, kill and 1 or 0, step, table.concat(d, ","), table.concat(h, ",")) }
     for i, m in ipairs(W.roster) do if not m.offline then
       local r = i <= 2 and "t" or (m.class == "PRIEST" or m.class == "DRUID") and "h" or "d"
       local out, act, avo = 55 + (i * 17 + k * 7) % 46, 70 + (i * 11 + k * 5) % 31, 100 - (i * 23 + k * 31) % 90

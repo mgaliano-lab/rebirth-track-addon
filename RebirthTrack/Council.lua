@@ -96,6 +96,7 @@ local TX = {
     myAuto = "Abrir sola", myAutoTip = "Abre esta ventana cuando hay ítems nuevos o te piden la intención. Apagado, solo avisa en el chat; un recordatorio para vos se abre igual.",
     myAutoHow = "para responder: /rt loot o el botón «Mi botín».",
     myNoHist = "Todavía no hay historial (lo trae la app desde la web).", won = "recibido", lost = "no le tocó",
+    itemLoading = "Ítem %d (cargando…)", itemNoData = "Ítem %d", myShown = "%d–%d de %d",
     previewNote = "Es un adelanto: la ventana para responder aparece cuando el looter pide intenciones.",
     -- ¡Es tuyo!
     yTitle = "¡Es tuyo!", yBy = "El consejo te lo dio como %s.", yTrade = "%s te lo pasa por intercambio.",
@@ -194,6 +195,7 @@ local TX = {
     myAuto = "Auto-open", myAutoTip = "Opens this window when there are new items or you are asked for your intention. When off, it only tells you in chat; a reminder for you still opens.",
     myAutoHow = "to answer: /rt loot or the \"My loot\" button.",
     myNoHist = "No history yet (the app brings it from the web).", won = "received", lost = "didn't get it",
+    itemLoading = "Item %d (loading…)", itemNoData = "Item %d", myShown = "%d–%d of %d",
     previewNote = "Just a preview: the answer window shows up when the looter asks for intentions.",
     yTitle = "It's yours!", yBy = "The council gave it to you as %s.", yTrade = "%s will trade it to you.",
     yNear = "In range: accept the trade when it opens (the addon won't accept for you).", yFar = "Get close to %s: not in range yet.",
@@ -308,7 +310,10 @@ local function full(name)
 end
 local function same(a, b) return full(a):lower() == full(b):lower() end
 -- Para mostrar: sin el reino y, en Forever, siempre «Nombre Apellido».
-local function short(name) return (full(tostring(name or "")):gsub("%-[^%s]*$", "")) end
+local function short(name)
+  local n = full(tostring(name or "")):gsub("%-[^%s]*$", "")
+  return n ~= "" and ns.ui and ns.ui.fullName(n) or n -- sin apellido en el grupo: lo busca en la guild y lo guardado
+end
 local function meFull() return full(UnitName("player")) end
 local function itemString(link)
   local s = tostring(link or ""):match("(item:[%-%d:]+)")
@@ -326,7 +331,14 @@ local function itemInfo(s)
   return { name = name, link = link, quality = q, ilvl = detailed or ilvl or 0, equipLoc = equipLoc or "", icon = icon,
     classID = classID, subclassID = subclassID }
 end
-local function linkOf(s) local i = itemInfo(s); return i and i.link or s or "?" end
+-- El juego no tiene el ítem hasta que lo pide al servidor: mientras llega (GET_ITEM_INFO_RECEIVED), un texto legible.
+ns._itemMissing = {}
+local function linkOf(s)
+  local i, id = itemInfo(s), itemId(s)
+  if not i and id then i = itemInfo("item:" .. id) end
+  if i then return i.link end
+  return id and T(ns._itemMissing[id] and "itemNoData" or "itemLoading"):format(id) or s or "?"
+end
 local function equipLocOf(s)
   local i = itemInfo(s)
   if i and i.equipLoc ~= "" then return i.equipLoc end
@@ -1346,6 +1358,7 @@ local function onMessage(prefix, msg, chan, sender)
   if direct and isML(s) and kind ~= "Q" and not P.was(s, tonumber(f[2]) or 0, sender) then return end
   if kind == "I" and fromML then
     local isNew = record("ld1", s.ml, rest)
+    if isNew then itemInfo(f[4]) end -- lo va pidiendo: así ya tiene nombre cuando haya que responder
     if isNew and not isML(s) and (f[7] or "c") == "c" and not autoOpened[s.sid] and ns.openMyLoot then
       autoOpened[s.sid] = true
       if P.myAuto() then C_Timer.After(1, function() ns.shell.loose("myloot", ns.openMyLoot) end) end
@@ -2654,7 +2667,6 @@ local function myHistory()
 end
 
 local pwin, ptab = nil, "tonight"
-local P_ROWS = 10
 local function myRefresh()
   if not pwin or not pwin:IsShown() then return end
   local U = ns.ui
@@ -2662,15 +2674,20 @@ local function myRefresh()
   local s = current()
   for _, r in ipairs(pwin.rows) do r:Hide() end
   for _, fs in ipairs(pwin.hl) do fs:SetText("") end
-  pwin.note:SetText("")
+  pwin.note:SetText(""); pwin.more:SetText("")
   local auto = P.myAuto()
   pwin.autoBtn:SetLabel((auto and ns.ui.ICON.check or "") .. T("myAuto")); pwin.autoBtn:SetKind(auto and "on" or "off")
   if ptab == "tonight" then
     local nums = myItems(s)
+    -- Entran las filas que dé el alto de la ventana; el resto, con la rueda del mouse.
+    local fit = math.max(1, math.floor(((pwin:GetHeight() or 470) + pwin.top - 60 - 34) / 34))
+    pwin.off = math.max(0, math.min(pwin.off or 0, #nums - fit))
+    for i = #pwin.rows + 1, math.min(fit, #nums) do pwin.addRow(i) end
+    pwin.more:SetText(#nums > fit and T("myShown"):format(pwin.off + 1, math.min(pwin.off + fit, #nums), #nums) or "")
     pwin.head:SetText(s and T("myHead"):format(s.boss ~= "" and s.boss or (s.instance or ""), #nums, unansweredCount(s)) or T("myNoSession"))
     local anyPreview = false
     for i, r in ipairs(pwin.rows) do
-      local n = nums[i]
+      local n = i <= fit and nums[i + pwin.off] or nil
       local it = n and s.items[n]
       if it then
         r.n = n
@@ -2684,10 +2701,10 @@ local function myRefresh()
         local can = it.asked and not it.award and not it.stopped and not s.closed
         r.btn:SetText(it.responses[meFull()] and T("changeBtn") or T("answerBtn"))
         r.btn:SetShown(can and true or false)
-        if not it.asked and not it.award then anyPreview = true end
         r:Show()
       end
     end
+    for _, n in ipairs(nums) do local it = s.items[n]; if not it.asked and not it.award then anyPreview = true end end
     if anyPreview then pwin.note:SetText(T("previewNote")) end
   else
     pwin.head:SetText(T("myHistory"))
@@ -2720,9 +2737,13 @@ function ns.openMyLoot(tab)
     pwin = U.window("RebirthTrackMyLootFrame", 520, 470, T("myTitle"), { point = { "CENTER", 260, 40 } })
     pwin.tabs = U.tabs(pwin, pwin.top, { { "tonight", T("myTonight") }, { "history", T("myHistory") } }, function(k) ptab = k; myRefresh() end)
     pwin.head = U.font(pwin, "GameFontNormalSmall", C.muted, "LEFT")
-    pwin.head:SetPoint("TOPLEFT", 14, pwin.top - 42); pwin.head:SetPoint("RIGHT", pwin, "RIGHT", -14, 0)
+    pwin.head:SetPoint("TOPLEFT", 14, pwin.top - 42); pwin.head:SetPoint("RIGHT", pwin, "RIGHT", -110, 0)
+    pwin.more = U.font(pwin, "GameFontHighlightSmall", C.muted, "RIGHT"); pwin.more:SetPoint("TOPRIGHT", -14, pwin.top - 42)
+    if pwin.EnableMouseWheel then pwin:EnableMouseWheel(true) end
+    pwin:SetScript("OnMouseWheel", function(_, d) if ptab == "tonight" then pwin.off = (pwin.off or 0) - d * 3; myRefresh() end end)
+    pwin:SetScript("OnSizeChanged", function() myRefresh() end)
     pwin.rows = {}
-    for i = 1, P_ROWS do
+    function pwin.addRow(i)
       local r = U.row(pwin, 34, i)
       local y = pwin.top - 60 - (i - 1) * 34
       r:SetPoint("TOPLEFT", 1, y); r:SetPoint("TOPRIGHT", -1, y)
@@ -2806,6 +2827,16 @@ local function showYours(s, n)
   yoursRefresh()
   if PlaySound and SOUNDKIT and SOUNDKIT.READY_CHECK then pcall(PlaySound, SOUNDKIT.READY_CHECK) end
 end
+-- Llegaron los datos de algún ítem: «Mi botín» y «¡Es tuyo!» vuelven a escribir los nombres.
+function P.itemsIn()
+  myRefresh()
+  local it = ywin and ywin:IsShown() and ywin.e and ywin.e.s.items[ywin.e.n]
+  if it and it.item then
+    local info = itemInfo(it.item)
+    ywin.icon:SetItem(itemId(it.item), nil, info and info.icon)
+    ywin.name:SetText(linkOf(it.item))
+  end
+end
 -- Lo que acaba de pasar (no lo que se rearma al cargar).
 function onLive(kind, f)
   local s = state.sessions[f[1] or ""]
@@ -2867,7 +2898,19 @@ local ON = {
   LOOT_OPENED = function() local ok, err = pcall(onLootOpened); if not ok and ns.debug then print(err) end end,
   LOOT_CLOSED = function() if #pendingLoot > 0 then pendingLoot = {}; if refresh then pcall(refresh) end end end,
   ENCOUNTER_END = function(id, name, _, _, success) if success == 1 then lastBoss = { id = id, name = name, at = time() } end end,
-  GET_ITEM_INFO_RECEIVED = function() if win and win:IsShown() then refresh() end end,
+  -- Llegan de a muchos (y para todos los addons): se redibuja una vez por tanda. Si el servidor no lo tiene
+  -- (ok = false) no se redibuja, para no volver a pedirlo sin parar.
+  GET_ITEM_INFO_RECEIVED = function(id, ok)
+    if id and ok == false then ns._itemMissing[id] = true elseif id then ns._itemMissing[id] = nil end
+    if P.itemsSoon or ok == false then return end
+    P.itemsSoon = true
+    C_Timer.After(0.2, function()
+      P.itemsSoon = nil
+      if win and win:IsShown() then pcall(refresh) end
+      pcall(P.itemsIn)
+      if ns.refreshRecords then pcall(ns.refreshRecords) end
+    end)
+  end,
   TRADE_SHOW = function() pcall(onTradeShow) end,
   UI_INFO_MESSAGE = function(a, b) if isTradeDone(a, b) then pcall(onTradeDone) end end,
   -- Cambia quién lleva el consejo: el botón de la ventana principal.
@@ -2898,7 +2941,7 @@ function ns.councilTopAttended() -- la vara de la asistencia: quien más bandas 
   for _, p in pairs(web()) do n = math.max(n, p.attended or 0) end
   return n
 end
-ns._council = { markDelivered = markDelivered, state = state, rebuild = rebuild, current = current, candidates = candidates, onMessage = onMessage,
+ns._council = { markDelivered = markDelivered, state = state, rebuild = rebuild, current = current, candidates = candidates, onMessage = onMessage, event = function(e, ...) return ON[e](...) end,
   onWhisper = onWhisper, openSession = openSession, addItems = addItems, ask = ask, unasked = unasked, respond = respond,
   award = award, deliver = deliver, closeSession = closeSession, equippedFor = equippedFor, setCouncil = setCouncil,
   refresh = function(o, n) return refresh(o, n) end, pending = function() return pendingLoot end, liftAll = liftAll,

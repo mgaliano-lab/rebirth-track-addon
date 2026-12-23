@@ -54,7 +54,7 @@ local function itemQuality(id)
 end
 local function colored(name)
   local cc = U.classColor(U.classOf(name))
-  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), name)
+  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), U.fullName(name))
 end
 
 -- ── Reservas ─────────────────────────────────────────────────────────────────────────────────
@@ -162,7 +162,7 @@ local function tonight(fn, item)
   for _, e in ipairs(rolls.log()) do
     if e.item and e.done and (not item or e.item == item) then
       local who = rolls.winners(e)
-      if who and #who == 1 then fn({ name = who[1], item = e.item, resp = T("tonight"), votes = "", how = T("roll"), at = e.at or time(), won = true, local_ = true }) end
+      if who and #who == 1 then fn({ name = U.fullName(who[1]), item = e.item, resp = T("tonight"), votes = "", how = T("roll"), at = e.at or time(), won = true, local_ = true }) end
     end
   end
 end
@@ -170,7 +170,17 @@ end
 local function history(item)
   local out, web = {}, webHistory()
   for _, x in ipairs(item and (web.byItem[item] or NONE) or web.all) do out[#out + 1] = x end
-  tonight(function(x) out[#out + 1] = x end, item)
+  -- La app sube las tiradas y el sitio las devuelve en su historial: lo que ya vino de ahí no se repite. Se
+  -- descuenta de a uno, porque el mismo ítem puede haber caído dos veces.
+  local used = {}
+  tonight(function(x)
+    local best
+    for _, w in ipairs(web.byItem[x.item] or NONE) do
+      local d = w.at - x.at
+      if w.won and not used[w] and lower(short(w.name)) == lower(short(x.name)) and d > -3600 and d < 86400 and (not best or math.abs(d) < math.abs(best.at - x.at)) then best = w end
+    end
+    if best then used[best] = true else out[#out + 1] = x end
+  end, item)
   table.sort(out, function(a, b) return a.at > b.at end)
   return out
 end
@@ -476,7 +486,7 @@ function refreshHist()
 end
 local function openHistory(name)
   if not hwin then buildHist() end
-  if name then hsel = name end
+  if name then hsel = U.fullName(name) end
   hwin:Show(); refreshHist()
 end
 ns.openLootHistory = openHistory
@@ -512,6 +522,6 @@ f:SetScript("OnEvent", function(_, ev)
 end)
 S.on("rs", function() if refreshRes then refreshRes() end end)
 
-ns._loot = { reservesOf = reservesOf, myReserves = myReserves, reserve = reserve, unreserve = unreserve, history = history, wonThisWeek = wonThisWeek,
+ns._loot = { webHistory = function() return webHistory().all end, reservesOf = reservesOf, myReserves = myReserves, reserve = reserve, unreserve = unreserve, history = history, wonThisWeek = wonThisWeek,
   tooltipLines = tooltipLines, qualityShown = qualityShown, openReserves = openReserves, openHistory = openHistory, upcoming = upcoming,
   win = function() return rwin end, hwin = function() return hwin end }

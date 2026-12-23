@@ -369,7 +369,7 @@ end
 local function hideRows(from) for i = from, #win.rows do win.rows[i]:Hide() end end
 local function colored(name, class)
   local cc = U.classColor(class or U.classOf(name))
-  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), name)
+  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), U.fullName(name))
 end
 local function lastText(m) return m.online and hex(U.HEX.green, T("online")) or T("ago"):format(span(m.last)) end
 
@@ -461,7 +461,7 @@ local function renderCard(m, web)
   if #alts > 0 then label(T("altsOf")); line(table.concat(alts, "\n")) end
   if w.raids then label(T("raids")); line(T("attLine"):format(w.attended or 0, w.raids)) end
   local hist = {}
-  for _, e in ipairs(logOf(m.full)) do if e.kind == "p" or e.kind == "d" then hist[#hist + 1] = ("%s (%s%s)"):format(U.arrows(e.detail), fmtDate(e.at), e.by ~= "" and (", " .. T("by"):format(e.by)) or "") end end
+  for _, e in ipairs(logOf(m.full)) do if e.kind == "p" or e.kind == "d" then hist[#hist + 1] = ("%s (%s%s)"):format(U.arrows(e.detail), fmtDate(e.at), e.by ~= "" and (", " .. T("by"):format(U.fullName(e.by))) or "") end end
   if #hist > 0 then label(T("ranks")); line(table.concat(hist, "\n")) end
   if m.note ~= "" then label(T("pubNote")); line(m.note) end
   if m.officerNote ~= "" then label(T("offNote")); line(m.officerNote) end
@@ -563,7 +563,7 @@ local function renderLog()
       cell(r, "k", 100, 80, hex(kc, T("t_" .. e.kind)))
       local detail = U.arrows(e.detail)
       if e.kind == "v" then detail = T("level"):format(tonumber(e.detail) or 0) end
-      cell(r, "n", 182, 480, colored(e.name) .. (detail ~= "" and (" " .. hex(U.HEX.muted, detail)) or "") .. (e.by ~= "" and (" " .. hex(U.HEX.muted, T("by"):format(e.by))) or ""))
+      cell(r, "n", 182, 480, colored(e.name) .. (detail ~= "" and (" " .. hex(U.HEX.muted, detail)) or "") .. (e.by ~= "" and (" " .. hex(U.HEX.muted, T("by"):format(U.fullName(e.by)))) or ""))
     end
   end
   if i == 0 then local r = rowAt(1); cell(r, "n", 8, 600, hex(U.HEX.muted, T("emptyLog"))); i = 1 end
