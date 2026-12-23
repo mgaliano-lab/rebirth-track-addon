@@ -1216,6 +1216,35 @@ do
     LC.refresh(true, 1)
     assert(w.note:GetText() == "me falta el casco", "al volver está lo que había escrito")
     LC.onMessage("RTLC", "X;fc3", "RAID", "Lootero-Nightslayer")
+    -- «Abrir sola» apagado desde la ventana: pedir no la abre; el recordatorio y /rt loot, sí.
+    ns.openMyLoot = oldMy
+    local mw = ns.openMyLoot("tonight")
+    mw.autoBtn.scripts.OnClick(mw.autoBtn)
+    assert(ns.db().settings.myLootAuto == false, "el botón apaga la apertura automática")
+    local oldAfter = C_Timer.After
+    C_Timer.After = function(_, fn) fn() end
+    ns.openMyLoot = function(tab) opened = tab or "sola" end
+    opened = nil
+    cw:Hide()
+    for _, m in ipairs({ "S;fc4;Lootero-Nightslayer;0;0;0;;;" .. G, "I;fc4;1;item:16866;66;INVTYPE_HEAD;Lootero-Nightslayer;c", "P;fc4;1" }) do
+      LC.onMessage("RTLC", m, "RAID", "Lootero-Nightslayer")
+    end
+    assert(opened == nil and not cw.shown, "apagado no se abre nada solo: " .. tostring(opened))
+    LC.onMessage("RTLC", "W;fc4;1", "RAID", "Lootero-Nightslayer")
+    assert(cw.shown, "el recordatorio se abre igual")
+    ns.openCouncil("")
+    assert(opened == "tonight", "/rt loot la abre igual")
+    LC.onMessage("RTLC", "X;fc4", "RAID", "Lootero-Nightslayer")
+    mw.autoBtn.scripts.OnClick(mw.autoBtn)
+    assert(ns.db().settings.myLootAuto == true, "se vuelve a prender")
+    opened = nil
+    for _, m in ipairs({ "S;fc5;Lootero-Nightslayer;0;0;0;;;" .. G, "I;fc5;1;item:16866;66;INVTYPE_HEAD;Lootero-Nightslayer;c" }) do
+      LC.onMessage("RTLC", m, "RAID", "Lootero-Nightslayer")
+    end
+    assert(opened == "sola", "prendido se abre con el primer ítem")
+    LC.onMessage("RTLC", "X;fc5", "RAID", "Lootero-Nightslayer")
+    C_Timer.After = oldAfter
+    mw:Hide()
     ns.openMyLoot, ns.councilCanRun = oldMy, oldRun
   end
   GetNumGroupMembers, GetRaidRosterInfo = gn, gri
