@@ -3,6 +3,7 @@
 -- animaciones son de Rebirth Knights; los enlaces de abajo llevan a guías de terceros.
 -- Una pelea = fases; una fase = tres pasos (título, lo que se narra) y los objetos del dibujo con sus
 -- recorridos: { tiempo 0–100, x, y, opacidad } sobre un plano de 706 × 280.
+-- Onyxia está dibujada acá; las demás salen de BossGuides.lua, armadas con las escenas de BossScenes.lua.
 local _, ns = ...
 ns = ns or {}
 local U, C
@@ -14,7 +15,7 @@ local TEXTS = {
     voice = "Narrar cada paso", noVoice = "Sin voz disponible", change = "Cambiar voz", quiet = "En combate se calla sola.", off = "Voz apagada",
     src = "Animación y texto: Rebirth Knights. Los enlaces a wowfguides.com y wowtbc.gg son de terceros.", video = "Video 3D narrado", loot = "Botín, wowtbc.gg", guild = "Botín, guild",
     none = "Todavía no hay guía de este jefe.", noneSub = "Podés dejarle una nota a la banda o mirar qué suelta.", drops = "Qué suelta", writeNote = "Escribir la nota",
-    srcNone = "De este jefe tenemos el botín, copiado de wowtbc.gg el %s.", totem = "Tótem de tremor", by = "Lo pone %s.",
+    srcNone = "De este jefe tenemos el botín, copiado de wowtbc.gg el %s.", totem = "Tótem de tremor", checked = "Animación y texto: Rebirth Knights. Mecánicas según %s, al 22-12-2026. Enlaces a sitios de terceros.", both = "method.gg y mmonerds.com", by = "Lo pone %s.",
   },
   en = {
     title = "Boss guides", pause = "Pause", play = "Resume", again = "Repeat step", tank = "Tank", heal = "Healer", dps = "DPS",
@@ -22,7 +23,7 @@ local TEXTS = {
     voice = "Read each step aloud", noVoice = "No voice available", change = "Change voice", quiet = "It goes silent in combat.", off = "Voice off",
     src = "Animation and text: Rebirth Knights. The wowfguides.com and wowtbc.gg links are third-party sites.", video = "Narrated 3D video", loot = "Loot, wowtbc.gg", guild = "Loot, guild",
     none = "There is no guide for this boss yet.", noneSub = "You can leave the raid a note or see what it drops.", drops = "What it drops", writeNote = "Write the note",
-    srcNone = "For this boss we have the loot, copied from wowtbc.gg on %s.", totem = "Tremor Totem", by = "%s drops it.",
+    srcNone = "For this boss we have the loot, copied from wowtbc.gg on %s.", totem = "Tremor Totem", checked = "Animation and text: Rebirth Knights. Mechanics per %s, as of 2026-12-22. Links go to third-party sites.", both = "method.gg and mmonerds.com", by = "%s drops it.",
   },
 }
 local function lang() return ns.lang and ns.lang() or "es" end
@@ -125,6 +126,7 @@ local FIGHTS = {
         tank = "Go back to the north wall and grab her as soon as she lands. Ask a priest for fear protection.", heal = "Tremor Totem ready before 40%.", dps = "Watch the floor after every roar. Hit again once the tank has her." } },
   } },
 }
+for _, f in ipairs(ns.bossGuides or {}) do FIGHTS[#FIGHTS + 1] = f end
 local function fightOf(inst, boss) for _, f in ipairs(FIGHTS) do if f.inst == inst and f.en == boss then return f end end end
 
 -- ── Quién es quién en la banda ───────────────────────────────────────────────────────────
@@ -181,10 +183,10 @@ local function setScene()
     if o.fill then a.tex:SetTexture("Interface\\Buttons\\WHITE8X8") else a.tex:SetTexture(MEDIA .. "boss\\" .. (o.tex or "punto")) end
     local c = o.cls and U.classColor(o.cls) or o.color or { 1, 1, 1 }
     a.tex:SetVertexColor(c[1], c[2], c[3], 1)
-    a.fs:SetText(o.cls and (ROLE[lang()] or ROLE.es)[o.rol] or "")
+    a.fs:SetText(o.cls and (ROLE[lang()] or ROLE.es)[o.rol] or o.name or "")
     a.tag:ClearAllPoints()
     if o.tank then a.tag:SetPoint("LEFT", a, "RIGHT", 4, 0); a.tag:SetText(mainTank() or T("tank"))
-    elseif o.text then a.tag:SetPoint("TOP", a, "BOTTOM", 0, -2); a.tag:SetText(T(o.text))
+    elseif o.text then a.tag:SetPoint("TOP", a, "BOTTOM", 0, -2); a.tag:SetText(type(o.text) == "table" and (o.text[lang()] or o.text.es) or type(o.text) == "string" and TEXTS.es[o.text] and T(o.text) or o.text)
     else a.tag:SetText("") end
     a:Show()
   end
@@ -227,15 +229,16 @@ local function setPaused(on)
 end
 
 local function instances()
-  local out = {}
+  local out, guided = {}, 0
   for _, x in ipairs(ns.LOOT_TABLES and ns.LOOT_TABLES.instances or {}) do
     if x.kind == "raid" then
       local has = fightOf(x.key, x.bosses[1] and x.bosses[1].en) ~= nil
-      table.insert(out, has and 1 or #out + 1, x) -- primero las que tienen guía
+      if has then guided = guided + 1 end
+      table.insert(out, has and guided or #out + 1, x) -- primero las que tienen guía
     end
   end
   -- Sin las tablas (los otros clientes): las peleas que hay.
-  if #out == 0 then for _, f in ipairs(FIGHTS) do out[#out + 1] = { key = f.inst, en = f.en, es = f.en, bosses = { { en = f.en, es = f.en } } } end end
+  if #out == 0 then for _, f in ipairs(FIGHTS) do if not f.sourced then out[#out + 1] = { key = f.inst, en = f.en, es = f.en, bosses = { { en = f.en, es = f.en } } } end end end
   return out
 end
 local function nameOf(x) return x[lang()] or x.en end
@@ -305,10 +308,7 @@ local function build()
   -- Con guía: fases, dibujo, pasos y roles.
   local g = CreateFrame("Frame", nil, win); win.guide = g
   g:SetPoint("TOPLEFT", x, win.top - 36); g:SetSize(SW, H + win.top - 36 - 103)
-  for i = 1, 3 do
-    local b = U.button(g, "", nil, function() cur.phase = i; setPaused(false); refresh(true) end, { w = (SW - 8) / 3, h = 26 })
-    b:SetPoint("TOPLEFT", (i - 1) * ((SW - 8) / 3 + 4), 0); win.tabsB[i] = b
-  end
+  for i = 1, 3 do win.tabsB[i] = U.button(g, "", nil, function() cur.phase = i; setPaused(false); refresh(true) end, { h = 26 }) end
   win.stage = CreateFrame("Frame", nil, g); win.stage:SetPoint("TOPLEFT", 0, -32); win.stage:SetSize(SW, SH)
   if win.stage.SetClipsChildren then win.stage:SetClipsChildren(true) end
   win.scene = win.stage:CreateTexture(nil, "BACKGROUND"); win.scene:SetAllPoints(win.stage)
@@ -384,14 +384,15 @@ function refresh(restart)
   if f then links[1] = { T("video"), f.video, U.SRC.web } end
   links[#links + 1] = { T("loot"), "https://wowtbc.gg/warcraftforever/loot-tables/raids/" .. cur.inst .. "/", U.SRC.web }
   links[#links + 1] = { T("guild"), "https://rebirthknights.fun/tbc/botin?" .. (spec and ("spec=" .. spec .. "&") or "") .. "i=" .. cur.inst, U.SRC.guild }
-  win.source:Set(f and T("src") or T("srcNone"):format(ns.tbcDate and ns.tbcDate(ns.LOOT_TABLES and ns.LOOT_TABLES.at) or ""), links)
+  win.source:Set(f and f.sourced and T("checked"):format(f.one and "method.gg" or T("both")) or f and T("src") or T("srcNone"):format(ns.tbcDate and ns.tbcDate(ns.LOOT_TABLES and ns.LOOT_TABLES.at) or ""), links)
   if not f then
     v.stop()
     win.empty.t:SetText(T("none")); win.empty.s:SetText(T("noneSub")); win.empty.drops:SetLabel(T("drops")); win.empty.note:SetLabel(T("writeNote"))
     return
   end
   win.scene:SetTexture(MEDIA .. "boss\\" .. f.scene)
-  for i, b in ipairs(win.tabsB) do b:SetLabel((f.phases[i][lang()] or f.phases[i].es)[1]); b:SetKind(i == cur.phase and "sel" or nil) end
+  local tw = (SW - 4 * (#f.phases - 1)) / #f.phases
+  for i, b in ipairs(win.tabsB) do b:SetShown(f.phases[i] ~= nil); if f.phases[i] then b:ClearAllPoints(); b:SetPoint("TOPLEFT", (i - 1) * (tw + 4), 0); b:SetLabel((f.phases[i][lang()] or f.phases[i].es)[1]); b:SetKind(i == cur.phase and "sel" or nil); b:SetWidth(tw) end end
   win.again:SetLabel(T("again")); win.pause:SetLabel(T(clock.paused and "play" or "pause"))
   local sh = f.phases[cur.phase].shaman and shaman()
   for _, c in ipairs(win.cards) do

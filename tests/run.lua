@@ -4610,7 +4610,7 @@ end
 do
   assert(loadfile("RebirthTrack/Records.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Perf.lua"))("RebirthTrack", ns)
-  assert(loadfile("RebirthTrack/Bosses.lua"))("RebirthTrack", ns)
+  for _, f in ipairs({ "BossScenes", "BossGuides", "Bosses" }) do assert(loadfile("RebirthTrack/" .. f .. ".lua"))("RebirthTrack", ns) end
   assert(loadfile("RebirthTrack/Settings.lua"))("RebirthTrack", ns)
   local S, V, B = ns.shell, ns.voice, ns._bosses
   local combat, said, stopped = false, {}, 0
@@ -4637,31 +4637,50 @@ assert(loadfile("RebirthTrack/Perf.lua"))("RebirthTrack", ns)
   V.say("otra", "frase que no está grabada"); assert(said[#said][2] == "frase que no está grabada", "lo que no trae el paquete, con la voz del juego")
   V.cfg().mode = "off"; assert(not V.say("a", "x")); V.cfg().mode = nil
 
-  -- Guía de jefes: todas las fases, en los dos idiomas, dibujan sin salirse del plano.
+  -- Guía de jefes: todas las peleas y fases, en los dos idiomas, dibujan sin salirse del plano y entran en su lugar.
+  local function len(t) return #t:gsub("[\128-\191]", "") end
   for _, lg in ipairs({ "es", "en" }) do
     ns.db().settings.lang = lg
-    for ph = 1, 3 do
-      ns.openBosses("onyxia", ph)
+    for _, f in ipairs(B.fights) do for ph, p in ipairs(f.phases) do
+      local where = ("%s %d %s"):format(f.key, ph, lg)
+      ns.openBosses(f.key, ph)
       local w = B.win()
-      assert(S.isOpen() and S.current() == "boss" and B.clock.step == 1 and B.cur.phase == ph)
+      assert(S.isOpen() and S.current() == "boss" and B.clock.step == 1 and B.cur.phase == ph and B.cur.boss == f.en, where)
+      assert(len(p[lg][1]) <= 40, where .. ": título largo")
+      for i, b in ipairs(w.tabsB) do assert((b.shown ~= false) == (f.phases[i] ~= nil), where .. ": pestañas") end
       for n = 1, 3 do
         B.startStep(n)
-        assert(#w.caption.text > 10 and B.clock.dur >= 5)
+        assert(len(w.caption.text) > 10 and len(w.caption.text) <= 100 and B.clock.dur >= 5, where .. ": " .. w.caption.text)
+        assert(len(p[lg][n + 1][1]) <= 20, where .. ": " .. p[lg][n + 1][1])
         for t = 0, 1, .1 do B.clock.t = B.clock.dur * t; B.draw() end
       end
-      for _, o in ipairs(B.fights[1].phases[ph].draw) do
-        for p = 0, 100, 2 do
+      for _, o in ipairs(p.draw) do
+        if o.move then for k = 2, #o.move do assert(o.move[k][1] >= o.move[k - 1][1], where .. ": recorrido desordenado") end end
+        if o.show then for k = 2, #o.show do assert(o.show[k][1] >= o.show[k - 1][1], where .. ": aparición desordenada") end end
+        for q = 0, 100, 2 do
           local dx, dy = 0, 0
-          if o.move then dx, dy = B.at(o.move, p) end
-          if o.cls then assert(o.x + dx > 10 and o.x + dx < 696 and o.y + dy > 10 and o.y + dy < 272, ("fase %d %s se sale en %d"):format(ph, o.cls, p)) end
+          if o.move then dx, dy = B.at(o.move, q) end
+          if o.cls then assert(o.x + dx > 10 and o.x + dx < 696 and o.y + dy > 10 and o.y + dy < 272, ("%s: %s se sale en %d"):format(where, o.cls, q)) end
         end
       end
-      for _, c in ipairs(w.cards) do assert(#c.text.text > 10) end
+      for _, c in ipairs(w.cards) do assert(len(c.text.text) > 10 and len(c.text.text) <= 150, where .. ": " .. c.text.text) end
+    end end
+  end
+  assert(#B.fights == 23, "Onyxia, 9 del Túmulo y 13 de Hyjal")
+  -- Todo jefe de las tres bandas de Forever tiene guía, con su enlace.
+  for _, x in ipairs(ns.LOOT_TABLES.instances) do
+    if x.key == "barrow-deeps" or x.key == "hyjal-summit" or x.key == "onyxia-s-lair" then
+      for _, b in ipairs(x.bosses) do if b.en ~= "Trash" and b.en ~= "Unknown" then
+        local found
+        for _, f in ipairs(B.fights) do if f.inst == x.key and f.en == b.en then found = f end end
+        assert(found and found.video:find("^https://wowfguides%.com/[%w%-/]+/$"), "sin guía: " .. b.en)
+      end end
     end
   end
+  ns.openBosses("onyxia", 1)
   ns.db().settings.lang = "es"
   assert(B.win().source.rows[1].url.text == "https://wowfguides.com/onyxias-lair/" and B.win().source.rows[2].url.text:find("wowtbc.gg/warcraftforever/loot-tables/raids/onyxia-s-lair/", 1, true) and B.win().source.rows[3].url.text:find("^https://rebirthknights.fun/"))
-  for _, r in ipairs(B.win().items) do if r.shown then r.scripts.OnClick(r); assert(B.win().guide.shown == (r.boss == "Onyxia"), r.boss) end end
+  for _, r in ipairs(B.win().items) do if r.shown then r.scripts.OnClick(r); assert(B.win().guide.shown == (r.inst == "onyxia-s-lair" or r.inst == "barrow-deeps" or r.inst == "hyjal-summit"), r.boss) end end
   -- Lo que pide el líder se abre aparte y nunca en combate.
   S.open("home"); B.win():Hide()
   combat = true; ns.bossFromRaid("onyxia;2"); assert(not B.win().shown); combat = false

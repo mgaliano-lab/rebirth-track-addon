@@ -27,8 +27,9 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
   o sanación, tiempo activo, daño evitable y tiempo vivo), dónde pierde puntos y sus últimos jefes. El mérito
   junta asistencia (60 %) y rendimiento (40 %). En Encuentros, tocá una pelea para ver a todos.
 - **Entregas**: lo que falta entregar, a quién y cuánto tiempo queda para intercambiarlo.
-- **Guía de jefes**: Onyxia animada, fase por fase, con lo que hace cada rol. Se puede escuchar si tu PC tiene
-  una voz en tu idioma, y el líder se la puede mostrar a la banda.
+- **Guía de jefes**: Onyxia, los 9 de Las Cavernas del Túmulo y los 13 de La Cima Hyjal, animados fase por fase,
+  con lo que hace cada rol y el enlace al video 3D de wowfguides.com. Se puede escuchar si tu PC tiene una voz en
+  tu idioma, y el líder se la puede mostrar a la banda.
 - **Plan y guías** juntos: se ve qué es tuyo y qué viene de wowtbc.gg, con los enlaces para copiar.
 - **Ajustes** en una sola pantalla.
 - En WoW Forever, el consejo ahora muestra el rango, la asistencia y el botín recibido de cada uno.
@@ -38,6 +39,9 @@ anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 - `Shell.lua` (ventana única, `ns.shell`), `Bosses.lua`, `Voice.lua`, `Records.lua` (Jugadores, Encuentros y
   Entregas) y `Settings.lua`, nuevos. Los módulos siguen armando su ventana con `U.window`; `WINDOWS` dice en
   qué sección se aloja cada una.
+- `BossScenes.lua` arma las animaciones a partir de escenas con nombre (`cone`, `swap`, `spread`…) y
+  `BossGuides.lua` trae las 22 guías, con mecánicas contrastadas entre method.gg y mmonerds.com al 2026-12-22
+  (Umbrinoth, solo method.gg). De wowfguides.com solo se usa el enlace: sus términos no permiten copiar.
 - `Perf.lua` lee `Combat.lua` (`RebirthTrackCombat`, lo escribe la app; viene vacío, igual que `Plans.lua`):
   puntajes, mérito, peleas y las bandas que el addon no anotó. `ns.councilTopAttended` da la vara de asistencia.
 - `playerKey` (Council): el sitio manda «Nombre-Apellido» y el juego da «Nombre Apellido-Reino»; no coincidían

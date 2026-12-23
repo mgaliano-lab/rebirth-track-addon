@@ -40,6 +40,8 @@ Shared.lua
 Raid.lua
 Records.lua
 Perf.lua
+BossScenes.lua
+BossGuides.lua
 Bosses.lua
 Settings.lua
 Guild.lua
