@@ -2,9 +2,10 @@
 -- Un addon no puede leer el registro de combate: lo lee Rebirth Track Uploader en la misma PC, puntúa a cada
 -- jugador en cada jefe y deja el resultado en Combat.lua (RebirthTrackCombat). Acá solo se interpreta.
 --   players = { "nombre;rol;peleas;muertes de jefe;puntaje;salida;actividad;evitable;vivo", … }
---   fights = { { "hora;encuentro;jefe;instancia;tamaño;segundos;1 si murió;1 si hay daño evitable conocido",
+--   fights = { { "hora;encuentro;jefe;instancia;tamaño;segundos;1 si murió;1 si hay daño evitable conocido;cada cuántos segundos;daño,daño,…;sanación,…",
 --     "nombre;rol;daño;sanación;recibido;evitable;muertes;vivo s;activo s;cortes;disipó;puntaje;salida;actividad;evitable;vivo", … }, … }
--- Rol: d | h | t. Un puntaje en -1 no aplica.
+-- Rol: d | h | t. Un puntaje en -1 no aplica. Los tres últimos datos de la pelea los trae la app desde la 0.7.1:
+-- lo que hizo la banda entera en cada tramo, para el gráfico.
 local _, ns = ...
 ns = ns or {}
 
@@ -36,6 +37,11 @@ local function read()
     if type(l) == "table" and l[1] then
       local f = split(l[1])
       local x = { at = n(f[1]), id = n(f[2]), name = f[3] or "?", instance = f[4] or "", size = n(f[5]), sec = n(f[6]), kill = f[7] == "1", rules = f[8] == "1", players = {}, damage = 0, heal = 0, taken = 0 }
+      local step = n(f[9])
+      if step > 0 then
+        local function series(t) local o = {}; for v in (t or ""):gmatch("[^,]+") do o[#o + 1] = n(v) end; return o end
+        x.step, x.dps, x.hps = step, series(f[10]), series(f[11])
+      end
       for i = 2, #l do
         local p = split(l[i])
         local q = { name = p[1], role = p[2], damage = n(p[3]), heal = n(p[4]), taken = n(p[5]), avoid = n(p[6]), deaths = n(p[7]), alive = n(p[8]), active = n(p[9]), kicks = n(p[10]), dispels = n(p[11]),
@@ -80,11 +86,11 @@ function P.merit(name)
   if not a or not s or not s.score then return nil end
   return ATTEND * a + PERFORM * s.score
 end
--- Cuántos puntos del rendimiento se van en cada parte: { { parte, valor, puntos perdidos }, … }.
+-- Cuántos puntos del rendimiento se van en cada parte: { { parte, valor, puntos perdidos, cuánto pesa (%) }, … }.
 function P.lost(p)
   local w, tot, out = WEIGHTS[p.role] or WEIGHTS.d, 0, {}
   for i, k in ipairs(PARTS) do if p[k] and w[i] > 0 then tot = tot + w[i] end end
-  for i, k in ipairs(PARTS) do if p[k] and w[i] > 0 then out[#out + 1] = { k, p[k], (100 - p[k]) * w[i] / tot } end end
+  for i, k in ipairs(PARTS) do if p[k] and w[i] > 0 then out[#out + 1] = { k, p[k], (100 - p[k]) * w[i] / tot, 100 * w[i] / tot } end end
   return out
 end
 -- La pelea del registro que corresponde a una anotada por el addon (los dos usan el reloj de la PC).

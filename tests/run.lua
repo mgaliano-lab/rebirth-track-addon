@@ -1220,6 +1220,31 @@ do
     LC.onMessage("RTLC", "X;fc3", "RAID", "Lootero-Nightslayer")
     -- «Abrir sola» apagado desde la ventana: pedir no la abre; el recordatorio y /rt loot, sí.
     ns.openMyLoot = oldMy
+    -- 25 ítems que el juego todavía no cargó: nombre legible, se completan al llegar y se llega a todos con la rueda.
+    do
+      LC.onMessage("RTLC", "S;fc6;Lootero-Nightslayer;0;0;0;;;" .. G, "RAID", "Lootero-Nightslayer")
+      for i = 1, 25 do
+        LC.onMessage("RTLC", ("I;fc6;%d;item:%d::::::::60:1490;66;INVTYPE_HEAD;Lootero-Nightslayer;c"):format(i, 990000 + i), "RAID", "Lootero-Nightslayer")
+        LC.onMessage("RTLC", "P;fc6;" .. i, "RAID", "Lootero-Nightslayer")
+      end
+      local mw = oldMy("tonight")
+      local function txt(i) return mw.rows[i].name:GetText() end
+      assert(txt(1):find("990001", 1, true) and not txt(1):find("item:", 1, true), "sin cargar no muestra el código: " .. txt(1))
+      local after = C_Timer.After
+      C_Timer.After = function(_, fn) fn() end
+      ITEMS[990001] = { "Casco de prueba", "[Casco de prueba]", 4, 66, 60, "", "", 1, "INVTYPE_HEAD", 1, 1, 4, 2 }
+      LC.event("GET_ITEM_INFO_RECEIVED", 990001, true)
+      assert(txt(1) == "[Casco de prueba]", "al llegar el ítem se completa solo: " .. txt(1))
+      LC.event("GET_ITEM_INFO_RECEIVED", 990002, false)
+      C_Timer.After = after
+      ITEMS[990001] = nil
+      for _ = 1, 20 do mw.scripts.OnMouseWheel(mw, -1) end
+      local last
+      for _, r in ipairs(mw.rows) do if r.shown and r.n then last = r.n end end
+      assert(last == 25, "con la rueda se llega al último: " .. tostring(last))
+      LC.onMessage("RTLC", "X;fc6", "RAID", "Lootero-Nightslayer")
+      mw:Hide()
+    end
     local mw = ns.openMyLoot("tonight")
     mw.autoBtn.scripts.OnClick(mw.autoBtn)
     assert(ns.db().settings.myLootAuto == false, "el botón apaga la apertura automática")
@@ -4728,14 +4753,41 @@ assert(loadfile("RebirthTrack/Perf.lua"))("RebirthTrack", ns)
     encounters = { { name = "Onyxia", start = 2000, finish = 2185 }, { name = "Onyxia", start = 3000, finish = 3400, kill = true }, { name = "Onyxia", start = 4600 } } } }
   ns.refreshRecords()
   local tx = texts(ew)
-  assert(tx:find("1 h 01 min", 1, true) and tx:find("6:40", 1, true) and tx:find("3:05", 1, true) and tx:find("Fallido", 1, true) and tx:find("Sin terminar", 1, true) and tx:find("Velka Grimtide", 1, true), tx)
+  assert(tx:find("1 h 01 min", 1, true) and tx:find("6:40", 1, true) and tx:find("3:05", 1, true) and tx:find("3 intentos  ·  mejor 6:40", 1, true) and tx:find("Muerto", 1, true) and tx:find("Sin terminar", 1, true) and tx:find("Velka Grimtide", 1, true), tx)
   if ns._loot then
     RebirthTrackLootHistory = { forever = { "lh1;Velka Grimtide;18205;BiS;;consejo;3000;1", "lh1;Velka Grimtide;18422;Mejora menor;;consejo;2000;0" } }
     RebirthTrackLootHistory.retail, RebirthTrackLootHistory.era, RebirthTrackLootHistory.anniversary, RebirthTrackLootHistory.classic = RebirthTrackLootHistory.forever, RebirthTrackLootHistory.forever, RebirthTrackLootHistory.forever, RebirthTrackLootHistory.forever
     local got, lost, raids = R.profile("Velka Grimtide")
     assert(#got == 1 and got[1].item == 18205 and #lost == 1 and raids == 1, #got .. "/" .. #lost .. "/" .. raids)
     ns.openPlayers("Velka Grimtide")
-    local _, pw = R.wins(); assert(S.current() == "players" and texts(pw):find("Velka Grimtide", 1, true) and texts(pw):find("Pidió y fue para otro", 1, true), texts(pw))
+    local _, pw = R.wins(); assert(S.current() == "players" and texts(pw):find("Velka Grimtide", 1, true) and texts(pw):find("Fueron para otro", 1, true), texts(pw))
+    -- Quien no es de la guild también tiene clase: sale de la banda guardada.
+    ns.ui.forgetNames(); assert(ns.ui.classOf("Orlan Mistvale") == "PRIEST", tostring(ns.ui.classOf("Orlan Mistvale")))
+  end
+  -- Datos con solo el nombre: se muestran con apellido; si hay dos iguales manda el GUID y, sin él, no se inventa.
+  if ns._loot then
+    local U, keepU, keepG, keepR, keepL = ns.ui, GetUnitName, GetGuildRosterInfo, ns._rolls, RebirthTrackLootHistory
+    local keepN = GetNumGuildMembers
+    local G = { { "Velka Grimtide-Reino", "g1", "ROGUE" }, { "Orlan Mistvale", "g2", "PRIEST" }, { "Orlan Ashford", "g3", "MAGE" } }
+    GetUnitName = function() return "Tolva Emberfall" end
+    GetNumGuildMembers = function() return #G end
+    GetGuildRosterInfo = function(i) local m = G[i]; return m[1], "", 3, 60, "", "", "", "", true, 0, m[3], 0, 0, false, false, 0, m[2] end
+    U.forgetNames()
+    assert(U.fullName("Velka") == "Velka Grimtide" and U.fullName("velka grimtide") == "Velka Grimtide", U.fullName("Velka"))
+    assert(U.fullName("Orlan") == "Orlan" and U.fullName("Orlan", "g3") == "Orlan Ashford", "dos con el mismo nombre")
+    local line = "lh1;Velka Grimtide;18205;;;roll;%d;1"
+    local h = { line:format(5000), line:format(5000 + 200000) }
+    RebirthTrackLootHistory = { forever = h, retail = h, era = h, anniversary = h, classic = h }
+    ns._rolls = { log = function() return { { item = 18205, done = true, at = 4000 }, { item = 18205, done = true, at = 4100 } } end, winners = function() return { "Velka" } end }
+    local got = R.profile("Velka Grimtide")
+    assert(#got == 3, "la tirada que ya trajo el sitio no se repite y la otra copia queda: " .. #got)
+    d.sessions = { { instance = { name = "x" }, startedAt = 1, roster = { g3 = { name = "Orlan", class = "MAGE" }, g1 = { name = "Velka", class = "ROGUE" } } } }
+    local names = {}
+    for _, p in ipairs(R.people()) do names[#names + 1] = p.name end
+    names = table.concat(names, ",")
+    assert(names:find("Orlan Ashford", 1, true) and names:find("Velka Grimtide", 1, true) and not (names .. ","):find("Velka,", 1, true), names)
+    GetUnitName, GetGuildRosterInfo, GetNumGuildMembers, ns._rolls, RebirthTrackLootHistory = keepU, keepG, keepN, keepR, keepL
+    U.forgetNames()
   end
   -- Asistencia: el sitio manda «Nombre-Apellido» (sin acentos) y el juego da «Nombre Apellido».
   RebirthTrackCouncil = { at = 987654, players = { "x" } }
@@ -4747,7 +4799,7 @@ assert(loadfile("RebirthTrack/Perf.lua"))("RebirthTrack", ns)
   local keepD = d.sessions
   d.sessions = { { instance = { name = "Guarida de Onyxia" }, startedAt = 900, endedAt = 4700, roster = {}, encounters = { { id = 1084, name = "Onyxia", start = 3002, finish = 3400, kill = true } } } }
   RebirthTrackCombat = { v = 1, players = { "Velka Grimtide;d;2;1;80;90;100;40;70", "Orlan Mistvale;h;1;1;95;100;90;-1;100", "roto" }, fights = {
-    { "3000;1084;Onyxia;Guarida de Onyxia;40;400;1;1", "Velka Grimtide;d;400000;0;9000;3000;1;380;360;2;0;80;90;100;40;70", "Orlan Mistvale;h;100;200000;5000;0;0;400;390;0;5;95;100;90;-1;100" },
+    { "3000;1084;Onyxia;Guarida de Onyxia;40;400;1;1;200;1500,500;700,300", "Velka Grimtide;d;400000;0;9000;3000;1;380;360;2;0;80;90;100;40;70", "Orlan Mistvale;h;100;200000;5000;0;0;400;390;0;5;95;100;90;-1;100" },
     { "2000;672;Ragnaros;Núcleo de Magma;40;45;0;0", "Velka Grimtide;;1000;0;900;0;1;30;20;0;0;-1;-1;-1;-1;-1" } } }
   local v = pf.of("Velka Grimtide-Reino")
   assert(pf.has() and #pf.data().players == 2 and v.score == 80 and v.avo == 40 and pf.of("Orlan Mistvale").avo == nil)
@@ -4762,14 +4814,30 @@ assert(loadfile("RebirthTrack/Perf.lua"))("RebirthTrack", ns)
   local ss = R.allSessions(); assert(#ss == 2 and ss[2].fromLog and ss[2].instance.name == "Núcleo de Magma" and #ss[2].encounters == 1 and ss[2].roster["Velka Grimtide"], #ss)
   ns.openPlayers("Velka Grimtide")
   local _, pw2 = R.wins(); local pt = texts(pw2)
-  assert(pt:find("Dónde pierde puntos", 1, true) and pt:find("-5,0 puntos", 1, true) and pt:find("Últimos jefes", 1, true) and pt:find("1000/s", 1, true) and pt:find("92", 1, true), pt)
+  assert(pt:find("Dónde pierde puntos", 1, true) and pt:find("-5,0 puntos", 1, true) and pt:find("Últimos jefes", 1, true) and pt:find("pesa 50 %", 1, true) and pt:find("92", 1, true), pt)
+  local function tabOf(w, k) for _, b in ipairs(w.pool.tab) do if b.shown ~= false and b.key == k then b.scripts.OnClick(b); return true end end end
+  assert(tabOf(pw2, "fights") and texts(pw2):find("1000/s", 1, true) and texts(pw2):find("Ragnaros", 1, true), texts(pw2))
+  assert(tabOf(pw2, "raids") and tabOf(pw2, "loot") and texts(pw2):find("Recibió", 1, true) and tabOf(pw2, "sum"), "pestañas del jugador")
   ns.openEncounters()
   for _, b in ipairs(ew.items) do if b.shown ~= false and b.text == "Guarida de Onyxia" then b.scripts.OnClick(b) end end
-  local fr; for _, r in ipairs(ew.pool.row) do if r.shown ~= false and r.scripts.OnClick then fr = r end end
-  fr.scripts.OnClick(fr); R.metric("mDamage"); assert(ew.tabs.shown ~= false and texts(ew):find("400,0 k", 1, true) and texts(ew):find("Velka Grimtide", 1, true), texts(ew))
-  for _, m in ipairs({ "mHeal", "mTaken", "mAvoid", "mDeaths", "mUtil", "mScore" }) do R.metric(m); assert(texts(ew):find("Velka Grimtide", 1, true) or m == "mHeal", m) end
-  R.metric("mDamage"); ew.back.scripts.OnClick(ew.back); assert(not ew.back.shown and texts(ew):find("Quiénes estuvieron", 1, true), "volver")
-  d.settings.lang = "en"; ns.refreshRecords(); ns.openPlayers("Velka Grimtide"); assert(texts(pw2):find("Where points are lost", 1, true) and texts(pw2):find("-5.0 points", 1, true)); d.settings.lang = "es"
+  -- La pelea con registro se abre desde su intento, con el gráfico y la tabla.
+  local fr; for _, r in ipairs(ew.pool.pull) do if r.shown ~= false and r.scripts.OnClick then fr = r end end
+  fr.scripts.OnClick(fr); R.metric("mDamage"); assert(ew.back.shown ~= false and texts(ew):find("400,0 k", 1, true) and texts(ew):find("pico 1500  ·  promedio 1000", 1, true) and texts(ew):find("Velka Grimtide", 1, true), texts(ew))
+  R.metric("mHeal"); assert(texts(ew):find("pico 700  ·  promedio 500", 1, true), "gráfico de sanación")
+  for _, m in ipairs({ "mTaken", "mDeaths", "mUtil", "mScore" }) do R.metric(m); assert(texts(ew):find("Velka Grimtide", 1, true) and texts(ew):find("Orlan Mistvale", 1, true), m) end
+  -- Ordena por el título que se toca, y al revés si se toca de nuevo.
+  local function first() for _, r in ipairs(ew.pool.pj) do return r.cells.a.text end end
+  local function col(k) for _, b in ipairs(ew.pool.col) do if b.shown ~= false and b.key == k then b.scripts.OnClick(b); return end end error("sin columna " .. k) end
+  assert(first():find("Orlan", 1, true), "por puntaje: 95 arriba de 80"); col("score"); assert(first():find("Velka", 1, true), "al revés")
+  col("avo"); assert(first():find("Velka", 1, true), "sin dato va al final"); col("avo"); assert(first():find("Velka", 1, true), "y al revés también")
+  -- Por rol y al elegir a uno se ve su detalle.
+  assert(tabOf(ew, "h")); local n = 0; for _, r in ipairs(ew.pool.pj) do if r.shown ~= false then n = n + 1 end end; assert(n == 1 and first():find("Orlan", 1, true), "solo sanadores")
+  assert(tabOf(ew, "t") and texts(ew):find("Nadie en esta pelea", 1, true) and tabOf(ew, "all"), "sin tanques")
+  local vr; for _, r in ipairs(ew.pool.pj) do if r.shown ~= false and r.cells.a.text:find("Velka", 1, true) then vr = r end end
+  vr.scripts.OnClick(vr); assert(texts(ew):find("-9,0 puntos", 1, true), texts(ew))
+  R.metric("mDamage"); ew.back.scripts.OnClick(ew.back); assert(not ew.back.shown and texts(ew):find("Quiénes estuvieron", 1, true) and texts(ew):find("Mejores puntajes de la noche", 1, true), "volver")
+  assert(tabOf(ew, "pj") and texts(ew):find("Promedios de esa noche", 1, true) and tabOf(ew, "sum"), "promedios de la noche")
+  d.settings.lang = "en"; ns.refreshRecords(); ns.openPlayers("Velka Grimtide"); assert(texts(pw2):find("Where points are lost", 1, true) and texts(pw2):find("-5.0 points", 1, true) and texts(pw2):find("counts 50%", 1, true) and ns.ui.className("ROGUE") == "Rogue"); d.settings.lang = "es"
   RebirthTrackCombat, d.sessions = nil, keepD; assert(not pf.has())
   -- Entregas: lo decidido espera, se vence a las 2 h y al anotarlo pasa a entregado.
   local st, me = ns._council.state, UnitGUID("player")

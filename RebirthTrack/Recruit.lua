@@ -167,7 +167,7 @@ local function invite(name)
   if name == "" then say(T("noTarget")); return end
   if CanGuildInvite and not CanGuildInvite() then say(T("noRight")); return end
   if C_GuildInfo and C_GuildInfo.Invite then C_GuildInfo.Invite(name) else GuildInvite(name) end
-  say(T("invited"):format(name))
+  say(T("invited"):format(ns.ui.fullName(name)))
   return name
 end
 

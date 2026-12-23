@@ -517,6 +517,12 @@ local function splitSurname(full)
   return full:match("^(%S+) (.+)$")
 end
 ns.splitSurname = splitSurname
+-- Un personaje guardado como nombre + reino, para mostrar: en Forever el «reino» es el apellido.
+function ns.charShown(name, realm, withRealm)
+  name, realm = name or "", realm or ""
+  if WOW_PROJECT_ID == (WOW_PROJECT_CAMELOT or 18) then return name:find(" ", 1, true) and name or realm ~= "" and realm ~= (GetRealmName and GetRealmName()) and (name .. " " .. realm) or ns.ui.fullName(name) end
+  return withRealm and realm ~= "" and (name .. "-" .. realm) or name
+end
 local function selfRealm()
   local _, surname = splitSurname(GetUnitName and GetUnitName("player", true))
   return surname or GetRealmName()
@@ -758,7 +764,7 @@ local function linkCharacter()
   end
   table.insert(d.links, rec)
   if IsInGuild() then announce(selfRecord("L")) end -- los demás lo anotan como miembro (no lo vinculan)
-  say(L("linked"):format(name, realm))
+  say(L("linked"):format(ns.ui.fullName(name), realm))
   local p = StaticPopupDialogs["REBIRTHTRACK_LINK_RELOAD"] -- textos en el idioma elegido
   p.text, p.button1, p.button2 = L("linkPopup"), L("reloadNow"), L("later")
   StaticPopup_Show("REBIRTHTRACK_LINK_RELOAD")

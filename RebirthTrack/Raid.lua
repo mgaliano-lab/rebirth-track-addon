@@ -797,7 +797,7 @@ local function hideRows(from)
 end
 local function colored(name, class)
   local cc = U.classColor(class or U.classOf(name))
-  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), name)
+  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), U.fullName(name))
 end
 local dot = { [true] = U.ICON.dotOn, [false] = U.ICON.cross }
 
