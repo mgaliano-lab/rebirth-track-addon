@@ -93,6 +93,8 @@ local TX = {
     answerBtn = "Responder", changeBtn = "Cambiar",
     myRecv = "Recibidos · 30 días", myAvg = "promedio de la banda: %s", myAtt = "Asistencia", myLost = "Pedidos sin suerte",
     myLostNote = "el consejo lo ve", mySame = "Estos números son los mismos que ve el consejo al decidir.",
+    myAuto = "Abrir sola", myAutoTip = "Abre esta ventana cuando hay ítems nuevos o te piden la intención. Apagado, solo avisa en el chat; un recordatorio para vos se abre igual.",
+    myAutoHow = "para responder: /rt loot o el botón «Mi botín».",
     myNoHist = "Todavía no hay historial (lo trae la app desde la web).", won = "recibido", lost = "no le tocó",
     previewNote = "Es un adelanto: la ventana para responder aparece cuando el looter pide intenciones.",
     -- ¡Es tuyo!
@@ -189,6 +191,8 @@ local TX = {
     answerBtn = "Answer", changeBtn = "Change",
     myRecv = "Received · 30 days", myAvg = "raid average: %s", myAtt = "Attendance", myLost = "Asked without luck",
     myLostNote = "the council sees it", mySame = "These are the same numbers the council sees when deciding.",
+    myAuto = "Auto-open", myAutoTip = "Opens this window when there are new items or you are asked for your intention. When off, it only tells you in chat; a reminder for you still opens.",
+    myAutoHow = "to answer: /rt loot or the \"My loot\" button.",
     myNoHist = "No history yet (the app brings it from the web).", won = "received", lost = "didn't get it",
     previewNote = "Just a preview: the answer window shows up when the looter asks for intentions.",
     yTitle = "It's yours!", yBy = "The council gave it to you as %s.", yTrade = "%s will trade it to you.",
@@ -760,7 +764,7 @@ end
 -- Quien estaba en el grupo al saquearse o pedirse un ítem y después salió sigue recibiendo el pedido
 -- y respondiendo. Va por la hermandad si es de la hermandad y, si no, por susurro; siempre en un
 -- sobre «Y;destinatario;mensaje», porque en la hermandad lo recibe todo el mundo.
-local P = { contacted = {}, guildAt = 0 }
+local P = { contacted = {}, guildAt = 0, told = {} }
 -- El consejo va atado a una instancia: solo se arranca adentro de una mazmorra o una banda.
 function P.inInstance()
   if not IsInInstance then return true end
@@ -1344,7 +1348,7 @@ local function onMessage(prefix, msg, chan, sender)
     local isNew = record("ld1", s.ml, rest)
     if isNew and not isML(s) and (f[7] or "c") == "c" and not autoOpened[s.sid] and ns.openMyLoot then
       autoOpened[s.sid] = true
-      C_Timer.After(1, function() ns.shell.loose("myloot", ns.openMyLoot) end)
+      if P.myAuto() then C_Timer.After(1, function() ns.shell.loose("myloot", ns.openMyLoot) end) end
     end
   elseif kind == "P" and fromML then
     local n = tonumber(f[2]) or 0
@@ -1353,7 +1357,9 @@ local function onMessage(prefix, msg, chan, sender)
     record("lp1", s.ml, s.sid .. ";" .. n)
     if isNew and it.item then
       say(T("askedYou"):format(short(s.mlName), linkOf(it.item)))
-      ns._councilOpenFor(s, n)
+      -- «Abrir sola» apagado: queda el aviso en el chat y, una vez por consejo, cómo responder.
+      if P.decides(s) or P.myAuto() then ns._councilOpenFor(s, n)
+      elseif not P.told[s.sid] then P.told[s.sid] = true; say(T("myAutoHow")) end
     end
   elseif kind == "R" and (same(f[3], sender) or fromML) then -- (el botín maestro reenvía las de afuera)
     local it = s.items[tonumber(f[2]) or 0]
@@ -1983,6 +1989,8 @@ end
 -- Quien decide (el que lleva el consejo y los integrantes) ve la herramienta del consejo; el resto,
 -- la lista de lo que le piden («Mi botín», esta noche). Lo mismo cuando le piden o le recuerdan.
 function P.decides(s) return ns.councilCanRun() or (s and (isML(s) or isCouncil(s, meFull()))) and true or false end
+-- ¿«Mi botín» se abre sola? (se apaga desde la misma ventana)
+function P.myAuto() return ns.db().settings.myLootAuto ~= false end
 function ns.openCouncilTool()
   if P.decides(current()) or not ns.openMyLoot then refresh(true) else ns.openMyLoot("tonight") end
 end
@@ -2655,6 +2663,8 @@ local function myRefresh()
   for _, r in ipairs(pwin.rows) do r:Hide() end
   for _, fs in ipairs(pwin.hl) do fs:SetText("") end
   pwin.note:SetText("")
+  local auto = P.myAuto()
+  pwin.autoBtn:SetLabel((auto and ns.ui.ICON.check or "") .. T("myAuto")); pwin.autoBtn:SetKind(auto and "on" or "off")
   if ptab == "tonight" then
     local nums = myItems(s)
     pwin.head:SetText(s and T("myHead"):format(s.boss ~= "" and s.boss or (s.instance or ""), #nums, unansweredCount(s)) or T("myNoSession"))
@@ -2734,7 +2744,13 @@ function ns.openMyLoot(tab)
       pwin.hl[i] = fs
     end
     pwin.note = U.font(pwin, "GameFontHighlightSmall", C.muted, "LEFT")
-    pwin.note:SetPoint("BOTTOMLEFT", 14, 12); pwin.note:SetPoint("RIGHT", pwin, "RIGHT", -14, 0)
+    pwin.autoBtn = U.button(pwin, "", "off", function()
+      ns.db().settings.myLootAuto = not P.myAuto()
+      myRefresh()
+    end, { h = 20 })
+    pwin.autoBtn:SetPoint("BOTTOMRIGHT", -14, 8)
+    pwin.autoBtn.tip = T("myAutoTip")
+    pwin.note:SetPoint("BOTTOMLEFT", 14, 12); pwin.note:SetPoint("RIGHT", pwin.autoBtn, "LEFT", -10, 0)
   end
   if tab then ptab = tab end
   pwin:Show()

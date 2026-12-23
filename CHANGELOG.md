@@ -13,6 +13,20 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.35.0] - 2026-12-23
+
+### Para todos
+
+- **«Mi botín» ya no se abre sola si no querés**: abajo a la derecha tiene el botón «Abrir sola». Si lo
+  apagás, los pedidos del consejo te llegan solo por el chat y la abrís vos con `/rt loot` o con el botón
+  «Mi botín». Si el que reparte te manda un recordatorio, la ventana para responder se abre igual.
+
+### Técnico
+
+- `Council.lua`: `settings.myLootAuto` (prendido por defecto) corta las dos aperturas automáticas de quien no
+  decide: con el primer ítem (`I`) y al pedirse la intención (`P`). Apagado, el chat dice una vez por consejo
+  cómo responder. El recordatorio (`W`) y la ventana del consejo de quienes deciden no cambian.
+
 ## [0.34.0] - 2026-12-22
 
 ### Para todos
