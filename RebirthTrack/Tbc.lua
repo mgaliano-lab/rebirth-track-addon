@@ -654,6 +654,7 @@ local function drawLoot(spec, y)
   end
   if not shownAny then y = para(L.nothing, y - 4, U.HEX.muted) end
   y = para(L.source:format(dateText(D.at)), y - 8, U.HEX.muted)
+  cur.shownInst = (inst.kind == "raid" and "raids/" or "dungeons/") .. inst.key .. "/"
   return y, "&i=" .. inst.key
 end
 
@@ -950,6 +951,7 @@ local function drawProf(spec, y)
   end
   if not any then y = para(L.nothing, y - 4, U.HEX.muted) end
   y = para(L.source:format(dateText(D.at)), y - 8, U.HEX.muted)
+  cur.shownProf = p.key
   return y, "&p=" .. p.key .. (cat and ("&cat=" .. (cur.cat - 1)) or "")
 end
 
@@ -1192,7 +1194,6 @@ function ns.tbcDraw(view, spec)
     y = y - math.ceil(#shown / cols) * 28 - 6
   end
   y = (view == "talentos" and drawTalents or drawRotation)(g, y)
-  y = para(T("source"):format(dateText(ns.TBC.at)), y, U.HEX.muted)
   child:SetHeight(math.max(1, -y))
   return cur.build ~= start and ("&build=" .. (cur.build - 1)) or ""
 end
@@ -1233,46 +1234,57 @@ function ns.tbcTabs(parent, y, width, onPick)
   return bar
 end
 
--- ── Submenú del botón TBC en la ventana del addon ────────────────────────────────────────
-local menu
--- Filas bajas: con todas las vistas el submenú no tiene que tapar los botones de abajo de la ventana.
-local MENU_ROW = 37
-local function menuTexts()
-  for _, r in ipairs(menu.rows) do r.name:SetText(T("view")[r.key]); r.hint:SetText(T("hint")[r.key]) end
-end
-function ns.tbcMenu(parent, y)
-  local U = ns.ui
-  if not menu then
-    menu = CreateFrame("Frame", nil, parent)
-    menu:SetPoint("TOPLEFT", 12, y); menu:SetPoint("TOPRIGHT", -12, y); menu:SetHeight(#VIEWS * MENU_ROW)
-    -- Tapa los mosaicos de abajo mientras está abierto: va por encima y se queda con los clics.
-    menu:SetFrameLevel((parent:GetFrameLevel() or 1) + 30); menu:EnableMouse(true)
-    U.fill(menu, U.C.strip, 1); U.edge(menu, U.C.gold, 1, "OVERLAY")
-    menu.rows = {}
-    for i, v in ipairs(VIEWS) do
-      local r = U.row(menu, MENU_ROW, 1)
-      r:SetPoint("TOPLEFT", 1, -(i - 1) * MENU_ROW); r:SetPoint("RIGHT", -1, 0)
-      r.ic = texIcon(r); r.ic:SetSize(26, 26); r.ic:SetPoint("LEFT", 10, 0); setIcon(r.ic, v.icon)
-      r.name = U.font(r, "GameFontNormal", U.C.gold, "LEFT"); r.name:SetPoint("TOPLEFT", 46, -5)
-      r.hint = U.font(r, "GameFontHighlightSmall", U.C.muted, "LEFT"); r.hint:SetPoint("BOTTOMLEFT", 46, 5); r.hint:SetWidth(262)
-      if r.hint.SetWordWrap then r.hint:SetWordWrap(false) end
-      r.key = v.key
-      r:SetScript("OnClick", function(self) menu:Hide(); ns.openTbc(self.key, true) end)
-      menu.rows[i] = r
-    end
-    menu:SetScript("OnHide", function(self) self:Hide() end) -- al cerrar la ventana queda cerrado
-    menu:Hide()
+-- ── De dónde sale cada vista ─────────────────────────────────────────────────────────────
+-- La página de wowtbc.gg de esa misma guía y el día en que se copió.
+local WOWTBC = "https://wowtbc.gg/warcraftforever/"
+function ns.tbcSource(view, spec)
+  if view == "bis" then return WOWTBC .. "bis-list/" .. spec .. "/", ns.BIS and ns.BIS.at end
+  if view == "talentos" or view == "rotacion" then
+    local al = ns.TBC and ns.TBC.alias[spec]
+    return WOWTBC .. "class-guides/" .. (al and al[1] or spec) .. "/", ns.TBC and ns.TBC.at
   end
-  menuTexts()
-  menu:SetShown(not menu:IsShown())
-  return menu
+  if view == "profesiones" then return WOWTBC .. "professions/" .. (cur.shownProf or "") .. (cur.shownProf and "/" or ""), ns.PROFESSIONS and ns.PROFESSIONS.at end
+  if view == "botin" then return WOWTBC .. "loot-tables/" .. (cur.shownInst or "raids/"), ns.LOOT_TABLES and ns.LOOT_TABLES.at end
+  if view == "armado" then return WOWTBC .. "raid-comp/", ns.RAID_COMP and ns.RAID_COMP.at end
+  if view == "ranking" then return WOWTBC .. "class-rankings/pve-rankings/", ns.FOREVER_EXTRAS and ns.FOREVER_EXTRAS.at end
+  return WOWTBC .. "attunement-tracker/", ns.FOREVER_EXTRAS and ns.FOREVER_EXTRAS.at
 end
+-- La build de la guía más parecida a un plan: por el árbol con más puntos y, entre las que coinciden, la
+-- que comparte más puntos de talento. talents = { { tree = 0–2, en, rank }, … }.
+function ns.tbcCompare(cls, talents)
+  local D = ns.TBC
+  if not D or not D.talents[cls] then return nil end
+  local want, mine, total = {}, { 0, 0, 0 }, 0
+  for _, t in ipairs(talents) do
+    want[(t.en ~= "" and t.en or t.name) .. "|" .. (t.tree + 1)] = t.rank
+    if mine[t.tree + 1] then mine[t.tree + 1] = mine[t.tree + 1] + t.rank; total = total + t.rank end
+  end
+  if total == 0 then return nil end
+  local best
+  for key, g in pairs(D.guides) do
+    if g.cls == cls then
+      local b = g.builds[g.start or 1]
+      local same, sum = 0, 0
+      for i, x in ipairs(D.talents[cls]) do
+        local r = rankOf(b, i)
+        sum = sum + r
+        same = same + math.min(r, want[x.en .. "|" .. x.t] or 0)
+      end
+      if not best or same > best.same or (same == best.same and key < best.key) then
+        local sp, top = split(cls, b), 1
+        for i = 2, 3 do if sp[i] > sp[top] then top = i end end
+        best = { key = key, same = same, sum = sum, split = sp, tree = nameOf(D.trees[cls][top]), mine = mine }
+      end
+    end
+  end
+  return best
+end
+function ns.tbcDate(at) return at and dateText(at) or "" end
 
 -- Cambió el idioma del addon: lo que esté abierto se redibuja en el nuevo.
 function ns.tbcLang()
-  if menu and menu:IsShown() then menuTexts() end
   if ns.refreshBis then ns.refreshBis() end
 end
 
 -- Para las pruebas.
-ns._tbc = { drawRanking = drawRanking, skillColor = skillColor, recipeCost = recipeCost, money = money, profByKey = profByKey, attuneState = attuneState, attuneFor = attuneFor, compRoster = compRoster, compCode = compCode, compCount = compCount, questDone = questDone, lootRank = lootRank, lootDesc = lootDesc, guideFor = guideFor, resolve = resolve, split = split, rankOf = rankOf, textOf = textOf, clientMatches = clientMatches, cur = cur, pools = pools, menu = function() return menu end, body = function() return body end, VIEWS = VIEWS }
+ns._tbc = { drawRanking = drawRanking, skillColor = skillColor, recipeCost = recipeCost, money = money, profByKey = profByKey, attuneState = attuneState, attuneFor = attuneFor, compRoster = compRoster, compCode = compCode, compCount = compCount, questDone = questDone, lootRank = lootRank, lootDesc = lootDesc, guideFor = guideFor, resolve = resolve, split = split, rankOf = rankOf, textOf = textOf, clientMatches = clientMatches, cur = cur, pools = pools, body = function() return body end, VIEWS = VIEWS }

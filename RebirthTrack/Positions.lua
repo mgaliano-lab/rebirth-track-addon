@@ -259,7 +259,7 @@ end
 -- ── Ventana: la lista ────────────────────────────────────────────────────────────────────
 local win, rows = nil, {}
 local ROW_H = 26
-local W, H = 640, 460
+local W, H = 860, 640
 local INNER = W - 2
 -- Columnas de la tabla: Jugador (lo que sobra), Zona, Coord. (a la derecha), Visto y el botón «Mapa».
 local function cols()
@@ -329,7 +329,7 @@ function ns.refreshPositions()
   win.pins:SetLabel(T("pins"))
   win.pins.tip = T("tipPins")
   for key, fs in pairs(win.thead.cells or {}) do
-    for _, c in ipairs(cols()) do if c[1] == key then fs:SetText((c[3] or ""):upper()) end end
+    for _, c in ipairs(cols()) do if c[1] == key then fs:SetText(ns.ui.upper(c[3])) end end
   end
   local list = positions()
   local live = 0

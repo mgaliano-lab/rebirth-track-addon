@@ -333,7 +333,7 @@ local function kick(full)
 end
 
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────────
-local W, H, ROW = 700, 500, 22
+local W, H, ROW = 860, 640, 22
 local win, tab = nil, "members"
 local filter, rankFilter, groupAlts, logFilter = "", nil, true, { j = true, r = true, l = true, k = true, p = true, d = true, n = true, v = true }
 local selected
@@ -443,7 +443,7 @@ local function renderCard(m, web)
     y = y - math.max(14, (fs.GetStringHeight and fs:GetStringHeight() or 12) + 4)
     return fs
   end
-  local function label(text) y = y - 4; line(text:upper(), "GameFontNormalSmall", C.muted) end
+  local function label(text) y = y - 4; line(ns.ui.upper(text), "GameFontNormalSmall", C.muted) end
   local w = web[lower(m.full)] or {}
   line(colored(m.full, m.class), "GameFontNormal")
   local since

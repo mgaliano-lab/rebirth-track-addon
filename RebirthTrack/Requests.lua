@@ -43,7 +43,7 @@ local TEXTS = {
     inDays = "en %d d", expired = "vencido", pending = "pendiente", inGuild = "en la guild", closed = "cerrado",
     page = "%d / %d", noPerm = "Solo el GM, los oficiales y los revisores revisan los pedidos.",
     reviewersIntro = "Revisan los pedidos el GM y los oficiales (rangos %s). El GM puede sumar personajes:",
-    add = "Agregar", remove = "Quitar", onlyGM = "Solo el GM cambia la lista de revisores.", namePh = "Nombre-Reino",
+    add = "Agregar", remove = "Quitar", onlyGM = "Solo el GM cambia la lista de revisores.",
     tipHeader = "Requerido por la guild:", tipPending = " (pendiente)", tipCopy = "Alt+clic: copiar los nombres",
     tipSell = "No lo vendas ni lo destruyas: alguien de la guild lo necesita.",
     copyTitle = "Requerido por", copyHint = "Ctrl+C para copiar · Esc para cerrar",
@@ -64,7 +64,7 @@ local TEXTS = {
     inDays = "in %d d", expired = "expired", pending = "pending", inGuild = "in the guild", closed = "closed",
     page = "%d / %d", noPerm = "Only the GM, officers and reviewers review requests.",
     reviewersIntro = "The GM and officers (ranks %s) review requests. The GM can add characters:",
-    add = "Add", remove = "Remove", onlyGM = "Only the GM changes the reviewer list.", namePh = "Name-Realm",
+    add = "Add", remove = "Remove", onlyGM = "Only the GM changes the reviewer list.",
     tipHeader = "Needed by the guild:", tipPending = " (pending)", tipCopy = "Alt+click: copy the names",
     tipSell = "Don't sell or destroy it: someone in the guild needs it.",
     copyTitle = "Needed by", copyHint = "Ctrl+C to copy · Esc to close",
@@ -938,7 +938,7 @@ local function safe(fn)
   elseif res == nil then say(T("actionFailed")) end
   pcall(refreshWin)
 end
-local ROWS, ROW_H, WIN_W, WIN_H, MAX_ROWS = 9, 36, 780, 470, 24 -- ROWS: las que entran según el alto
+local ROWS, ROW_H, WIN_W, WIN_H, MAX_ROWS = 9, 36, 860, 640, 24 -- ROWS: las que entran según el alto
 local COLS = { { "who", 130 }, { "recipe", 0 }, { "items", 136 }, { "state", 86 }, { "exp", 62 }, { "act", 270, "", "RIGHT" } }
 
 local function expiryText(r)
@@ -1022,7 +1022,7 @@ local function createWindow()
     refreshWin()
   end)
   win.add:SetPoint("RIGHT", -10, 0)
-  win.name = U.input(ft, 200, 22, T("namePh"))
+  win.name = U.input(ft, 200, 22, U.nameHint())
   win.name:SetPoint("RIGHT", win.add, "LEFT", -6, 0)
   win.name:SetScript("OnEnterPressed", function() win.add:Click() end)
   local function fit(f) ROWS = math.max(3, math.min(MAX_ROWS, math.floor(((f:GetHeight() or WIN_H) - 33 - 30 - 22 - 37) / ROW_H))) end

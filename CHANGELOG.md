@@ -13,6 +13,43 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.34.0] - 2026-12-22
+
+### Para todos
+
+- **Una sola ventana**: todo Rebirth Track queda en una ventana con el menú a la izquierda (Banda, Botín,
+  Guild y Personaje). Clic derecho en una sección la abre aparte; otro clic derecho la devuelve.
+- Cada uno ve lo suyo: el botín maestro y el consejo tienen la mesa, las entregas y las reglas; el resto, su
+  botín, las tiradas y el historial.
+- **Jugadores**: asistencia, qué recibió cada uno en 8 semanas y qué pidió y fue para otro.
+- **Encuentros**: tus bandas, con cada pelea, cuánto duró y quiénes estuvieron.
+- **Rendimiento**: con Rebirth Track Uploader 0.7.0 o más nuevo en tu PC, cada jugador tiene su puntaje (daño
+  o sanación, tiempo activo, daño evitable y tiempo vivo), dónde pierde puntos y sus últimos jefes. El mérito
+  junta asistencia (60 %) y rendimiento (40 %). En Encuentros, tocá una pelea para ver a todos.
+- **Entregas**: lo que falta entregar, a quién y cuánto tiempo queda para intercambiarlo.
+- **Guía de jefes**: Onyxia animada, fase por fase, con lo que hace cada rol. Se puede escuchar si tu PC tiene
+  una voz en tu idioma, y el líder se la puede mostrar a la banda.
+- **Plan y guías** juntos: se ve qué es tuyo y qué viene de wowtbc.gg, con los enlaces para copiar.
+- **Ajustes** en una sola pantalla.
+- En WoW Forever, el consejo ahora muestra el rango, la asistencia y el botín recibido de cada uno.
+
+### Técnico
+
+- `Shell.lua` (ventana única, `ns.shell`), `Bosses.lua`, `Voice.lua`, `Records.lua` (Jugadores, Encuentros y
+  Entregas) y `Settings.lua`, nuevos. Los módulos siguen armando su ventana con `U.window`; `WINDOWS` dice en
+  qué sección se aloja cada una.
+- `Perf.lua` lee `Combat.lua` (`RebirthTrackCombat`, lo escribe la app; viene vacío, igual que `Plans.lua`):
+  puntajes, mérito, peleas y las bandas que el addon no anotó. `ns.councilTopAttended` da la vara de asistencia.
+- `playerKey` (Council): el sitio manda «Nombre-Apellido» y el juego da «Nombre Apellido-Reino»; no coincidían
+  y `RebirthTrackCouncil` quedaba sin efecto en Forever.
+- `RebirthTrackDB.sessions[].roster[]` suma `full` (nombre con apellido).
+- `RebirthTrack_AddVoice`: para sumar grabaciones de la guía desde otro addon. Sin grabaciones usa la voz del
+  sistema, solo si hay una en el idioma del addon. En combate no habla.
+- Mensaje de banda `J;<jefe>;<fase>`: abre la guía a los demás.
+- `/rt jugadores`, `/rt encuentros`, `/rt entregas`, `/rt jefes`, `/rt ajustes`. `/rt banda` abre Banda.
+- Íconos de game-icons.net (CC BY 3.0), con sus autores en Ajustes.
+- `tools/emulador`: banda inventada con `EMU_INVENTADO=1`.
+
 ## [0.33.0] - 2026-12-22
 
 ### Para todos

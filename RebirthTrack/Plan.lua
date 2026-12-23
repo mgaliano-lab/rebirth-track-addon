@@ -18,6 +18,7 @@ ns = ns or {}
 
 local TX = {
   es = {
+    page = "Plan y guías", vsGuide = "Tu plan contra la guía", vsText = "%s · tu plan |cffe6e8ec%s|r · la guía |cffe6e8ec%s|r · coinciden %d de %d puntos", vsSee = "Ver la guía",
     title = "Plan del personaje", none = "Sin plan para este personaje.", noneHint = "Copiá el plan en rebirthknights.fun (Planificador de personajes › Para el addon) y pegalo con «Pegar plan». Con la app, los personajes vinculados llegan solos.",
     paste = "Pegar plan", read = "Leer", clear = "Borrar pegados", pasteHint = "Pegá acá el texto que copiaste del sitio y tocá Leer:",
     bad = "el texto no es un plan válido (copialo de nuevo del sitio).", loaded = "%d plan(es) leído(s).", cleared = "Planes pegados borrados.",
@@ -40,6 +41,7 @@ local TX = {
     lgNone = "no está en el plan", lgReserved = "reservado (Blizzard la suma después)", lgGateL = "«5 en rama»: puntos que pide la rama",
   },
   en = {
+    page = "Plan and guides", vsGuide = "Your plan against the guide", vsText = "%s · your plan |cffe6e8ec%s|r · the guide |cffe6e8ec%s|r · %d of %d points match", vsSee = "See the guide",
     title = "Character plan", none = "No plan for this character.", noneHint = "Copy the plan at rebirthknights.fun (Character planner › For the addon) and paste it with «Paste plan». With the app, linked characters arrive on their own.",
     paste = "Paste plan", read = "Read", clear = "Clear pasted", pasteHint = "Paste the text you copied from the site and press Read:",
     bad = "the text isn't a valid plan (copy it again from the site).", loaded = "%d plan(s) read.", cleared = "Pasted plans cleared.",
@@ -457,7 +459,7 @@ end
 local function slug(s) return (tostring(s or ""):lower():gsub("[^%w]", "")) end
 local function isMine(p)
   local me = UnitName("player")
-  return p.name:lower() == (me or ""):lower() and (p.realm == "" or slug(p.realm) == slug(GetRealmName and GetRealmName()))
+  return p.name:lower() == (me or ""):lower() and (p.realm == "" or slug(p.realm) == slug(GetRealmName and GetRealmName()) or slug(p.realm) == slug(ns.selfRealm and ns.selfRealm()))
 end
 
 -- Las mismas cuentas que el sitio (shared/planProgress.ts).
@@ -503,7 +505,7 @@ ns.planProgress = progress
 local GOLD, GREEN, GRAY, ORANGE, RED, WHITE_C = "|cfff2c14e", "|cff5fd49b", "|cff8a909d", "|cfff0b64f", "|cffff7a7e", "|cffffffff"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-local W, H, HERO_H = 720, 640, 60
+local W, H, HERO_H = 700, 640, 60
 local CW = W - 44 -- ancho del contenido (lo que deja la barra del scroll)
 local BLUE, PURPLE, BOARD, DARK = { 0.290, 0.639, 0.941 }, { 0.773, 0.545, 1 }, { 0.059, 0.071, 0.094 }, { 0.039, 0.047, 0.063 }
 local CELLBG = { 0.102, 0.114, 0.141 }
@@ -940,7 +942,7 @@ local function newCard(parent)
   f.lbl = U.label(f, ""); f.lbl:SetPoint("TOPLEFT", 10, -9)
   return f
 end
-local function setLbl(fs, text) fs:SetText((text or ""):upper()) end
+local function setLbl(fs, text) fs:SetText(ns.ui.upper(text)) end
 
 -- Tarjeta con un número grande, el detalle al lado y una barra.
 local function statCard(parent, w)
@@ -1093,6 +1095,23 @@ local function drawSummary(p, pr)
     s.leg:Set(li.found > 0 and li.spent or "?", T("lgCard"):format(li.planned), li.planned > 0 and li.matched / li.planned or 0, C.gold)
   else s.leg:Set("—", T("noLegacy"), 0) end
   y = y - 66 - 10
+
+  -- El plan al lado de la guía de wowtbc.gg que más se le parece.
+  local g = ns.tbcCompare and #p.talents > 0 and ns.tbcCompare(p.cls:lower(), p.talents) or nil
+  local gc = s.guide
+  if not gc then
+    gc = newCard(s); s.guide = gc
+    gc.tag = ns.ui.pill(gc); gc.tag:SetPoint("LEFT", gc.lbl, "RIGHT", 8, 0)
+    gc.text = nowrap(ns.ui.font(gc, "GameFontHighlightSmall", C.muted, "LEFT")); gc.text:SetPoint("TOPLEFT", 10, -30); gc.text:SetWidth(CW - 150)
+    gc.see = ns.ui.button(gc, "", nil, function() if ns.openTbc then ns.openTbc("talentos", true) end end, { h = 22 }); gc.see:SetPoint("RIGHT", -10, 0)
+  end
+  gc:SetShown(g ~= nil)
+  if g then
+    gc:ClearAllPoints(); gc:SetPoint("TOPLEFT", 0, y); gc:SetWidth(CW); gc:SetHeight(52)
+    setLbl(gc.lbl, T("vsGuide")); gc.tag:Set("wowtbc.gg", "src"); gc.see:SetLabel(T("vsSee"))
+    gc.text:SetText(T("vsText"):format(g.tree, table.concat(g.mine, "/"), table.concat(g.split, "/"), g.same, g.sum))
+    y = y - 52 - 10
+  end
 
   -- Profesiones: habilidad de cada una y el paso de la ruta en el que estás.
   local c = s.prof
@@ -1338,14 +1357,12 @@ function refresh()
   if not sel then for i, p in ipairs(list) do if isMine(p) then sel = i; break end end end
   if not sel and #list > 0 then sel = 1 end
   local multi = #list > 1
-  pw.title:SetText(T("title"))
+  pw.title:SetText(T("page"))
+  if ns.shell and pw:IsShown() then ns.shell.guideAt("p:" .. tab) end
   pw.count:SetText(multi and (sel .. " / " .. #list) or "")
   pw.title:ClearAllPoints()
   if multi then pw.title:SetPoint("LEFT", pw.next, "RIGHT", 8, 0) else pw.title:SetPoint("LEFT", pw.header, "LEFT", 12, 0) end
   pw.prev:SetShown(multi); pw.next:SetShown(multi)
-  local labels = { summary = T("tSummary"), prof = T("tProf"), talents = T("tTalents"), legacy = T("tLegacy") }
-  pw.tabs:Update(tab, nil, nil, labels)
-  for _, b in ipairs(pw.tabs.items) do b.text = labels[b.key] end -- (para las pruebas: el texto de la pestaña)
   pw.pasteBtn:SetLabel(T("paste")); pw.read:SetLabel(T("read")); pw.clear:SetLabel(T("clear")); pw.hint:SetText(T("pasteHint"))
   pw.read:SetShown(pw.paste:IsShown() and true or false)
   local p = list[sel or 0]
@@ -1387,12 +1404,11 @@ local function create()
   hero.bar = U.bar(hero, 150, 8); hero.bar:SetPoint("TOPRIGHT", -14, -36)
   pw.hero = hero
 
-  pw.tabs = U.tabs(pw, pw.top - HERO_H, { { "summary", T("tSummary") }, { "prof", T("tProf") }, { "talents", T("tTalents") }, { "legacy", T("tLegacy") } },
-    function(k) tab = k; refresh() end)
+  -- (Resumen, Talentos, Profesiones y Legado se eligen en la columna de «Plan y guías», Shell.lua)
 
   local ft = U.footer(pw, 36)
   pw.scroll = CreateFrame("ScrollFrame", "RebirthTrackPlanScroll", pw, "UIPanelScrollFrameTemplate")
-  pw.scroll:SetPoint("TOPLEFT", 12, pw.top - HERO_H - 30 - 10); pw.scroll:SetPoint("BOTTOMRIGHT", -30, 36 + 8)
+  pw.scroll:SetPoint("TOPLEFT", 12, pw.top - HERO_H - 10); pw.scroll:SetPoint("BOTTOMRIGHT", -30, 36 + 8)
   pw.child = CreateFrame("Frame", nil, pw.scroll); pw.child:SetSize(CW, 1)
   pw.scroll:SetScrollChild(pw.child)
   pw.body = U.font(pw.child, "GameFontHighlightSmall", C.text, "LEFT")
@@ -1456,9 +1472,11 @@ local function create()
 end
 
 -- /rt plan: abre la ventana (con texto pegado después del comando, lo lee primero).
-function ns.openPlan(text)
+function ns.planCount() return #allPlans() end
+function ns.openPlan(text, view)
   if not pw then create() end
   if text and text ~= "" then load(text) end
+  if view then tab = view end
   pw:Show()
   refresh()
 end

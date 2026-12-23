@@ -98,6 +98,17 @@ local function tex(frame, layer, c, a)
 end
 U.tex = tex
 
+-- Mayúsculas con acentos (string.upper solo conoce el ASCII: «ELABORACIóN»).
+local ACCENTS = { ["á"] = "Á", ["é"] = "É", ["í"] = "Í", ["ó"] = "Ó", ["ú"] = "Ú", ["ü"] = "Ü", ["ñ"] = "Ñ" }
+function U.upper(s) return (tostring(s or ""):upper():gsub("\195[\128-\191]", ACCENTS)) end
+
+-- Sin acentos (el sitio guarda así los apellidos).
+local PLAIN = {}
+for base, list in pairs({ a = "áàâäãå", e = "éèêë", i = "íìîï", o = "óòôöõ", u = "úùûü", n = "ñ", c = "ç", A = "ÁÀÂÄÃÅ", E = "ÉÈÊË", I = "ÍÌÎÏ", O = "ÓÒÔÖÕ", U = "ÚÙÛÜ", N = "Ñ", C = "Ç" }) do
+  for ch in list:gmatch("\195[\128-\191]") do PLAIN[ch] = base end
+end
+function U.fold(s) return (tostring(s or ""):gsub("\195[\128-\191]", PLAIN)) end
+
 -- Fondo liso en todo el frame.
 function U.fill(frame, c, a, layer)
   local t = tex(frame, layer or "BACKGROUND", c, a)
@@ -139,7 +150,7 @@ end
 -- Etiqueta de sección en mayúsculas chiquitas.
 function U.label(parent, text)
   local fs = U.font(parent, "GameFontNormalSmall", C.muted, "LEFT")
-  fs:SetText(text and text:upper() or "")
+  fs:SetText(U.upper(text))
   return fs
 end
 
@@ -161,10 +172,18 @@ function U.window(name, w, h, title, opts)
   if f.SetToplevel then f:SetToplevel(true) end
   f:SetClampedToScreen(true)
   f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(self) if self.Raise then self:Raise() end; self:StartMoving() end)
+  -- (alojada en la ventana única, arrastrarla mueve la ventana entera)
+  f:SetScript("OnDragStart", function(self)
+    local t = self.rtDocked and ns.shell.frame() or self
+    if t.Raise then t:Raise() end; t:StartMoving()
+  end)
   f:SetScript("OnMouseDown", function(self) if self.Raise then self:Raise() end end)
   if f.HookScript then f:HookScript("OnShow", function(self) if self.Raise then self:Raise() end end) end
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); if opts.onMoved then opts.onMoved(self) end end)
+  f:SetScript("OnDragStop", function(self)
+    if self.rtDocked then local t = ns.shell.frame(); t:StopMovingOrSizing(); t.moved(t); return end
+    self:StopMovingOrSizing(); if opts.onMoved then opts.onMoved(self) end
+  end)
+  f.moved = opts.onMoved or function() end
   local p = opts.point or { "CENTER", 0, 40 }
   f:SetPoint(p[1], UIParent, p[1], p[2] or 0, p[3] or 0)
   f.bg = U.fill(f, C.bg, U.alpha())
@@ -187,6 +206,7 @@ function U.window(name, w, h, title, opts)
   function f.applyAlpha() if f.bg.SetVertexColor then f.bg:SetVertexColor(C.bg[1], C.bg[2], C.bg[3], U.alpha()) end end
   U.windows = U.windows or {}
   U.windows[#U.windows + 1] = f
+  if ns.shell then ns.shell.adopt(f, name, w, h, opts) end
   return f
 end
 
@@ -293,6 +313,7 @@ U.TEX = {
 function U.scalable(f, key)
   local d = ns.db and ns.db() or {}
   d.winScale = d.winScale or {}
+  f.rtScaleKey = key
   if d.winScale[key] and f.SetScale then f:SetScale(d.winScale[key]) end
   local g = CreateFrame("Button", nil, f)
   g:SetSize(12, 12); g:SetPoint("BOTTOMRIGHT", -1, 1) -- chica: casi no pisa los botones del pie
@@ -351,6 +372,7 @@ end
 function U.resizable(f, key, minW, minH, onResize)
   local d = ns.db and ns.db() or {}
   d.winSizes = d.winSizes or {}
+  f.rtSizeKey = key
   local saved = d.winSizes[key]
   if saved and saved[1] and saved[2] then f:SetSize(math.max(minW, saved[1]), math.max(minH, saved[2])) end
   if f.SetResizable then f:SetResizable(true) end
@@ -442,7 +464,7 @@ function U.tableHeader(parent, cols, width, y)
     local fs = U.font(h, "GameFontNormalSmall", C.muted, c[4] or "LEFT")
     local p = pos[c[1]]
     fs:SetPoint("LEFT", 8 + p.x, 0); fs:SetWidth(p.w - 8)
-    fs:SetText((c[3] or ""):upper())
+    fs:SetText(U.upper(c[3]))
     h.cells[c[1]] = fs
   end
   h.pos = pos
@@ -574,6 +596,7 @@ end
 -- Etiqueta de estado: kind = "pend", "guild", "closed", "exp", "ok".
 local PILL = {
   pend = { { 0.88, 0.64, 0.23 }, C.amber }, guild = { { 0.30, 0.76, 0.54 }, C.green }, ok = { { 0.30, 0.76, 0.54 }, C.green },
+  src = { { 0.30, 0.52, 0.85 }, { 0.45, 0.68, 0.95 } },
   closed = { { 0.24, 0.26, 0.30 }, C.muted }, exp = { { 0.9, 0.28, 0.30 }, C.red },
 }
 function U.pill(parent)
@@ -657,4 +680,90 @@ function U.input(parent, w, h, placeholder)
   e.updatePlaceholder = upd
   if e.HookScript then e:HookScript("OnTextChanged", upd) end
   return e
+end
+
+-- De dónde sale lo que se ve: una nota y los enlaces, cada uno con su «Copiar». Un addon no puede abrir el
+-- navegador ni escribir en el portapapeles: «Copiar» deja el enlace seleccionado para apretar Ctrl+C.
+-- links = { { nombre, enlace, color }, … }. El pie que lo contiene mide U.sourceHeight(cuántos).
+local SOURCE_ROW = 25
+function U.sourceHeight(n) return 28 + n * SOURCE_ROW end
+function U.source(parent)
+  local s = CreateFrame("Frame", nil, parent)
+  s.note = U.font(s, "GameFontHighlightSmall", C.muted, "LEFT"); s.note:SetPoint("TOPLEFT", 12, -7); s.note:SetPoint("RIGHT", -12, 0)
+  if s.note.SetWordWrap then s.note:SetWordWrap(false) end
+  s.rows = {}
+  local function row(i)
+    local r = CreateFrame("Frame", nil, s); r:SetHeight(SOURCE_ROW)
+    r:SetPoint("TOPLEFT", 0, -23 - (i - 1) * SOURCE_ROW); r:SetPoint("RIGHT", s, "RIGHT", 0, 0)
+    r.label = U.font(r, "GameFontNormalSmall", C.text, "LEFT"); r.label:SetPoint("LEFT", 12, 0); r.label:SetWidth(108)
+    r.copy = U.button(r, "", nil, function() r.url:SetFocus(); if r.url.HighlightText then r.url:HighlightText() end; r.copy:SetLabel("Ctrl+C") end, { min = 70, h = 21 })
+    r.copy:SetPoint("RIGHT", -12, 0)
+    r.url = U.input(r, 300, 21); r.url:SetPoint("LEFT", 122, 0); r.url:SetPoint("RIGHT", r.copy, "LEFT", -6, 0)
+    r.url:SetScript("OnEditFocusGained", function(self) if self.HighlightText then self:HighlightText() end end)
+    r.url:SetScript("OnEditFocusLost", function(self) if self.HighlightText then self:HighlightText(0, 0) end; r.copy:SetLabel(s.copyText) end)
+    r.url:SetScript("OnTextChanged", function(self, user) if user then self:SetText(self.keep or "") end end) -- no se edita
+    r.url:SetScript("OnEnter", function(self) if not self.tip then return end; GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(self.tip, 1, 1, 1, true); GameTooltip:Show() end)
+    r.url:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    s.rows[i] = r
+    return r
+  end
+  function s.Set(self, note, links)
+    self.copyText = ns.lang and ns.lang() == "en" and "Copy" or "Copiar"
+    self.note:SetText(note or "")
+    for i, l in ipairs(links) do
+      local r = self.rows[i] or row(i)
+      r.label:SetText(l[1]); r.copy:SetLabel(self.copyText)
+      if r.url.keep ~= l[2] then
+        r.url.keep = l[2]; r.url:SetText(l[2]); if r.url.SetCursorPosition then r.url:SetCursorPosition(0) end
+      end
+      local c = l[3] or C.text
+      if r.url.SetTextColor then r.url:SetTextColor(c[1], c[2], c[3]) end
+      r:Show()
+    end
+    for i = #links + 1, #self.rows do self.rows[i]:Hide() end
+  end
+  return s
+end
+U.SRC = { web = { 0.45, 0.68, 0.95 }, guild = C.gold }
+
+-- Interruptor (prendido/apagado) para las listas de opciones.
+function U.switch(parent, onChange)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(34, 16)
+  b.bgT = U.fill(b, C.input, 1); b.edgeT = U.edge(b, C.btnLine, 1)
+  b.knob = tex(b, "ARTWORK", C.muted); b.knob:SetSize(14, 12)
+  function b.SetChecked(self, on)
+    self.checked = on and true or false
+    self.knob:ClearAllPoints(); self.knob:SetPoint(on and "RIGHT" or "LEFT", on and -2 or 2, 0)
+    local c = on and C.gold or C.muted
+    if self.knob.SetVertexColor then self.knob:SetVertexColor(c[1], c[2], c[3], 1) end
+    self.edgeT:SetColor(on and C.border[1] or C.btnLine[1], on and C.border[2] or C.btnLine[2], on and C.border[3] or C.btnLine[3], 1)
+  end
+  function b.GetChecked(self) return self.checked or false end
+  b:SetScript("OnClick", function(self) self:SetChecked(not self.checked); if onChange then onChange(self.checked) end end)
+  b:SetChecked(false)
+  return b
+end
+
+-- Cómo se escribe un personaje: en WoW Forever con apellido; en los demás clientes, con el reino.
+function U.nameHint()
+  local en, forever = ns.lang and ns.lang() == "en", WOW_PROJECT_ID == (WOW_PROJECT_CAMELOT or 18)
+  if forever then return en and "First Last" or "Nombre Apellido" end
+  return en and "Name-Realm" or "Nombre-Reino"
+end
+
+-- Marco que se desplaza con la rueda; devuelve el marco y su contenido. Al cambiar lo de adentro hay que
+-- darle alto al contenido (child:SetHeight) para que se sepa hasta dónde llega.
+function U.wheel(parent, w, step)
+  local s = CreateFrame("ScrollFrame", nil, parent)
+  s.child = CreateFrame("Frame", nil, s); s.child:SetSize(w, 1)
+  s:SetScrollChild(s.child)
+  if s.EnableMouseWheel then s:EnableMouseWheel(true) end
+  s:SetScript("OnMouseWheel", function(self, delta)
+    local max = (self.GetVerticalScrollRange and self:GetVerticalScrollRange()) or 0
+    local now = (self.GetVerticalScroll and self:GetVerticalScroll()) or 0
+    self:SetVerticalScroll(math.max(0, math.min(max, now - (delta or 0) * (step or 44))))
+  end)
+  function s.Top(self) if self.SetVerticalScroll then self:SetVerticalScroll(0) end end
+  return s, s.child
 end

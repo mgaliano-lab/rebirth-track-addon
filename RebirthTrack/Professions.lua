@@ -561,7 +561,7 @@ local function nameMenu(ch, extra)
 end
 
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────
-local W, H, RAIL = 940, 520, 160
+local W, H, RAIL = 860, 640, 160
 local DETAIL = 290
 local MEMBER_ROWS, RECIPE_ROWS = 10, 13
 
@@ -627,7 +627,7 @@ local function drawRail(profs, list, tab, key)
         if not any then
           any = true
           b.head:ClearAllPoints(); b.head:SetPoint("TOPLEFT", 10, y - 2)
-          b.head:SetText(((T("groups") or {})[g] or g):upper()); b.head:Show()
+          b.head:SetText(ns.ui.upper((T("groups") or {})[g] or g)); b.head:Show()
           y = y - 16
         end
         local e = profs[p.key]
@@ -749,7 +749,7 @@ local function drawMembers(e, key)
   for _, p in ipairs(PROFS) do if p.key == key then def = p end end
   m.icon:SetTexture(iconPath(def and def.icon))
   local gc = GROUP_COLOR[def and def.group or "craft"]
-  m.group:SetText(((T("groups") or {})[def and def.group or "craft"] or ""):upper())
+  m.group:SetText(ns.ui.upper((T("groups") or {})[def and def.group or "craft"]))
   if m.group.SetTextColor then m.group:SetTextColor(gc[1], gc[2], gc[3]) end
   m.name:SetText(profName(key))
   local members = e and e.members or {}
@@ -761,7 +761,7 @@ local function drawMembers(e, key)
   local vals = { tostring(#members), "|cff" .. U.HEX.green .. maxed .. "|r",
     #members > 0 and (math.floor(sum / #members + 0.5) .. " |cff" .. U.HEX.muted .. "/ " .. (e.cap or 0) .. "|r") or "—",
     tostring(e and e.recipeCount or 0) }
-  for i, box in ipairs(m.stats) do box.l:SetText(T(box.k):upper()); box.v:SetText(vals[i]) end
+  for i, box in ipairs(m.stats) do box.l:SetText(ns.ui.upper(T(box.k))); box.v:SetText(vals[i]) end
   m.sortLabel:SetText(T("sortLabel"))
   local how = state().mSort or "asc"
   local prev
@@ -771,7 +771,7 @@ local function drawMembers(e, key)
     if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("LEFT", m.sortLabel, "RIGHT", 8, 0) end
     prev = b
   end
-  for _, c in ipairs(m.cols) do if m.head.cells[c[1]] then m.head.cells[c[1]]:SetText(T(c[3]):upper()) end end
+  for _, c in ipairs(m.cols) do if m.head.cells[c[1]] then m.head.cells[c[1]]:SetText(ns.ui.upper(T(c[3]))) end end
   local list = sortMembers(members, how)
   local pages = math.max(1, math.ceil(#list / MEMBER_ROWS))
   win.mPage = math.min(math.max(1, win.mPage or 1), pages)
