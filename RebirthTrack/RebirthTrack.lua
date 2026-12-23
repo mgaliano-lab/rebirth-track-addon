@@ -59,6 +59,13 @@ local TEXTS = {
     optAlphaTip = "Qué tan opaco es el fondo de las ventanas del addon (80–100 %, por defecto 96 %).",
     sPerson = "Personaje", sGuild = "Guild", chipDun = "Mazmorras", recStart = "Registrar", recStop = "Detener",
     stOn = "Registrando", stOff = "Registro apagado",
+    hTodo = "Lo que tenés pendiente", hNone = "Nada pendiente. Las secciones están en la columna de la izquierda.",
+    hLog = "El registro de combate está apagado", hLogSub = "Sin registro, esta banda no se puede analizar en el sitio.", hLogBtn = "Registrar",
+    hLink = "Vinculá este personaje", hLinkSub = "Así lo que anotás queda a tu nombre en el sitio.", hLinkBtn = "Vincular",
+    hLoot = "Hay botín esperando", hLootSub = "Por resolver: %d.", hLootBtn = "Ver botín",
+    hReq = "Pedidos de la guild", hReqSub = "Podés ayudar con %d.", hReqBtn = "Ver pedidos",
+    hEv = "Eventos sin responder", hEvSub = "Te falta anotarte en %d.", hEvBtn = "Ver eventos",
+    hPlan = "Todavía no cargaste un plan", hPlanSub = "Armalo en el sitio y pegalo acá para ver qué te falta.", hPlanBtn = "Cargar plan",
     tlPlan = "Plan", tlBank = "Banco", tlStatus = "Estado", tlLoot = "Reparto", tlRequests = "Pedidos", tlEvents = "Eventos", tlRolls = "Tiradas", tlRaid = "Banda", tlGuild = "Guild", tlHistory = "Historial", tlReserves = "Reservas", tlProfs = "Profesiones", tlPositions = "Posiciones", tlBis = "TBC",
     tlRecruit = "Invitador", tlRanks = "Rangos", tlLink = "Vincular",
     chipLinked = "Vinculado", chipCouncil = "Consejo de botín", chipMine = "Mi botín",
@@ -175,6 +182,13 @@ local TEXTS = {
     optAlphaTip = "How opaque the addon windows' background is (80–100 %, 96 % by default).",
     sPerson = "Character", sGuild = "Guild", chipDun = "Dungeons", recStart = "Record", recStop = "Stop",
     stOn = "Recording", stOff = "Logging off",
+    hTodo = "Waiting on you", hNone = "Nothing pending. Sections are in the column on the left.",
+    hLog = "Combat logging is off", hLogSub = "Without a log, this raid can't be analyzed on the site.", hLogBtn = "Record",
+    hLink = "Link this character", hLinkSub = "So what you record shows under your name on the site.", hLinkBtn = "Link",
+    hLoot = "Loot is waiting", hLootSub = "To resolve: %d.", hLootBtn = "See loot",
+    hReq = "Guild requests", hReqSub = "You can help with %d.", hReqBtn = "See requests",
+    hEv = "Events to answer", hEvSub = "Sign-ups missing: %d.", hEvBtn = "See events",
+    hPlan = "No plan loaded yet", hPlanSub = "Build it on the site and paste it here to see what's missing.", hPlanBtn = "Load plan",
     tlPlan = "Plan", tlBank = "Bank", tlStatus = "Status", tlLoot = "Loot", tlRequests = "Requests", tlEvents = "Events", tlRolls = "Rolls", tlRaid = "Raid", tlGuild = "Guild", tlHistory = "History", tlReserves = "Reserves", tlProfs = "Professions", tlPositions = "Positions", tlBis = "TBC",
     tlRecruit = "Recruit", tlRanks = "Ranks", tlLink = "Link",
     chipLinked = "Linked", chipCouncil = "Loot council", chipMine = "My loot",
@@ -306,6 +320,7 @@ local function snapshotRoster()
     local name, realm = UnitName(unit)
     local _, class = UnitClass(unit)
     session.roster[guid] = {
+      full = GetUnitName and GetUnitName(unit, true) or nil, -- en Forever, «Nombre Apellido»
       name = name, realm = (realm and realm ~= "") and realm or GetRealmName(),
       class = class, level = UnitLevel(unit), subgroup = subgroup, firstSeen = time(),
     }
@@ -766,12 +781,12 @@ local function status()
 end
 
 -- ── Ventana del addon ───────────────────────────────────────────────────────────────────
--- Estilo «Obsidiana» (UI.lua), en mosaicos: arriba el personaje con el estado del registro y su
--- botón, los interruptores como chips, y cada ventana del addon es un mosaico con ícono (y contador,
--- como los pedidos pendientes). La ayuda reemplaza los mosaicos. Recuerda posición y si estaba
--- abierta. /rt mostrar (show) la vuelve a abrir; /rt ayuda (help) la abre con la explicación.
-local UI_W, UI_H = 340, 560
-local TILE_H = 62
+-- «Inicio», la primera sección de la ventana única (Shell.lua): arriba el personaje con el estado del
+-- registro y su botón, y abajo lo que tenés pendiente, cada cosa con el botón que la resuelve. Las
+-- secciones están en la columna de la izquierda. La ayuda reemplaza el contenido.
+-- /rt mostrar (show) la vuelve a abrir; /rt ayuda (help) la abre con la explicación.
+local UI_W, UI_H = 860, 640
+local CARD_H = 58
 
 local ui
 local function ui_db()
@@ -829,26 +844,14 @@ local function refreshUI()
   ui.council:SetShown(ns.openCouncilTool and true or false); ui.council:SetLabel(runner and L("chipCouncil") or L("chipMine"))
   ui.council.tip = runner and L("tCouncilBtn") or L("tCouncilMine")
   ui.council:ClearAllPoints(); ui.council:SetPoint("LEFT", linked and ui.linked or ui.dun, "RIGHT", 6, 0)
-  -- Fila «tu personaje»: Plan y Banco siempre; BiS en Forever; Vincular hasta vincularlo. Se reparten el ancho.
-  local shown = {}
-  for _, t in ipairs(ui.meTiles) do
-    local on = not t.show or t.show()
-    t:SetShown(on and true or false)
-    if on then shown[#shown + 1] = t end
-  end
-  local n = #shown
-  local mw = math.floor((UI_W - 24 - (n - 1) * 6) / n)
-  for i, t in ipairs(shown) do
-    t:SetWidth(mw); t.fs:SetWidth(mw - 8)
-    t:ClearAllPoints(); t:SetPoint("TOPLEFT", 12 + (i - 1) * (mw + 6), -118)
-  end
   if ns.refreshOptions then ns.refreshOptions() end
   if ns.refreshRecruit then ns.refreshRecruit() end
+  if ns.refreshSettings then ns.refreshSettings() end
   local on = LoggingCombat()
   ui.live:SetColor(on and C.green or C.muted)
   ui.state:SetText(on and ("|cff" .. U.HEX.green .. L("stOn") .. "|r" .. (session and session.instance and ("|cff" .. U.HEX.muted .. " · " .. session.instance.name .. "|r") or ""))
     or ("|cff" .. U.HEX.muted .. L("stOff") .. "|r"))
-  local name, cls = UnitName("player"), select(2, UnitClass("player"))
+  local name, cls = (GetUnitName and GetUnitName("player", true)) or UnitName("player"), select(2, UnitClass("player")) -- en Forever, con apellido
   local cc = U.classColor(cls)
   ui.name:SetText(name or "")
   if ui.name.SetTextColor then ui.name:SetTextColor(cc[1], cc[2], cc[3]) end
@@ -856,12 +859,22 @@ local function refreshUI()
   if ui.portrait and SetPortraitTexture then pcall(SetPortraitTexture, ui.portrait, "player") end
   ui.lang:SetLabel(lang() == "es" and "EN" or "ES")
   ui.lang.tip = L("tLang")
-  for _, t in ipairs(ui.tiles) do
-    t.fs:SetText(L(t.label)); t.text = L(t.label)
-    local n = t.badge and t.badge() or 0
-    t.bd:SetShown(n > 0); t.bdText:SetText(n > 0 and tostring(n) or "")
+  -- Lo pendiente: las tarjetas que no aplican se esconden y las demás suben.
+  ui.secTodo:SetText(L("hTodo"))
+  local y, any = -128, false
+  for _, t in ipairs(ui.cards) do
+    local n = t.count()
+    t:SetShown(n > 0)
+    if n > 0 then
+      any = true
+      t.title:SetText(L(t.key)); t.sub:SetText(L(t.key .. "Sub"):gsub("%%d", tostring(n)))
+      t.btn:SetLabel(L(t.key .. "Btn"))
+      t:ClearAllPoints(); t:SetPoint("TOPLEFT", ui.body, "TOPLEFT", 16, y); t:SetPoint("RIGHT", ui.body, "RIGHT", -16, 0)
+      y = y - CARD_H - 8
+    end
   end
-  ui.secMe:SetText(L("sPerson"):upper()); ui.secGuild:SetText(L("sGuild"):upper())
+  ui.none:SetShown(not any); ui.none:SetText(L("hNone"))
+  if ns.shell then ns.shell.update() end
   ui.helpBtn:SetLabel(L("bHelp")); ui.optBtn:SetLabel(L("bOptions"))
   ui.optBtn:ClearAllPoints(); ui.optBtn:SetPoint("RIGHT", -10, 0)
   ui.helpBtn:ClearAllPoints(); ui.helpBtn:SetPoint("RIGHT", ui.optBtn, "LEFT", -6, 0)
@@ -885,13 +898,13 @@ local function createUI()
   local U, C = ns.ui, ns.ui.C
   local u = ui_db()
   ui = U.window("RebirthTrackFrame", UI_W, UI_H, "Rebirth Track", {
-    point = { u.point or "CENTER", u.x or 300, u.y or 120 },
+    point = { u.point or "CENTER", u.x or 0, u.y or 20 },
     onMoved = function(self) local point, _, _, x, y = self:GetPoint(); local d = ui_db(); d.point, d.x, d.y = point, x, y end,
     onClose = function() ui_db().shown = false; say(L("closed")) end,
   })
   ns.ui.scalable(ui, "main") -- se agranda/achica desde la esquina de abajo a la derecha
   -- Esc la cierra como a las demás; queda cerrada también la próxima vez que entres.
-  if ui.HookScript then ui:HookScript("OnHide", function() if not UIParent.IsShown or UIParent:IsShown() then ui_db().shown = false end end) end -- (Alt+Z esconde todo: eso no cuenta)
+  if ui.HookScript then ui:HookScript("OnHide", function() if (not UIParent.IsShown or UIParent:IsShown()) and not (ns.shell and ns.shell.isOpen()) then ui_db().shown = false end end) end -- (Alt+Z esconde todo: eso no cuenta)
   local logo = ui.header:CreateTexture(nil, "OVERLAY")
   logo:SetSize(18, 18); logo:SetPoint("LEFT", 10, 0); logo:SetTexture("Interface\\AddOns\\RebirthTrack\\icon")
   ui.title:ClearAllPoints(); ui.title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
@@ -930,66 +943,43 @@ local function createUI()
   ui.dun:SetPoint("TOPLEFT", 12, -60); ui.dun.tip = L("tDungeons")
   U.hline(ui.body, -92, 0)
 
-  -- Mosaicos.
-  local function slash(cmd) return function() SlashCmdList.REBIRTHTRACK(cmd) end end
-  ui.tiles = {}
-  local tileW = math.floor((UI_W - 24 - 12) / 3)
-  local function tile(label, icon, tipKey, onClick, x, y, badge)
-    local t = CreateFrame("Button", nil, ui.body)
-    t:SetSize(tileW, TILE_H)
-    t:SetPoint("TOPLEFT", 12 + x * (tileW + 6), y)
-    t.bgT = U.fill(t, { 0.078, 0.090, 0.118 }, 1)
-    t.edgeT = U.edge(t, C.line, 1)
-    t.ic = t:CreateTexture(nil, "ARTWORK"); t.ic:SetSize(26, 26); t.ic:SetPoint("TOP", 0, -9); t.ic:SetTexture(icon)
-    if t.ic.SetTexCoord then t.ic:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
-    t.fs = U.font(t, "GameFontHighlightSmall", C.text, "CENTER"); t.fs:SetPoint("BOTTOM", 0, 8); t.fs:SetWidth(tileW - 8)
-    if t.fs.SetWordWrap then t.fs:SetWordWrap(false) end
-    t.bd = CreateFrame("Frame", nil, t); t.bd:SetSize(18, 16); t.bd:SetPoint("TOPRIGHT", -4, -4)
-    U.fill(t.bd, C.action, 1)
-    t.bdText = U.font(t.bd, "GameFontHighlightSmall", { 0.09, 0.075, 0.04 }, "CENTER"); t.bdText:SetPoint("CENTER", 0, 0)
-    t.bd:Hide()
-    t.label, t.badge = label, badge
-    t:SetScript("OnClick", function() onClick(); refreshUI() end)
-    t:SetScript("OnEnter", function(self)
-      self.edgeT:SetColor(C.border[1], C.border[2], C.border[3], 1)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(L(tipKey), 1, 1, 1, true); GameTooltip:Show()
-    end)
-    t:SetScript("OnLeave", function(self) self.edgeT:SetColor(C.line[1], C.line[2], C.line[3], 1); GameTooltip:Hide() end)
-    ui.tiles[#ui.tiles + 1] = t
-    return t
-  end
-  ui.secMe = U.label(ui.body, ""); ui.secMe:SetPoint("TOPLEFT", 12, -102)
-  ui.meTiles = {
-    tile("tlPlan", "Interface\\Icons\\INV_Misc_Book_09", "tPlan", slash("plan"), 0, -118),
-    tile("tlBank", "Interface\\Icons\\INV_Misc_Bag_08", "tBank", slash("banco"), 1, -118),
-    tile("tlBis", "Interface\\Icons\\INV_Misc_Book_11", "tBis", function() if ns.tbcMenu then ns.tbcMenu(ui.body, -118 - TILE_H - 4) end end, 2, -118),
-    tile("tlLink", "Interface\\Icons\\INV_Misc_Key_03", "tLink", linkCharacter, 2, -118),
-  }
-  ui.meTiles[3].show = function() return ns.bisAvailable and ns.bisAvailable() end -- TBC (abre su submenú): solo en WoW Forever
-  ui.meTiles[4].show = function() return not isLinked() end
-  -- Ya vinculado: sin «Vincular» (los otros ocupan la fila) y la etiqueta «✓ Vinculado».
+  -- Ya vinculado: la etiqueta «✓ Vinculado».
   ui.linked = U.button(ui.body, "", "on", nil)
   ui.linked:SetPoint("LEFT", ui.dun, "RIGHT", 6, 0)
   ui.council = U.button(ui.body, "", "pri", function() if ns.openCouncilTool then ns.openCouncilTool() end end)
   ui.council:Hide()
-  ui.secGuild = U.label(ui.body, ""); ui.secGuild:SetPoint("TOPLEFT", 12, -190)
-  tile("tlLoot", "Interface\\Icons\\INV_Misc_Coin_01", "tLoot", slash("reparto"), 0, -206, function() return ns.councilBadge and ns.councilBadge() or 0 end)
-  tile("tlRequests", "Interface\\Icons\\INV_Crate_01", "tRequests", slash("pedidos"), 1, -206, function() return ns.requestsBadge and ns.requestsBadge() or 0 end)
-  tile("tlProfs", "Interface\\Icons\\Trade_BlackSmithing", "tProfs", slash("profesiones"), 2, -206)
-  tile("tlPositions", "Interface\\Icons\\INV_Misc_Map_01", "tPositions", slash("posiciones"), 0, -274)
-  tile("tlRecruit", "Interface\\Icons\\Ability_Warrior_BattleShout", "tRecruit", slash("invitar"), 1, -274)
-  tile("tlRanks", "Interface\\Icons\\INV_BannerPVP_02", "tRanksBtn", slash("rangos"), 2, -274)
-  tile("tlEvents", "Interface\\Icons\\INV_Misc_Note_01", "tEvents", slash("eventos"), 0, -342, function() return ns.eventsBadge and ns.eventsBadge() or 0 end)
-  tile("tlRolls", "Interface\\Icons\\INV_Misc_Dice_01", "tRolls", slash("tiradas"), 1, -342)
-  tile("tlRaid", "Interface\\Icons\\INV_Misc_Head_Dragon_01", "tRaid", slash("banda"), 2, -342)
-  tile("tlGuild", "Interface\\Icons\\INV_Misc_TabardPVP_01", "tGuild", slash("guild"), 0, -410)
-  tile("tlHistory", "Interface\\Icons\\INV_Scroll_03", "tHistory", slash("historial"), 1, -410)
+
+  -- Pendientes: { texto, ícono, cuántos, qué abre }.
+  local function slash(cmd) return function() SlashCmdList.REBIRTHTRACK(cmd) end end
+  local function badge(fn) return function() return ns[fn] and ns[fn]() or 0 end end
+  ui.secTodo = U.font(ui.body, "GameFontNormalLarge", C.gold, "LEFT"); ui.secTodo:SetPoint("TOPLEFT", 16, -104)
+  ui.none = U.font(ui.body, "GameFontHighlight", C.muted, "LEFT"); ui.none:SetPoint("TOPLEFT", 16, -134)
+  ui.cards = {}
+  for i, c in ipairs({
+    { "hLog", "INV_Scroll_03", function() return (GetInstanceInfo and select(2, GetInstanceInfo()) == "raid" and not LoggingCombat()) and 1 or 0 end, function() startSession("manual"); refreshUI() end },
+    { "hLink", "INV_Misc_Key_03", function() return isLinked() and 0 or 1 end, linkCharacter },
+    { "hLoot", "INV_Misc_Coin_01", badge("councilBadge"), function() if ns.openCouncilTool then ns.openCouncilTool() end end },
+    { "hReq", "INV_Crate_01", badge("requestsBadge"), slash("pedidos") },
+    { "hEv", "INV_Misc_Note_01", badge("eventsBadge"), slash("eventos") },
+    { "hPlan", "INV_Misc_Book_09", function() return ns.planCount and ns.planCount() == 0 and 1 or 0 end, slash("plan") },
+  }) do
+    local t = CreateFrame("Frame", nil, ui.body)
+    t:SetHeight(CARD_H); t.key, t.count = c[1], c[3]
+    U.fill(t, C.sub, 1); U.edge(t, C.line, 1)
+    t.ic = t:CreateTexture(nil, "ARTWORK"); t.ic:SetSize(36, 36); t.ic:SetPoint("LEFT", 11, 0); t.ic:SetTexture("Interface\\Icons\\" .. c[2])
+    if t.ic.SetTexCoord then t.ic:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+    t.title = U.font(t, "GameFontNormal", C.text, "LEFT"); t.title:SetPoint("TOPLEFT", 60, -13)
+    t.sub = U.font(t, "GameFontHighlightSmall", C.muted, "LEFT"); t.sub:SetPoint("TOPLEFT", 60, -32); t.sub:SetPoint("RIGHT", -160, 0)
+    if t.sub.SetWordWrap then t.sub:SetWordWrap(false) end
+    t.btn = U.button(t, "", "pri", c[4], { min = 110, h = 24 }); t.btn:SetPoint("RIGHT", -12, 0)
+    ui.cards[i] = t
+  end
 
   -- Pie: versión, ayuda y opciones.
   local ft = U.footer(ui, 36)
   ui.helpBtn = U.button(ft, "", nil, function() showHelp(true) end)
   ui.helpBtn.tip = L("tHelp")
-  ui.optBtn = U.button(ft, "", nil, function() if ns.openOptions then ns.openOptions() end end)
+  ui.optBtn = U.button(ft, "", nil, function() if ns.openSettings then ns.openSettings() end end)
   ui.statusBtn = U.button(ft, "", nil, function() status() end)
   ui.back = U.button(ft, "", "pri", function() showHelp(false) end)
   ui.back:SetPoint("LEFT", 10, 0)
@@ -1021,6 +1011,8 @@ local function openUI(help)
   showHelp(help and true or false)
 end
 
+function ns.shellClosed() ui_db().shown = false end
+
 -- ── Botón en el minimapa ─────────────────────────────────────────────────────────────────
 -- Clic: abre/cierra la ventana · arrastrar: lo mueve alrededor del minimapa · /rt minimapa lo oculta.
 local ICON = "Interface\\AddOns\\RebirthTrack\\icon"
@@ -1049,7 +1041,8 @@ local function createMinimapButton()
   mm:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
   mm:SetScript("OnClick", function(_, button)
     if button == "RightButton" then linkCharacter(); return end
-    if ui and ui:IsShown() then ui:Hide(); ui_db().shown = false else openUI(false) end
+    if ns.shell and ns.shell.isOpen() then ns.shell.close()
+    elseif ui and ui:IsShown() then ui:Hide(); ui_db().shown = false else openUI(false) end
   end)
   mm:SetScript("OnDragStart", function(self)
     self:SetScript("OnUpdate", function()
@@ -1097,8 +1090,8 @@ local function refreshOptions()
   options.intro:SetText(L("optIntro"))
   local v = addonVersion()
   options.version:SetText(v ~= "" and ("v" .. v) or "")
-  options.groupLog:SetText(L("optGroupLog"):upper())
-  options.groupUI:SetText(L("optGroupUI"):upper())
+  options.groupLog:SetText(ns.ui.upper(L("optGroupLog")))
+  options.groupUI:SetText(ns.ui.upper(L("optGroupUI")))
   for _, c in ipairs(options.checks) do c:SetChecked(c.get() and true or false); c.label:SetText(L(c.key)) end
   options.alphaLabel:SetText(L("optAlpha"))
   local pct = math.floor(ns.ui.alpha() * 100 + 0.5)
@@ -1161,7 +1154,7 @@ local function createOptions()
     c.label:SetPoint("LEFT", c, "RIGHT", 4, 0)
     c.label:SetWidth(OPT_PW - 44)
     if c.label.SetWordWrap then c.label:SetWordWrap(false) end
-    c.key, c.get = key, get
+    c.key, c.tipKey, c.get, c.set = key, tipKey, get, set
     c:SetScript("OnClick", function(self) set(self:GetChecked() and true or false); refreshUI(); refreshOptions() end)
     c:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(L(tipKey), 1, 1, 1, true); GameTooltip:Show() end)
     c:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1247,6 +1240,9 @@ end
 -- El panel de opciones del juego es protegido: en combate no se puede abrir (ADDON_ACTION_BLOCKED).
 -- Se avisa y se abre solo al salir de combate.
 local optionsWaiting
+-- Para la página de Ajustes de la ventana única (Settings.lua): las mismas opciones, { key, tipKey, get, set }.
+function ns.optionList() createOptions(); return options.checks end
+function ns.optionText(k) return L(k) end
 function ns.openOptions()
   createOptions()
   if InCombatLockdown and InCombatLockdown() then
@@ -1276,7 +1272,9 @@ uf:SetScript("OnEvent", function(_, event)
     createUI()
     createMinimapButton()
     createOptions()
-    if ui_db().shown == false then ui:Hide() end
+    local open = ui_db().shown ~= false
+    ui:Hide() -- (en WoW un marco nuevo arranca visible)
+    if open then openUI(false) else ui_db().shown = false end
   end
   C_Timer.After(1.5, refreshUI)
 end)
@@ -1342,7 +1340,7 @@ local function rankRows(want)
 end
 
 local rk, ROW_H = nil, 28
-local RK_W, RK_H, RK_PASTE, RK_FOOT = 440, 520, 92, 28
+local RK_W, RK_H, RK_PASTE, RK_FOOT = 860, 640, 92, 28
 local RK_LIST_W = RK_W - 24 -- lo que deja la barra de scroll
 local RK_COLS = { { "who", 0, "" }, { "now", 96, "" }, { "arrow", 18, "" }, { "to", 96, "" }, { "act", 124, "", "RIGHT" } }
 local function rankCode() return db().rankCode end
@@ -1395,7 +1393,7 @@ local function refreshRanks()
   local U, C = ns.ui, ns.ui.C
   rk.title:SetText(RL("title")); rk.hint:SetText(RL("paste")); rk.read:SetLabel(RL("read")); rk.onlyLbl:SetText(RL("onlyChanges"))
   rk.foot:SetText(RL("foot"))
-  rk.head.cells.who:SetText(RL("colWho"):upper()); rk.head.cells.now:SetText(RL("colNow"):upper()); rk.head.cells.to:SetText(RL("colTo"):upper())
+  rk.head.cells.who:SetText(ns.ui.upper(RL("colWho"))); rk.head.cells.now:SetText(ns.ui.upper(RL("colNow"))); rk.head.cells.to:SetText(ns.ui.upper(RL("colTo")))
   local want = rankCode() and parseRanks(rankCode())
   local rows, pending = rankRows(want), 0
   for _, r in ipairs(rows) do if r.to then pending = pending + 1 end end
@@ -1517,6 +1515,8 @@ local COMMANDS = {
   detener = "stop", parar = "stop", stop = "stop",
   mazmorras = "dungeons", dungeons = "dungeons",
   posicion = "position", ["posición"] = "position", position = "position", ubicacion = "position", mapa = "position",
+  jugadores = "players", players = "players", encuentros = "encounters", encounters = "encounters", entregas = "deliveries", deliveries = "deliveries",
+  ajustes = "settings", settings = "settings", jefes = "bosses", jefe = "bosses", bosses = "bosses", boss = "bosses",
   opciones = "options", options = "options", config = "options",
   banco = "bank", bank = "bank",
   eventos = "events", evento = "events", events = "events", event = "events", inscripciones = "events", signup = "events",
@@ -1532,7 +1532,7 @@ local COMMANDS = {
   posiciones = "positions", positions = "positions", ubicaciones = "positions",
   bis = "bis", tier = "bis", tiers = "bis", tbc = "bis",
   talentos = "talents", talento = "talents", talents = "talents", talent = "talents", builds = "talents",
-  drops = "droptables", drop = "droptables", tablas = "droptables", tabla = "droptables", tables = "droptables", droptables = "droptables", oficios = "profguide", oficio = "profguide", guiaprof = "profguide", crafting = "profguide", profguide = "profguide", armado = "raidcomp", raidcomp = "raidcomp", comp = "raidcomp", banda = "raidcomp", ranking = "ranking", rankings = "ranking", dps = "ranking", attune = "attune", attunement = "attune", sintonizacion = "attune", ["sintonización"] = "attune", onyxia = "attune",
+  drops = "droptables", drop = "droptables", tablas = "droptables", tabla = "droptables", tables = "droptables", droptables = "droptables", oficios = "profguide", oficio = "profguide", guiaprof = "profguide", crafting = "profguide", profguide = "profguide", armado = "raidcomp", raidcomp = "raidcomp", comp = "raidcomp", ranking = "ranking", rankings = "ranking", dps = "ranking", attune = "attune", attunement = "attune", sintonizacion = "attune", ["sintonización"] = "attune", onyxia = "attune",
   rotacion = "rotation", ["rotación"] = "rotation", rotation = "rotation", consumibles = "rotation", consumables = "rotation",
   invitar = "recruit", invitador = "recruit", reclutar = "recruit", recruit = "recruit", invite = "recruit",
   borrar = "reset", reset = "reset",
@@ -1556,7 +1556,12 @@ SlashCmdList.REBIRTHTRACK = function(msg)
   if cmd == "toggle" then
     if ui and ui:IsShown() then status() else openUI(false) end
   elseif cmd == "show" then openUI(false)
-  elseif cmd == "hide" then if ui then ui:Hide() end; ui_db().shown = false
+  elseif cmd == "hide" then if ui then ui:Hide() end; if ns.shell then ns.shell.close() end; ui_db().shown = false
+  elseif cmd == "settings" then if ns.openSettings then ns.openSettings() end
+  elseif cmd == "players" then if ns.openPlayers then ns.openPlayers(arg ~= "" and arg or nil) end
+  elseif cmd == "encounters" then if ns.openEncounters then ns.openEncounters() end
+  elseif cmd == "deliveries" then if ns.openDeliveries then ns.openDeliveries() end
+  elseif cmd == "bosses" then if ns.openBosses then ns.openBosses(arg ~= "" and arg or nil) end
   elseif cmd == "help" then openUI(true)
   elseif cmd == "link" then linkCharacter()
   elseif cmd == "status" then status()
@@ -1630,6 +1635,9 @@ SlashCmdList.REBIRTHTRACK = function(msg)
     db().settings.lang = want
     say(L("langSay"))
     if ns.tbcLang then ns.tbcLang() end
+    if ns.refreshRecords then ns.refreshRecords() end
+    if ns.refreshBosses then ns.refreshBosses() end
+    if ns.shell then ns.shell.update() end
   else
     say(L("unknown"):format(word))
   end

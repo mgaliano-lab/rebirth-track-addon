@@ -316,7 +316,7 @@ local function block(i)
   f:Show()
   return f
 end
-local function setTitle(f, text) f.title:SetText((text or ""):upper()) end
+local function setTitle(f, text) f.title:SetText(ns.ui.upper(text)) end
 
 -- Arma un bloque con `slots` casilleros en `cols` columnas. `st` lleva el término, si hay un
 -- criterio activo y cuántos casilleros coinciden.
@@ -444,7 +444,7 @@ end
 local function createPage()
   if page then return end
   local U, C = ns.ui, ns.ui.C
-  page = U.window("RebirthTrackBankFrame", 700, 580, T("page"), {
+  page = U.window("RebirthTrackBankFrame", 860, 640, T("page"), {
     onMoved = function(self)
       local point, _, rel, x, y = self:GetPoint()
       local u = ns.db().ui or {}

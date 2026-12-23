@@ -173,7 +173,7 @@ end
 
 -- Ventana
 local win
-local W, H = 520, 460
+local W, H = 860, 640
 local EDIT_H = 96 -- alto del cuadro editable
 local LINE_H = 20 -- cada mensaje numerado, debajo del cuadro
 

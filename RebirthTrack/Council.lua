@@ -553,7 +553,11 @@ local CODE_DEST = { c = "council", d = "de", b = "bank", l = "looter" }
 local GAMES = { [1] = "retail", [2] = "era", [5] = "anniversary", [11] = "classic", [14] = "classic", [19] = "classic", [18] = "forever" }
 local function playerKey(name)
   local n, r = tostring(name or ""):match("^([^%-]+)%-?(.*)$")
-  return ((n or "") .. "-" .. (r or ""):gsub("[%s%-'%.]", "")):lower()
+  -- En Forever el sitio manda «Nombre-Apellido» y el juego da «Nombre Apellido-Reino»: los dos quedan «nombre-apellido».
+  local first, last = (n or ""):match("^(%S+)%s+(.+)$")
+  if first then n, r = first, last end
+  r = ns.ui.fold(r or ""):gsub("[%s%-'%.]", "")
+  return ((n or "") .. "-" .. r):lower()
 end
 local webPlayers, webAt
 local function web()
@@ -783,6 +787,7 @@ function P.whisperName(name)
   if FOREVER then return (tostring(name):match("^[^%s%-]+")) end
   return full(name)
 end
+ns.whisperName = P.whisperName
 function P.over(name) return 3 + #tok(full(name)) end -- lo que ocupa el sobre
 function P.direct(name, msg)
   if demo or not name or name == "" or #queue >= 600 then return end
@@ -1343,7 +1348,7 @@ local function onMessage(prefix, msg, chan, sender)
     local isNew = record("ld1", s.ml, rest)
     if isNew and not isML(s) and (f[7] or "c") == "c" and not autoOpened[s.sid] and ns.openMyLoot then
       autoOpened[s.sid] = true
-      if P.myAuto() then C_Timer.After(1, function() pcall(ns.openMyLoot) end) end
+      if P.myAuto() then C_Timer.After(1, function() ns.shell.loose("myloot", ns.openMyLoot) end) end
     end
   elseif kind == "P" and fromML then
     local n = tonumber(f[2]) or 0
@@ -1779,7 +1784,7 @@ local function respStyle(self)
   if self.fs.SetTextColor then self.fs:SetTextColor(t[1], t[2], t[3]) end
 end
 
-local WIN_W = 640
+local WIN_W = 860
 local TOP, STRIP_H, ITEM_H, RESP_H = 33, 42, 76, 30
 local Y_STRIP = -TOP
 local Y_ITEM = Y_STRIP - STRIP_H - 12
@@ -1989,9 +1994,9 @@ function P.myAuto() return ns.db().settings.myLootAuto ~= false end
 function ns.openCouncilTool()
   if P.decides(current()) or not ns.openMyLoot then refresh(true) else ns.openMyLoot("tonight") end
 end
-function ns._councilOpenFor(s, n)
-  if P.decides(s) or not ns.openMyLoot then if refresh then refresh(true, n) end
-  else ns.openMyLoot("tonight") end
+function ns._councilOpenFor(s, n) -- (se abre sola: en su ventana aparte, sin traer la ventana entera)
+  if P.decides(s) or not ns.openMyLoot then if refresh then ns.shell.loose("council", function() refresh(true, n) end) end
+  else ns.shell.loose("myloot", function() ns.openMyLoot("tonight") end) end
 end
 function ns.councilDecides() return P.decides(current()) end
 function refresh(open, focusN)
@@ -2116,13 +2121,13 @@ function refresh(open, focusN)
   win.pending = anyPending
 
   -- Consejo.
-  win.councilTitle:SetText(council and T("council"):upper() or ""); win.councilTitle:SetShown(council and true or false)
+  win.councilTitle:SetText(council and ns.ui.upper(T("council")) or ""); win.councilTitle:SetShown(council and true or false)
   win.councilLine:SetShown(council and true or false); win.thead:SetShown(council and has and true or false)
   local list, hidden = {}, 0
   if council and has then list, hidden = candidates(s, it) end
   if council and has and it.asked and not it.award then
     local can, miss = eligible(s, it)
-    local parts = { T("council"):upper(), T("answered2"):format(#can - #miss, #can) }
+    local parts = { ns.ui.upper(T("council")), T("answered2"):format(#can - #miss, #can) }
     if it.stopped then parts[#parts + 1] = T("stopped")
     elseif #miss > 0 then
       local names = {}
@@ -2133,7 +2138,7 @@ function refresh(open, focusN)
     end
     if hidden > 0 then parts[#parts + 1] = T("hiddenN"):format(hidden) end
     win.councilTitle:SetText(table.concat(parts, " · "))
-  elseif council and has and it.asked and #list == 0 then win.councilTitle:SetText(T("council"):upper() .. " · " .. T("noAnswers")) end
+  elseif council and has and it.asked and #list == 0 then win.councilTitle:SetText(ns.ui.upper(T("council")) .. " · " .. T("noAnswers")) end
   -- Filas de alto variable: las que traen nota ocupan dos líneas.
   local y, room, full_ = Y_ROWS, -((win:GetHeight() or WIN_H) + Y_ROWS - 41), false
   for i, r in ipairs(win.rows) do
@@ -2250,7 +2255,7 @@ function ns.openCouncilMembers()
     mwin.remember:SetPoint("BOTTOMLEFT", 14, 48)
     -- Ajustes de la sesión (se guardan al tocarlos).
     mwin.optTitle = U.font(mwin, "GameFontNormalSmall", C.muted, "LEFT")
-    mwin.optTitle:SetPoint("BOTTOMLEFT", 14, 136); mwin.optTitle:SetText(T("oTitle"):upper())
+    mwin.optTitle:SetPoint("BOTTOMLEFT", 14, 136); mwin.optTitle:SetText(ns.ui.upper(T("oTitle")))
     mwin.opts = {}
     for i, k in ipairs({ "hide", "chat", "trade" }) do
       local key = k
@@ -2327,7 +2332,7 @@ function ns.openLootRules()
   draft = decodeRules(encodeRules(rules()))
   if not rwin then
     -- Ancho según lo que hay adentro: la grilla de armas (la más ancha) o la parte de rareza.
-    local w = math.max(14 + LABEL_W + (NCOL - 4) * CELL + 14, 724)
+    local w = math.max(14 + LABEL_W + (NCOL - 4) * CELL + 14, 800)
     rwin = U.window("RebirthTrackLootRulesFrame", w, 600, T("rTitle"), { point = { "CENTER", 0, 40 } })
     rwin.who = U.font(rwin, "GameFontHighlightSmall", C.amber, "LEFT"); rwin.who:SetPoint("TOPLEFT", 14, -42)
     rwin.hint = U.font(rwin, "GameFontHighlightSmall", C.muted, "LEFT"); rwin.hint:SetPoint("LEFT", rwin.who, "RIGHT", 12, 0)
@@ -2364,8 +2369,9 @@ function ns.openLootRules()
     group(T("rArmor"), -62, 1, 4)
     group(T("rWeapons"), -62 - 46 - #CLASSES * 18 - 10, 5, NCOL)
     local yr = -62 - 2 * (46 + #CLASSES * 18 + 10)
+    local yq = -62 -- la rareza va a la derecha de la armadura
     rwin.legend = U.font(rwin, "GameFontHighlightSmall", C.muted, "LEFT"); rwin.legend:SetPoint("TOPLEFT", 14, yr + 6)
-    local rt = U.font(rwin, "GameFontNormal", C.gold, "LEFT"); rt:SetPoint("TOPLEFT", 14, yr - 12); rt:SetText(T("rRarity"))
+    local rt = U.font(rwin, "GameFontNormal", C.gold, "LEFT"); rt:SetPoint("TOPLEFT", 310, yq); rt:SetText(T("rRarity"))
     local function qtxt(q) local c = U.QUALITY[q] or C.text; return string.format("|cff%02x%02x%02x%s|r", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), T("quality")[q] or q) end
     rwin.qtxt = qtxt
     local function cycler(label, y, x, get, set)
@@ -2375,22 +2381,22 @@ function ns.openLootRules()
       b.get = get
       return b
     end
-    rwin.cCouncil = cycler(T("rCouncil"), yr - 34, 14, function() return qtxt(draft.council) end, function() draft.council = draft.council >= 5 and 2 or draft.council + 1 end)
-    rwin.cDE = cycler(T("rDE"), yr - 56, 14, function() return qtxt(draft.de) end, function() draft.de = draft.de >= 4 and 0 or draft.de + 1 end)
-    rwin.cRest = cycler(T("rRest"), yr - 78, 14, function() return T(DEST_LABEL[draft.rest]) end, function() draft.rest = nextDest(draft.rest) end)
-    local ot = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); ot:SetPoint("TOPLEFT", 320, yr - 34); ot:SetText(T("rOverride"))
+    rwin.cCouncil = cycler(T("rCouncil"), yq - 46, 310, function() return qtxt(draft.council) end, function() draft.council = draft.council >= 5 and 2 or draft.council + 1 end)
+    rwin.cDE = cycler(T("rDE"), yq - 68, 310, function() return qtxt(draft.de) end, function() draft.de = draft.de >= 4 and 0 or draft.de + 1 end)
+    rwin.cRest = cycler(T("rRest"), yq - 90, 310, function() return T(DEST_LABEL[draft.rest]) end, function() draft.rest = nextDest(draft.rest) end)
+    local ot = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); ot:SetPoint("TOPLEFT", 598, yq - 28); ot:SetText(T("rOverride"))
     rwin.ov = {}
     for q = 0, 5 do
       local b = U.button(rwin, "", nil, function() if canEditRules() then draft.ov[q] = nextDest(draft.ov[q], true); rulesRefresh() end end, { h = 18, w = 188 })
-      b:SetPoint("TOPLEFT", 320 + (q % 2) * 196, yr - 52 - math.floor(q / 2) * 22)
+      b:SetPoint("TOPLEFT", 598, yq - 44 - q * 22)
       rwin.ov[q] = b
     end
-    local el = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); el:SetPoint("TOPLEFT", 14, yr - 124); el:SetText(T("rEnch"))
-    rwin.ench = U.input(rwin, 200, 20, "Nombre-Reino"); rwin.ench:SetPoint("TOPLEFT", 184, yr - 120)
-    local al = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); al:SetPoint("TOPLEFT", 14, yr - 148); al:SetText(T("rAlways"))
-    rwin.always = U.input(rwin, w - 184 - 14, 20, "19019,16866"); rwin.always:SetPoint("TOPLEFT", 184, yr - 144)
-    rwin.never = U.font(rwin, "GameFontHighlightSmall", C.muted, "LEFT"); rwin.never:SetPoint("TOPLEFT", 14, yr - 176)
-    rwin:SetHeight(-(yr - 176) + 20 + 40)
+    local el = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); el:SetPoint("TOPLEFT", 14, yr - 20); el:SetText(T("rEnch"))
+    rwin.ench = U.input(rwin, 200, 20, ns.ui.nameHint()); rwin.ench:SetPoint("TOPLEFT", 184, yr - 16)
+    local al = U.font(rwin, "GameFontHighlightSmall", C.text, "LEFT"); al:SetPoint("TOPLEFT", 14, yr - 44); al:SetText(T("rAlways"))
+    rwin.always = U.input(rwin, w - 184 - 14, 20, "19019,16866"); rwin.always:SetPoint("TOPLEFT", 184, yr - 40)
+    rwin.never = U.font(rwin, "GameFontHighlightSmall", C.muted, "LEFT"); rwin.never:SetPoint("TOPLEFT", 14, yr - 68)
+    rwin:SetHeight(-(yr - 68) + 20 + 40)
     rwin.footer = U.footer(rwin, 36)
     rwin.reset = U.button(rwin.footer, T("rReset"), nil, function() if canEditRules() then draft = defaultRules(); rulesRefresh() end end)
     rwin.reset:SetPoint("LEFT", 12, 0)
@@ -2527,7 +2533,7 @@ function ns.openCouncilSummary()
     local y = swin.top - 18 - SUM_ROWS * 16
     U.hline(swin, y, 0)
     swin.pendTitle = U.font(swin, "GameFontNormalSmall", C.muted, "LEFT")
-    swin.pendTitle:SetPoint("TOPLEFT", 14, y - 8); swin.pendTitle:SetText(T("sPending"):upper())
+    swin.pendTitle:SetPoint("TOPLEFT", 14, y - 8); swin.pendTitle:SetText(ns.ui.upper(T("sPending")))
     swin.noPend = U.font(swin, "GameFontHighlightSmall", C.muted, "LEFT")
     swin.noPend:SetPoint("TOPLEFT", 14, y - 28); swin.noPend:SetText(T("sNone"))
     swin.pend = {}
@@ -2693,13 +2699,13 @@ local function myRefresh()
     local avg = np > 0 and string.format("%.1f", tr / np) or "—"
     local L, i = pwin.hl, 0
     local function line(t) i = i + 1; if L[i] then L[i]:SetText(t or "") end end
-    line(hexText(U.HEX.gold, T("myRecv"):upper()) .. "  " .. #got .. "  ·  " .. hexText(U.HEX.muted, T("myAvg"):format(avg)))
+    line(hexText(U.HEX.gold, ns.ui.upper(T("myRecv"))) .. "  " .. #got .. "  ·  " .. hexText(U.HEX.muted, T("myAvg"):format(avg)))
     for k = 1, math.min(#got, 5) do
       local x = got[k]
       line("  " .. date("%d/%m", x.at) .. "  " .. linkOf("item:" .. x.item) .. (x.resp ~= "" and (" " .. hexText(U.HEX.muted, x.resp)) or ""))
     end
-    line(hexText(U.HEX.gold, T("myAtt"):upper()) .. "  " .. (mine.attended or 0) .. "  ·  " .. hexText(U.HEX.muted, T("hist"):format(mine.received or 0, mine.attended or 0)))
-    line(hexText(U.HEX.gold, T("myLost"):upper()) .. "  " .. #lost .. "  ·  " .. hexText(U.HEX.muted, T("myLostNote")))
+    line(hexText(U.HEX.gold, ns.ui.upper(T("myAtt"))) .. "  " .. (mine.attended or 0) .. "  ·  " .. hexText(U.HEX.muted, T("hist"):format(mine.received or 0, mine.attended or 0)))
+    line(hexText(U.HEX.gold, ns.ui.upper(T("myLost"))) .. "  " .. #lost .. "  ·  " .. hexText(U.HEX.muted, T("myLostNote")))
     for k = 1, math.min(#lost, 5) do
       local x = lost[k]
       line("  " .. date("%d/%m", x.at) .. "  " .. linkOf("item:" .. x.item) .. " " .. hexText(U.HEX.muted, x.resp or ""))
@@ -2885,7 +2891,14 @@ for e in pairs(ON) do pcall(ef.RegisterEvent, ef, e) end
 ef:SetScript("OnEvent", function(_, e, ...) local fn = ON[e]; if fn then fn(...) end end)
 
 -- Para las pruebas.
-ns._council = { state = state, rebuild = rebuild, current = current, candidates = candidates, onMessage = onMessage,
+-- Asistencia y botín de alguien según el sitio (Jugadores).
+function ns.councilWeb(name) return web()[playerKey(full(name))] end
+function ns.councilTopAttended() -- la vara de la asistencia: quien más bandas fue
+  local n = 0
+  for _, p in pairs(web()) do n = math.max(n, p.attended or 0) end
+  return n
+end
+ns._council = { markDelivered = markDelivered, state = state, rebuild = rebuild, current = current, candidates = candidates, onMessage = onMessage,
   onWhisper = onWhisper, openSession = openSession, addItems = addItems, ask = ask, unasked = unasked, respond = respond,
   award = award, deliver = deliver, closeSession = closeSession, equippedFor = equippedFor, setCouncil = setCouncil,
   refresh = function(o, n) return refresh(o, n) end, pending = function() return pendingLoot end, liftAll = liftAll,
