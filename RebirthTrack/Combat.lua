@@ -1,0 +1,2 @@
+-- Rebirth Track · lo que Rebirth Track Uploader leyó del registro de combate de esta PC. Viene vacío con el
+-- addon: lo reemplaza la app al terminar cada jefe de banda y se ve después de un /reload. Los lee Perf.lua.

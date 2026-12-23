@@ -427,7 +427,7 @@ local function createBars()
     for _, row in ipairs(cdRows()) do
       i = i + 1
       local h = b.lines[i] or U.font(b, "GameFontNormalSmall", C.muted, "LEFT"); b.lines[i] = h
-      h:ClearAllPoints(); h:SetPoint("TOPLEFT", 8, y); h:SetText(spellLabel(row.spell):upper()); h:Show()
+      h:ClearAllPoints(); h:SetPoint("TOPLEFT", 8, y); h:SetText(U.upper(spellLabel(row.spell))); h:Show()
       y = y - 14
       for _, w in ipairs(row.who) do
         i = i + 1
@@ -635,7 +635,7 @@ local function inviteByRank(maxRank)
 end
 
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────────
-local W, H = 660, 470
+local W, H = 860, 640
 local win, tab, editing = nil, "note", false
 local pickMove
 local function officer() return (ns.iAmOfficer and ns.iAmOfficer()) or canLead() end
@@ -728,7 +728,7 @@ local function build()
   win.emptyWeb = U.button(win.empty, "", nil, function() say(T("webLink"):format(WEB)) end)
   win.ftHint = U.font(win.ft, "GameFontDisableSmall", C.muted, "LEFT"); win.ftHint:SetPoint("LEFT", 12, 0)
   -- Paneles de tablas (Revisión, Enfriamientos, Asistencia) y de grupos.
-  win.table = CreateFrame("Frame", nil, p); win.table:SetAllPoints(p)
+  win.scroll, win.table = U.wheel(p, W - 2, 66); win.scroll:SetAllPoints(p)
   win.rows = {}
 end
 
@@ -775,7 +775,10 @@ local function rowAt(i, h)
     win.rows[i] = r
   end
   r:SetHeight(h or 22)
-  r:ClearAllPoints(); r:SetPoint("TOPLEFT", 0, -((i - 1) * (h or 22))); r:SetPoint("TOPRIGHT", 0, -((i - 1) * (h or 22)))
+  -- Cada fila debajo de la anterior (no todas miden lo mismo).
+  local prev = i > 1 and win.rows[i - 1]
+  r.y = prev and (prev.y + prev.h) or 0; r.h = h or 22
+  r:ClearAllPoints(); r:SetPoint("TOPLEFT", 0, -r.y); r:SetPoint("TOPRIGHT", 0, -r.y)
   for _, c in pairs(r.cells) do c:SetText(""); c:Hide() end
   r:SetScript("OnClick", nil); r.onEnter = nil
   r:Show()
@@ -787,7 +790,11 @@ local function cell(r, k, x, w, text, justify)
   fs:ClearAllPoints(); fs:SetPoint("LEFT", x, 0); fs:SetWidth(w); fs:SetText(text or ""); fs:Show()
   return fs
 end
-local function hideRows(from) for i = from, #win.rows do win.rows[i]:Hide() end end
+local function hideRows(from)
+  for i = from, #win.rows do win.rows[i]:Hide() end
+  local last = win.rows[from - 1]
+  win.table:SetHeight(math.max(1, last and last.y + last.h or 1))
+end
 local function colored(name, class)
   local cc = U.classColor(class or U.classOf(name))
   return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), name)
@@ -802,7 +809,7 @@ local function raidStatus()
 end
 
 local function renderNote()
-  win.noteList:Show(); win.noteBody:Show(); win.table:Hide()
+  win.noteList:Show(); win.noteBody:Show(); win.scroll:Hide()
   win.instBtn:Show(); win.status:Show(); win.ftHint:Show()
   local list = instances()
   if not selInstance or selInstance == "" then selInstance = list[1] end
@@ -886,7 +893,7 @@ local function renderNote()
 end
 
 local function renderCheck()
-  win.noteList:Hide(); win.noteBody:Hide(); win.table:Show()
+  win.noteList:Hide(); win.noteBody:Hide(); win.scroll:Show()
   win.instBtn:Hide(); win.status:Hide(); win.ftHint:Hide(); win.instMenu:Hide()
   local members = roster()
   local nReady, nFood, nFlask, nDur, nNo = 0, 0, 0, 0, 0
@@ -905,7 +912,7 @@ local function renderCheck()
   local h = rowAt(2, 22)
   local cols = { { "n", 10, 170, T("player") }, { "f", 185, 55, T("food") }, { "fl", 240, 55, T("flask") }, { "e", 295, 60, T("elix") }, { "b", 355, 55, T("buffs") },
     { "en", 410, 70, T("ench") }, { "d", 480, 55, T("dur") }, { "r", 535, 70, T("rdy") } }
-  for _, c in ipairs(cols) do local fs = cell(h, c[1], c[2], c[3], (c[4]):upper()); if fs.SetTextColor then fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end end
+  for _, c in ipairs(cols) do local fs = cell(h, c[1], c[2], c[3], U.upper(c[4])); if fs.SetTextColor then fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end end
   local i = 2
   for _, m in ipairs(members) do
     i = i + 1
@@ -941,11 +948,11 @@ local function renderCheck()
 end
 
 local function renderCds()
-  win.noteList:Hide(); win.noteBody:Hide(); win.table:Show()
+  win.noteList:Hide(); win.noteBody:Hide(); win.scroll:Show()
   win.instBtn:Hide(); win.status:Hide(); win.ftHint:Hide(); win.instMenu:Hide()
   local h = rowAt(1, 22)
   for _, c in ipairs({ { "s", 10, 260, T("spell") }, { "t", 280, 80, T("track") }, { "w", 370, 260, T("who") } }) do
-    local fs = cell(h, c[1], c[2], c[3], c[4]:upper()); if fs.SetTextColor then fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end
+    local fs = cell(h, c[1], c[2], c[3], U.upper(c[4])); if fs.SetTextColor then fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end
   end
   local tr, members = tracked(), roster()
   local i = 1
@@ -968,7 +975,7 @@ local function renderCds()
 end
 
 local function renderGroups()
-  win.noteList:Hide(); win.noteBody:Hide(); win.table:Show()
+  win.noteList:Hide(); win.noteBody:Hide(); win.scroll:Show()
   win.instBtn:Hide(); win.status:Hide(); win.ftHint:Hide(); win.instMenu:Hide()
   local e = todayEvent()
   local members = roster()
@@ -990,7 +997,7 @@ local function renderGroups()
     local x0, y0 = 10 + col * cw, -30 - line * 140
     idx = idx + 1
     local t = win.slots[idx] or U.font(win.table, "GameFontNormalSmall", C.muted, "LEFT"); win.slots[idx] = t
-    t:ClearAllPoints(); t:SetPoint("TOPLEFT", x0, y0); t:SetText(T("group"):format(g):upper()); t:Show()
+    t:ClearAllPoints(); t:SetPoint("TOPLEFT", x0, y0); t:SetText(U.upper(T("group"):format(g))); t:Show()
     for s = 1, 5 do
       idx = idx + 1
       local m = groups[g][s]
@@ -1053,7 +1060,7 @@ local function attCount(e, isToday, here, seen)
   return n, total
 end
 local function renderAtt()
-  win.noteList:Hide(); win.noteBody:Hide(); win.table:Show()
+  win.noteList:Hide(); win.noteBody:Hide(); win.scroll:Show()
   win.instBtn:Hide(); win.status:Hide(); win.ftHint:Hide(); win.instMenu:Hide()
   local cur = todayEvent()
   local here = {}
@@ -1112,6 +1119,7 @@ end
 function refresh()
   if not win or not win:IsShown() then return end
   win.tabs:Update(tab)
+  if win.drawn ~= tab then win.drawn = tab; win.scroll:Top() end
   if win.slots then for _, s in ipairs(win.slots) do s:Hide() end end
   if tab == "note" then renderNote() elseif tab == "check" then renderCheck() elseif tab == "cds" then renderCds()
   elseif tab == "groups" then renderGroups() else renderAtt() end
@@ -1126,6 +1134,7 @@ local function open(which)
 end
 ns.openRaid = open
 ns.toggleMarks = toggleMarks
+ns.raidSend = raidSend
 
 -- ── Eventos del juego ────────────────────────────────────────────────────────────────────────
 local f = CreateFrame("Frame")
@@ -1157,6 +1166,7 @@ f:SetScript("OnEvent", function(_, event, ...)
       local key = S.dec(rest)
       local inst, boss = key:match("^(.-)|(.*)$")
       if inst then showNote(inst, boss, true) end
+    elseif kind == "J" and lead then if ns.bossFromRaid then ns.bossFromRaid(rest) end
     elseif kind == "C" then answerCheck()
     elseif kind == "R" then local r = decode(rest); if r then checks[who] = r; if r.ready then readyState[who] = r.ready end; refresh() end
     elseif kind == "P" and lead then local n = tonumber(rest); if n and n > 0 and n <= 60 then showCountdown(n) end end

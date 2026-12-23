@@ -338,7 +338,7 @@ local function qualityShown(id)
 end
 local ITEM_H = 44
 local function buildHist()
-  hwin = U.window("RebirthTrackLootHistoryWin", 680, 440, T("history"), { point = { "CENTER", 0, 30 } })
+  hwin = U.window("RebirthTrackLootHistoryWin", 860, 640, T("history"), { point = { "CENTER", 0, 30 } })
   ns.ui.scalable(hwin, "lootHistory") -- se agranda/achica desde la esquina de abajo a la derecha
   hwin.search = U.input(hwin, 200, 22, T("search")); hwin.search:SetPoint("TOPLEFT", 10, hwin.top - 8)
   -- Filtro por rareza: un botón por color, prendido = se muestra.

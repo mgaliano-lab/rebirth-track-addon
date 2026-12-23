@@ -548,7 +548,7 @@ local function myStatus(e)
 end
 
 -- ── Ventana ──────────────────────────────────────────────────────────────────────────────
-local WIN_W, WIN_H, ROW_H = 600, 600, 52
+local WIN_W, WIN_H, ROW_H = 860, 640, 52
 -- Lista por columnas (tanques, sanadores, melee, rango): filas por columna y alto de cada nombre.
 local COL_ROWS, NAME_H = 14, 15
 local COL_W = math.floor((WIN_W - 24 - 3 * 8) / 4)
@@ -854,7 +854,7 @@ function refresh()
   elseif st.kind == "pending" then win.dMe:SetText(T("youPending"):format(T("you"):format(specLabel(cls, st.mine.spec))))
   elseif st.kind == "absent" then win.dMe:SetText(T("youAbsent"))
   else win.dMe:SetText(T("other"):format(st.name, st.p and spotOf(st.p) or T("spot").m)) end
-  win.dHow:SetText(T("how"):upper())
+  win.dHow:SetText(ns.ui.upper(T("how")))
   local specs = SPECS[cls] or {}
   for i, b in ipairs(win.specBtns) do
     local sp = specs[i]

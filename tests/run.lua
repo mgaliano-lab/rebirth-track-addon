@@ -2,6 +2,8 @@ dofile(arg[1] or "tests/wowstub.lua") -- stubs de la API de WoW
 local chunk = assert(loadfile(arg[2] or "RebirthTrack/RebirthTrack.lua"))
 local ns = {} -- como en WoW: los archivos del addon comparten esta tabla
 assert(loadfile("RebirthTrack/UI.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Shell.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Voice.lua"))("RebirthTrack", ns)
 chunk("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Collect.lua"))("RebirthTrack", ns)
 assert(loadfile("RebirthTrack/Bank.lua"))("RebirthTrack", ns)
@@ -711,7 +713,7 @@ function GetTalentInfo(tab, i)
 end
 function GetTalentPrereqs(tab, i) if tab == 1 and i == 2 then return 1, 1 end end
 ns.openPlan(PLAN)
-click("Talentos")
+ns.openPlan(nil, "talents")
 local D2 = ns._planDraw
 assert(D2.canDraw(blocks[1].plan), "mismo pícaro: se dibuja")
 local g = D2.grid()
@@ -742,7 +744,7 @@ local sawIcon = false
 for _, cb in ipairs(lg) do if cb.icon and cb.icon.shown and cb.c and cb.c.pk.en == "Well Rested" then sawIcon = true; assert(cb.rank.text == "2/5", "sin leer el juego: lo planeado") end end
 assert(sawIcon, "el Legado con el ícono del plan")
 UnitClass = realUnitClass
-click("Resumen")
+ns.openPlan(nil, "summary")
 assert(not g.shown, "otra pestaña: sin árbol")
 click("Borrar pegados"); assert(not next(RebirthTrackDB.plans))
 print("plan OK")
@@ -1535,8 +1537,8 @@ assert(mapSet[#mapSet] == 1454, "termina en Orgrimmar (1454), no en la zona prop
 assert(not w.shown, "cierra la lista para no tapar el mapa")
 WorldMapFrame, ShowUIPanel = nil, nil
 rt("posiciones")
-click("Posiciones")
-assert(not w.shown, "el botón la cierra")
+rt("posiciones")
+assert(not w.shown, "otra vez el comando la cierra")
 -- Quieto: se vuelve a avisar cada minuto (con la hora nueva), para no desaparecer del mapa de los demás.
 sentAddon = {}
 ns._collect.resetPosition()
@@ -2341,7 +2343,7 @@ do
   x.rank = 200
   assert(#ns._planRemaining(x) == 0, "pasada la ruta no falta nada")
   ns.openPlan()
-  click("Resumen")
+  ns.openPlan(nil, "summary")
   click("Solo lo que falta")
   assert(RebirthTrackDB.ui.planMats.left, "queda prendido")
   click("Solo lo que falta")
@@ -2423,7 +2425,7 @@ do
   assert(trees[1].talents[2].icon == 136118, "el ícono del juego")
   assert(#trees == 3 and trees[3].name == "Destrucción" and #trees[3].talents == 0, "las tres ramas aunque una no tenga nada planeado")
   ns.openPlan(body .. "\nZ;" .. ns.planCrc32(body))
-  click("Talentos")
+  ns.openPlan(nil, "talents")
   local note = ns._planDraw.note()
   assert(note and note.shown and note.text:find("Volvé a copiarlo", 1, true), "avisa que el plan es viejo")
   local g = ns._planDraw.grid()
@@ -3762,8 +3764,7 @@ do
         local g, start = X.guideFor(sp.key)
         assert(g and g.builds[start], sp.key .. " sin guía")
         for _, view in ipairs({ "talentos", "rotacion", "bis" }) do
-          local tab = w.views.byKey[view]
-          tab.scripts.OnClick(tab)
+          B.cur.view = view; ns.refreshBis()
           drawn = drawn + 1
           assert(w.web.text:find("/tbc/" .. view .. "?spec=" .. sp.key, 1, true), w.web.text)
           -- Cada build de la vista.
@@ -3826,32 +3827,35 @@ do
   B.cur.spec = "shadow-priest"; ns.db().settings.lang = "en"
   ns.openTbc("rotacion", true)
   assert(shown("line")[1].tag.text:find("Use", 1, true), shown("line")[1].tag.text)
-  local function sourceLine() for _, o in ipairs(shown("para")) do if o.text:find("wowtbc.gg", 1, true) then return o.text end end end
+  local function sourceLine() return w.source.note:GetText() end
   assert(sourceLine():find(D.at, 1, true), sourceLine())
+  assert(w.source.rows[1].url.text == "https://wowtbc.gg/warcraftforever/class-guides/shadow-priest/", "el enlace de wowtbc es el de esa guía: " .. w.source.rows[1].url.text)
+  assert(w.web.text:find("https://rebirthknights.fun/tbc/rotacion?spec=shadow-priest", 1, true), "y el de la guild")
   SlashCmdList.REBIRTHTRACK("idioma es")
-  assert(sourceLine():find("al %d%d/%d%d/%d%d%d%d%."), "fecha día/mes/año en castellano: " .. sourceLine())
-  assert(shown("line")[1].tag.text:find("Usar", 1, true) and w.views.byKey.rotacion.fs.text == "Rotación", "pasa a castellano sin cerrarla")
+  assert(sourceLine():find("el %d%d/%d%d/%d%d%d%d%."), "fecha día/mes/año en castellano: " .. sourceLine())
+  assert(shown("line")[1].tag.text:find("Usar", 1, true), "pasa a castellano sin cerrarla")
   local id, es = next(D.bisEs)
   assert(B.item(id).name == es, "ítem del BiS en castellano")
   ns.db().settings.lang = "en"
   assert(B.item(id).name == ns.BIS.items[id][1], "y en inglés")
   ns.db().settings.lang = "es"
 
-  -- El botón TBC abre un submenú con las ocho vistas; elegir una lo cierra y abre la ventana ahí.
+  ns.shell.frame().list = nil -- (se armó antes, cuando la prueba no era WoW Forever)
+  -- Plan y guías comparten la columna: cada vista abre la suya y queda marcada.
   w:Hide()
-  local tile
-  for _, t in ipairs(RebirthTrackFrame and RebirthTrackFrame.meTiles or {}) do if t.label == "tlBis" then tile = t end end
-  assert(tile and tile.show(), "el botón TBC está en Forever")
-  tile.scripts.OnClick(tile)
-  local m = X.menu()
-  assert(tile.fs.text == "TBC" and m and m.shown and #m.rows == 8 and not w.shown, "abre el submenú, no la ventana")
-  assert(m.rows[2].name.text == "Talentos" and m.rows[3].name.text == "Rotación" and m.rows[4].name.text == "Botín" and m.rows[5].name.text == "Profesiones" and m.rows[6].name.text == "Armado" and m.rows[7].name.text == "Ranking" and m.rows[8].name.text == "Sintonización")
-  tile.scripts.OnClick(tile); assert(not m.shown, "otro clic lo cierra")
-  for i, v in ipairs({ "bis", "talentos", "rotacion", "botin", "profesiones", "armado", "ranking", "attune" }) do
-    tile.scripts.OnClick(tile)
-    m.rows[i].scripts.OnClick(m.rows[i])
-    assert(not m.shown and w.shown and B.cur.view == v, "submenú: " .. v)
+  assert(not ns.shell.isOpen(), "cerrar la sección cierra la ventana única")
+  for _, v in ipairs({ "bis", "talentos", "rotacion", "botin", "profesiones", "armado", "ranking", "attune" }) do
+    ns.shell.openGuide("g:" .. v)
+    assert(w.shown and ns.shell.isOpen() and ns.shell.current() == "guide" and B.cur.view == v, "guía: " .. v)
+    local url = w.source.rows[1].url.text
+    assert(url:find("^https://wowtbc%.gg/warcraftforever/") and url:sub(-1) == "/", "enlace de " .. v .. ": " .. url)
+    local on
+    for _, it in ipairs(ns.shell.frame().list.items) do if it.line.shown then on = it.at end end
+    assert(on == "g:" .. v, "marcada en la columna: " .. tostring(on))
   end
+  ns.shell.openGuide("p:summary")
+  assert(not w.shown and RebirthTrackPlanFrame.shown and ns.shell.isOpen(), "del plan a la guía sin cerrar")
+  ns.shell.openGuide("g:bis"); assert(w.shown and not RebirthTrackPlanFrame.shown)
   -- Sin los datos (los otros clientes) la ventana sigue siendo la del BiS.
   ns.TBC = nil
   B.cur.view = "talentos"; ns.refreshBis()
@@ -4600,4 +4604,184 @@ do
   WOW_PROJECT_ID, UnitClass, ns.say, GameTooltip, GetLocale, IsInRaid, GetNumGroupMembers, GetRaidRosterInfo, Ambiguate, IsModifiedClick, ChatEdit_InsertLink, GetSpellLink = table.unpack(keep, 1, 12)
   ns.db().settings.lang = keep[13]
   print("Armado de raid OK")
+end
+
+-- ── Ventana única, guía de jefes, voz y ajustes ─────────────────────────────────────────
+do
+  assert(loadfile("RebirthTrack/Records.lua"))("RebirthTrack", ns)
+assert(loadfile("RebirthTrack/Perf.lua"))("RebirthTrack", ns)
+  for _, f in ipairs({ "BossScenes", "BossGuides", "Bosses" }) do assert(loadfile("RebirthTrack/" .. f .. ".lua"))("RebirthTrack", ns) end
+  assert(loadfile("RebirthTrack/Settings.lua"))("RebirthTrack", ns)
+  local S, V, B = ns.shell, ns.voice, ns._bosses
+  local combat, said, stopped = false, {}, 0
+  InCombatLockdown = function() return combat end
+  local later = {}
+  local oldAfter = C_Timer.After
+  C_Timer.After = function(t, fn) later[#later + 1] = fn end
+  ns.db().settings.lang = "es"
+  assert(ns.ui.upper("elaboración · niño") == "ELABORACIÓN · NIÑO", "mayúsculas con acentos")
+
+  -- Voz: sin voces no habla; solo usa una del idioma del addon; en combate se calla.
+  Enum = Enum or {}; Enum.VoiceTtsDestination = nil
+  C_VoiceChat = { GetTtsVoices = function() return { { voiceID = 0, name = "Microsoft David - English (United States)" } } end,
+    SpeakText = function(id, text) said[#said + 1] = { id, text } end, StopSpeakingText = function() stopped = stopped + 1 end }
+  assert(V.mode() == nil and not V.say("a", "hola"), "castellano con voz inglesa: no")
+  C_VoiceChat.GetTtsVoices = function() return { { voiceID = 0, name = "Microsoft David - English (United States)" }, { voiceID = 3, name = "Microsoft Sabina - Spanish (Mexico)" } } end
+  assert(V.mode() == "tts" and V.name():find("Sabina") and V.say("a", "hola") and said[1][1] == 3)
+  V.say("b", "después", true); assert(#said == 1, "la segunda espera"); later[#later](); assert(#said == 2 and said[2][2] == "después")
+  combat = true; assert(not V.say("c", "no") and #said == 2, "callada en combate"); combat = false
+  local played
+  PlaySoundFile = function(f, ch) played = f .. "|" .. ch; return true, 9 end
+  assert(RebirthTrack_AddVoice({ id = "prueba", name = "Narrador", lang = "es", path = "X\\", clips = { ["onyxia-1-1"] = 7 } }))
+  assert(V.mode() == "pack" and V.length("onyxia-1-1", "x") == 7 and V.say("onyxia-1-1", "x") and played == "X\\onyxia-1-1.ogg|Dialog")
+  V.say("otra", "frase que no está grabada"); assert(said[#said][2] == "frase que no está grabada", "lo que no trae el paquete, con la voz del juego")
+  V.cfg().mode = "off"; assert(not V.say("a", "x")); V.cfg().mode = nil
+
+  -- Guía de jefes: todas las peleas y fases, en los dos idiomas, dibujan sin salirse del plano y entran en su lugar.
+  local function len(t) return #t:gsub("[\128-\191]", "") end
+  for _, lg in ipairs({ "es", "en" }) do
+    ns.db().settings.lang = lg
+    for _, f in ipairs(B.fights) do for ph, p in ipairs(f.phases) do
+      local where = ("%s %d %s"):format(f.key, ph, lg)
+      ns.openBosses(f.key, ph)
+      local w = B.win()
+      assert(S.isOpen() and S.current() == "boss" and B.clock.step == 1 and B.cur.phase == ph and B.cur.boss == f.en, where)
+      assert(len(p[lg][1]) <= 40, where .. ": título largo")
+      for i, b in ipairs(w.tabsB) do assert((b.shown ~= false) == (f.phases[i] ~= nil), where .. ": pestañas") end
+      for n = 1, 3 do
+        B.startStep(n)
+        assert(len(w.caption.text) > 10 and len(w.caption.text) <= 100 and B.clock.dur >= 5, where .. ": " .. w.caption.text)
+        assert(len(p[lg][n + 1][1]) <= 20, where .. ": " .. p[lg][n + 1][1])
+        for t = 0, 1, .1 do B.clock.t = B.clock.dur * t; B.draw() end
+      end
+      for _, o in ipairs(p.draw) do
+        if o.move then for k = 2, #o.move do assert(o.move[k][1] >= o.move[k - 1][1], where .. ": recorrido desordenado") end end
+        if o.show then for k = 2, #o.show do assert(o.show[k][1] >= o.show[k - 1][1], where .. ": aparición desordenada") end end
+        for q = 0, 100, 2 do
+          local dx, dy = 0, 0
+          if o.move then dx, dy = B.at(o.move, q) end
+          if o.cls then assert(o.x + dx > 10 and o.x + dx < 696 and o.y + dy > 10 and o.y + dy < 272, ("%s: %s se sale en %d"):format(where, o.cls, q)) end
+        end
+      end
+      for _, c in ipairs(w.cards) do assert(len(c.text.text) > 10 and len(c.text.text) <= 150, where .. ": " .. c.text.text) end
+    end end
+  end
+  assert(#B.fights == 23, "Onyxia, 9 del Túmulo y 13 de Hyjal")
+  -- Todo jefe de las tres bandas de Forever tiene guía, con su enlace.
+  for _, x in ipairs(ns.LOOT_TABLES.instances) do
+    if x.key == "barrow-deeps" or x.key == "hyjal-summit" or x.key == "onyxia-s-lair" then
+      for _, b in ipairs(x.bosses) do if b.en ~= "Trash" and b.en ~= "Unknown" then
+        local found
+        for _, f in ipairs(B.fights) do if f.inst == x.key and f.en == b.en then found = f end end
+        assert(found and found.video:find("^https://wowfguides%.com/[%w%-/]+/$"), "sin guía: " .. b.en)
+      end end
+    end
+  end
+  ns.openBosses("onyxia", 1)
+  ns.db().settings.lang = "es"
+  assert(B.win().source.rows[1].url.text == "https://wowfguides.com/onyxias-lair/" and B.win().source.rows[2].url.text:find("wowtbc.gg/warcraftforever/loot-tables/raids/onyxia-s-lair/", 1, true) and B.win().source.rows[3].url.text:find("^https://rebirthknights.fun/"))
+  for _, r in ipairs(B.win().items) do if r.shown then r.scripts.OnClick(r); assert(B.win().guide.shown == (r.inst == "onyxia-s-lair" or r.inst == "barrow-deeps" or r.inst == "hyjal-summit"), r.boss) end end
+  -- Lo que pide el líder se abre aparte y nunca en combate.
+  S.open("home"); B.win():Hide()
+  combat = true; ns.bossFromRaid("onyxia;2"); assert(not B.win().shown); combat = false
+  ns.bossFromRaid("onyxia;2"); assert(B.win().shown and not B.win().rtDocked and B.cur.phase == 2 and S.current() == "home", "suelta")
+  B.win():Hide()
+
+  -- Encuentros, Jugadores y Entregas.
+  local R, d = ns._records, ns.db()
+  local keepS, keepL, keepC = d.sessions, RebirthTrackLootHistory, RebirthTrackCouncil
+  assert(R.same("Velka Grimtide-Reino", "velka grimtide") and R.same("Velka", "Velka Grimtide") and not R.same("Velka Grimtide", "Velka Ashford"), "nombre y apellido")
+  local function texts(w) local o = {}; for _, l in pairs(w.pool) do for _, f in ipairs(l) do if f.shown ~= false then
+    if type(f.text) == "string" then o[#o + 1] = f.text end; for _, c in pairs(f.cells or {}) do o[#o + 1] = tostring(c.text) end; if f.v then o[#o + 1] = tostring(f.v.text) end end end end return table.concat(o, "\n") end
+  d.sessions = {}; ns.openEncounters()
+  local ew = R.wins(); assert(S.current() == "encounters" and texts(ew):find("Todavía no se registró", 1, true), "sin bandas")
+  d.sessions = { { instance = { name = "Guarida de Onyxia" }, startedAt = 1000, endedAt = 4700, roster = { a = { name = "Velka Grimtide", class = "ROGUE" }, b = { name = "Orlan Mistvale", class = "PRIEST" } },
+    encounters = { { name = "Onyxia", start = 2000, finish = 2185 }, { name = "Onyxia", start = 3000, finish = 3400, kill = true }, { name = "Onyxia", start = 4600 } } } }
+  ns.refreshRecords()
+  local tx = texts(ew)
+  assert(tx:find("1 h 01 min", 1, true) and tx:find("6:40", 1, true) and tx:find("3:05", 1, true) and tx:find("Fallido", 1, true) and tx:find("Sin terminar", 1, true) and tx:find("Velka Grimtide", 1, true), tx)
+  if ns._loot then
+    RebirthTrackLootHistory = { forever = { "lh1;Velka Grimtide;18205;BiS;;consejo;3000;1", "lh1;Velka Grimtide;18422;Mejora menor;;consejo;2000;0" } }
+    RebirthTrackLootHistory.retail, RebirthTrackLootHistory.era, RebirthTrackLootHistory.anniversary, RebirthTrackLootHistory.classic = RebirthTrackLootHistory.forever, RebirthTrackLootHistory.forever, RebirthTrackLootHistory.forever, RebirthTrackLootHistory.forever
+    local got, lost, raids = R.profile("Velka Grimtide")
+    assert(#got == 1 and got[1].item == 18205 and #lost == 1 and raids == 1, #got .. "/" .. #lost .. "/" .. raids)
+    ns.openPlayers("Velka Grimtide")
+    local _, pw = R.wins(); assert(S.current() == "players" and texts(pw):find("Velka Grimtide", 1, true) and texts(pw):find("Pidió y fue para otro", 1, true), texts(pw))
+  end
+  -- Asistencia: el sitio manda «Nombre-Apellido» (sin acentos) y el juego da «Nombre Apellido».
+  RebirthTrackCouncil = { at = 987654, players = { "x" } }
+  for _, g in ipairs({ "retail", "era", "anniversary", "classic", "forever" }) do RebirthTrackCouncil.players[g] = { "Velka-Grimtide;knight;7;3", "Nuez-Lu;recruit;2;0" } end
+  assert(ns.councilWeb("Velka Grimtide").attended == 7 and ns.councilWeb("Nuez Lú").attended == 2 and not ns.councilWeb("Velka Ashford"), "asistencia con apellido")
+  -- Rendimiento: lo que deja la app en Combat.lua.
+  local pf = ns.perf
+  assert(not pf.has() and not pf.of("Velka Grimtide") and not pf.merit("Velka Grimtide"), "sin la app no hay puntajes")
+  local keepD = d.sessions
+  d.sessions = { { instance = { name = "Guarida de Onyxia" }, startedAt = 900, endedAt = 4700, roster = {}, encounters = { { id = 1084, name = "Onyxia", start = 3002, finish = 3400, kill = true } } } }
+  RebirthTrackCombat = { v = 1, players = { "Velka Grimtide;d;2;1;80;90;100;40;70", "Orlan Mistvale;h;1;1;95;100;90;-1;100", "roto" }, fights = {
+    { "3000;1084;Onyxia;Guarida de Onyxia;40;400;1;1", "Velka Grimtide;d;400000;0;9000;3000;1;380;360;2;0;80;90;100;40;70", "Orlan Mistvale;h;100;200000;5000;0;0;400;390;0;5;95;100;90;-1;100" },
+    { "2000;672;Ragnaros;Núcleo de Magma;40;45;0;0", "Velka Grimtide;;1000;0;900;0;1;30;20;0;0;-1;-1;-1;-1;-1" } } }
+  local v = pf.of("Velka Grimtide-Reino")
+  assert(pf.has() and #pf.data().players == 2 and v.score == 80 and v.avo == 40 and pf.of("Orlan Mistvale").avo == nil)
+  assert(math.abs(pf.merit("Velka Grimtide") - 92) < 1e-9 and not pf.merit("Orlan Mistvale"), "60 % asistencia (7 de 7) + 40 % rendimiento; sin asistencia no hay mérito")
+  local lost, sum = pf.lost(v), 0
+  for _, x in ipairs(lost) do sum = sum + x[3] end
+  assert(#lost == 4 and lost[1][1] == "out" and math.abs(lost[1][3] - 5) < 1e-9 and math.abs(sum - 18.5) < 1e-9, sum)
+  assert(#pf.lost(pf.of("Orlan Mistvale")) == 3, "sin lista de daño evitable esa parte no cuenta")
+  assert(#pf.fightsOf("Velka Grimtide") == 2 and #pf.fightsOf("Velka Grimtide", 1) == 1)
+  assert(pf.match({ id = 1084, start = 3002 }) == pf.data().fights[1] and not pf.match({ id = 1084, start = 3100 }) and not pf.match({ id = 672, start = 3000 }), "misma pelea")
+  -- La que el addon no anotó aparece igual, y la que sí no se repite.
+  local ss = R.allSessions(); assert(#ss == 2 and ss[2].fromLog and ss[2].instance.name == "Núcleo de Magma" and #ss[2].encounters == 1 and ss[2].roster["Velka Grimtide"], #ss)
+  ns.openPlayers("Velka Grimtide")
+  local _, pw2 = R.wins(); local pt = texts(pw2)
+  assert(pt:find("Dónde pierde puntos", 1, true) and pt:find("-5,0 puntos", 1, true) and pt:find("Últimos jefes", 1, true) and pt:find("1000/s", 1, true) and pt:find("92", 1, true), pt)
+  ns.openEncounters()
+  for _, b in ipairs(ew.items) do if b.shown ~= false and b.text == "Guarida de Onyxia" then b.scripts.OnClick(b) end end
+  local fr; for _, r in ipairs(ew.pool.row) do if r.shown ~= false and r.scripts.OnClick then fr = r end end
+  fr.scripts.OnClick(fr); R.metric("mDamage"); assert(ew.tabs.shown ~= false and texts(ew):find("400,0 k", 1, true) and texts(ew):find("Velka Grimtide", 1, true), texts(ew))
+  for _, m in ipairs({ "mHeal", "mTaken", "mAvoid", "mDeaths", "mUtil", "mScore" }) do R.metric(m); assert(texts(ew):find("Velka Grimtide", 1, true) or m == "mHeal", m) end
+  R.metric("mDamage"); ew.back.scripts.OnClick(ew.back); assert(not ew.back.shown and texts(ew):find("Quiénes estuvieron", 1, true), "volver")
+  d.settings.lang = "en"; ns.refreshRecords(); ns.openPlayers("Velka Grimtide"); assert(texts(pw2):find("Where points are lost", 1, true) and texts(pw2):find("-5.0 points", 1, true)); d.settings.lang = "es"
+  RebirthTrackCombat, d.sessions = nil, keepD; assert(not pf.has())
+  -- Entregas: lo decidido espera, se vence a las 2 h y al anotarlo pasa a entregado.
+  local st, me = ns._council.state, UnitGUID("player")
+  local ks, ko = st.sessions, st.order
+  st.order = { "zz" }
+  st.sessions = { zz = { sid = "zz", ml = me, items = {
+    { item = "item:18205", addedAt = time() - 600, award = { to = "Velka Grimtide", kind = "bis", how = "trade", at = time() }, responses = {} },
+    { item = "item:18422", addedAt = time() - 8000, award = { to = "Orlan Mistvale", kind = "upgrade", how = "trade", at = time() }, responses = {} },
+    { item = "item:18423", addedAt = time(), award = { to = "Orlan Mistvale", kind = "", how = "bank", at = time() }, delivered = time(), responses = {} } } } }
+  local pend, done, late = R.deliveries()
+  assert(#pend == 1 and #done == 0 and #late == 1 and ns.deliveriesBadge() == 1, #pend .. "/" .. #done .. "/" .. #late)
+  ns.openDeliveries()
+  local _, _, dw = R.wins(); assert(S.current() == "deliveries" and texts(dw):find("Velka Grimtide", 1, true) and texts(dw):find("BiS", 1, true), texts(dw))
+  local r1 = dw.pool.row[1]; r1.b2.scripts.OnClick(r1.b2)
+  pend, done = R.deliveries(); assert(#pend == 0 and #done == 1, "anotado a mano")
+  R.tab("done"); assert(texts(dw):find("Velka Grimtide", 1, true)); R.tab("late"); assert(texts(dw):find("vencido", 1, true)); R.tab("pend"); assert(texts(dw):find("No hay nada por entregar", 1, true))
+  d.settings.lang = "en"; ns.refreshRecords(); assert(texts(dw):find("Nothing to deliver", 1, true)); d.settings.lang = "es"
+  st.sessions, st.order, d.sessions, RebirthTrackLootHistory, RebirthTrackCouncil = ks, ko, keepS, keepL, keepC
+
+  -- Ajustes: cada opción cambia lo suyo y vuelve.
+  ns.openSettings()
+  local w = ns._settings.win()
+  assert(S.current() == "options" and #w.rows == 9, #w.rows)
+  for _, r in ipairs(w.rows) do if r.o then
+    local was = r.o.get() and true or false
+    assert(r.sw.checked == was); r.sw.scripts.OnClick(r.sw); assert((r.o.get() and true or false) ~= was, r.o.key); r.sw.scripts.OnClick(r.sw)
+  end end
+  assert(w.cr.text:find("game-icons.net", 1, true) and w.cr.text:find("CC BY 3.0", 1, true), "créditos de los íconos")
+
+  -- Separar una sección, volver a ponerla y «Volver todo a su lugar».
+  S.toggleFloat("positions"); S.open("positions")
+  assert(RebirthTrackPositionsFrame.shown and not RebirthTrackPositionsFrame.rtDocked and S.current() == "options")
+  S.reset(); assert(not RebirthTrackPositionsFrame.shown)
+  S.open("positions"); assert(RebirthTrackPositionsFrame.rtDocked and S.current() == "positions" and not w.shown)
+  -- Todas las secciones del menú abren y quedan marcadas.
+  for _, m in ipairs(S.MENU) do
+    if m[1] and not m.action and (not m.show or m.show()) then
+      S.open(m[1]); assert(S.isOpen() and S.current() == m[1], "sección " .. m[1] .. ": " .. tostring(S.current()))
+    end
+  end
+  S.close()
+  C_Timer.After = oldAfter; C_VoiceChat = nil
+  print("ventana única, jefes, voz y ajustes OK")
 end

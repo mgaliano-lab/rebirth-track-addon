@@ -422,7 +422,7 @@ ns.openRolls = open
 function autoOpen()
   if win and win:IsShown() then return end
   if settings().rollsAuto == false or not (IsInGroup and IsInGroup()) then return end
-  pcall(open)
+  ns.shell.loose("rolls", open)
 end
 
 local f = CreateFrame("Frame")

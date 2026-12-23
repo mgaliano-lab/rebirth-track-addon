@@ -7,7 +7,7 @@
 local ADDON, ns = ...
 ns = ns or {}
 
-local W, H = 460, 720
+local W, H = ns.shell and ns.shell.GUIDE_W or 700, 640
 local ROW_H = 52
 local SUB_H = 26 -- cada opción de la lista desplegada
 local WORN_H = 38 -- lo que llevás puesto, colgado debajo del BiS que reemplaza
@@ -45,6 +45,7 @@ local PROFS = { alchemy = 1, blacksmithing = 1, enchanting = 1, engineering = 1,
 
 local TEXTS = {
   es = {
+    page = "Plan y guías", srcNote = "Guía de wowtbc.gg, copiada el %s.",
     title = "BiS de tier · WoW Forever", onlyForever = "El BiS de tier es solo para WoW Forever.", noData = "Faltan los datos de BiS (BisData.lua).",
     auto = "según tus talentos activos", manual = "elegido a mano", mine = "Mi spec", tipMine = "Volver a la spec de tu personaje.",
     summary = "%s BiS · %s alternativas del set %s", none = "Ninguna pieza del set %s en esta lista.",
@@ -72,6 +73,7 @@ local TEXTS = {
     profs = { alchemy = "Alquimia", blacksmithing = "Herrería", enchanting = "Encantamiento", engineering = "Ingeniería", tailoring = "Sastrería", leatherworking = "Peletería", jewelcrafting = "Joyería" },
   },
   en = {
+    page = "Plan and guides", srcNote = "Guide from wowtbc.gg, copied on %s.",
     title = "Tier BiS · WoW Forever", onlyForever = "Tier BiS is only for WoW Forever.", noData = "The BiS data is missing (BisData.lua).",
     auto = "from your active talents", manual = "picked by hand", mine = "My spec", tipMine = "Back to your character's spec.",
     summary = "%s BiS · %s alternatives from the %s set", none = "No %s set piece in this list.",
@@ -630,6 +632,13 @@ local function specName(s)
   return names[k] or names[(k:gsub(" ", "-"))] or k
 end
 
+local function setSource(view, spec, web, tip)
+  local url, at = ns.tbcSource(view, spec)
+  win.source:Set(T("srcNote"):format(ns.tbcDate(at)), { { "wowtbc.gg", url, ns.ui.SRC.web }, { "Guild", web, ns.ui.SRC.guild } })
+  win.web = win.source.rows[2].url
+  win.web.tip = tip
+end
+
 function ns.refreshBis()
   if not win or not win:IsShown() then return end
   local U = ns.ui
@@ -640,8 +649,8 @@ function ns.refreshBis()
   cur.spec = spec.key
   local cc = U.classColor(spec.cls:upper())
   local view = ns.TBC and cur.view or "bis"
-  win.title:SetText(ns.TBC and ns.tbcText("title") or T("title"))
-  win.views:Update(view)
+  win.title:SetText(T("page"))
+  if ns.shell then ns.shell.guideAt("g:" .. view) end
   -- Tarjeta de la spec.
   win.heroIcon:SetTexture("Interface\\Icons\\" .. (SPEC_ICON[spec.key] or "INV_Misc_QuestionMark"))
   win.heroEdge:SetColor(cc[1], cc[2], cc[3], 1)
@@ -677,12 +686,9 @@ function ns.refreshBis()
   win.heroCount:SetShown(view == "bis")
   win.bisBody:SetShown(view == "bis")
   win.tbcBody:SetShown(view ~= "bis")
-  win.webLabel:SetText(T("web"))
   if view ~= "bis" then
     local extra = ns.tbcDraw(view, spec.key)
-    win.web.tip = ns.tbcText("tipWeb")
-    win.web:SetText("https://rebirthknights.fun/tbc/" .. view .. "?spec=" .. spec.key .. extra)
-    if win.web.SetCursorPosition then win.web:SetCursorPosition(0) end
+    setSource(view, spec.key, "https://rebirthknights.fun/tbc/" .. view .. "?spec=" .. spec.key .. extra, ns.tbcText("tipWeb"))
     return
   end
   -- Tiers con cuántas piezas BiS de cada uno.
@@ -805,9 +811,7 @@ function ns.refreshBis()
   win.child:SetHeight(math.max(1, y))
   win.progHot.tip = win.summary:GetText()
   drawProgress(states)
-  win.web.tip = T("tipWeb")
-  win.web:SetText("https://rebirthknights.fun/tbc/bis?spec=" .. spec.key .. "&tier=" .. tier)
-  if win.web.SetCursorPosition then win.web:SetCursorPosition(0) end
+  setSource("bis", spec.key, "https://rebirthknights.fun/tbc/bis?spec=" .. spec.key .. "&tier=" .. tier, T("tipWeb"))
 end
 
 local function pick(key, auto)
@@ -824,8 +828,7 @@ local function create()
   local U = ns.ui
   win = U.window("RebirthTrackBisFrame", W, H, T("title"), { point = { "CENTER", 0, 0 } })
   U.scalable(win, "bis")
-  win.views = ns.tbcTabs(win, win.top, W, function(key) if ns.TBC then cur.view = key; ns.refreshBis() end end)
-  local y = win.top - 46
+  local y = win.top - 10 -- (las vistas se eligen en la columna de «Plan y guías», Shell.lua)
   -- Tarjeta: ícono grande de la spec, nombre en el color de la clase y cuántas piezas del tier.
   local hero = CreateFrame("Frame", nil, win)
   hero:SetPoint("TOPLEFT", 12, y); hero:SetPoint("TOPRIGHT", -12, y); hero:SetHeight(60)
@@ -877,7 +880,7 @@ local function create()
   end
   y = y - 38
   -- Lo propio del BiS va en su marco: se esconde entero al pasar a Talentos o Rotación.
-  local ft = U.footer(win, 36)
+  local ft = U.footer(win, U.sourceHeight(2) + 4)
   win.tbcBody = ns.tbcCreate(win, ft, y, W)
   win.bisBody = CreateFrame("Frame", nil, win)
   win.bisBody:SetPoint("TOPLEFT", 0, 0); win.bisBody:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -916,14 +919,8 @@ local function create()
     local now = (self.GetVerticalScroll and self:GetVerticalScroll()) or 0
     self:SetVerticalScroll(math.max(0, math.min(max, now - (delta or 0) * ROW_H * 2)))
   end)
-  -- Pie: el link a la web, para copiar (con el Excel y los materiales de lo que se fabrica).
-  win.webLabel = U.font(ft, "GameFontHighlightSmall", U.C.muted, "LEFT"); win.webLabel:SetPoint("LEFT", 12, 0)
-  win.web = U.input(ft, W - 130, 22)
-  win.web:SetPoint("RIGHT", -24, 0)
-  win.web:SetScript("OnEditFocusGained", function(self) if self.HighlightText then self:HighlightText() end end)
-  win.web:SetScript("OnTextChanged", function(self, user) if user then ns.refreshBis() end end) -- no se edita
-  win.web:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(self.tip or "", 1, 1, 1, true); GameTooltip:Show() end)
-  win.web:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- Pie: de dónde sale (wowtbc.gg, con la fecha) y los dos enlaces para copiar.
+  win.source = U.source(ft); win.source:SetPoint("TOPLEFT", 0, 0); win.source:SetPoint("BOTTOMRIGHT", 0, 0)
   win:Hide() -- (en WoW un marco nuevo arranca visible)
   win:SetScript("OnShow", ns.refreshBis)
 end
