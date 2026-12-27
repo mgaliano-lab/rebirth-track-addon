@@ -3162,6 +3162,31 @@ do
   assert(got, "responde la revisión")
   fire("CHAT_MSG_ADDON", "RTK1", "R;1,1,2,6,0,95,y", "RAID", "Druida")
   assert(R.checks()["Druida"] and R.checks()["Druida"].dur == 95, "anota la revisión de otro")
+  -- En combate, Forever no deja leer los beneficios: pedirlos da error. No se corta la revisión ni se acusa a nadie.
+  do
+    local saveUA, saveSecret = C_UnitAuras, issecretvalue
+    local hidden = function(why)
+      sentAddon = {}
+      fire("READY_CHECK", "Druida")
+      local n, rr
+      for _, m in ipairs(sentAddon) do if m[2]:match("^N;") then n = m[2] elseif m[2]:match("^R;") then rr = true end end
+      assert(n and not rr, why .. ": avisa que no los pudo leer")
+      local mine = R.selfCheck()
+      assert(mine.unknown and mine.dur and mine.ench, why .. ": lo del equipo se revisa igual")
+      for _, x in ipairs(R.missingOf(mine)) do assert(not x:lower():find("comida"), why .. ": no dice que falta comida") end
+      R.open("check"); R.refresh()
+    end
+    C_UnitAuras = { GetBuffDataByIndex = function() error("Auras cannot be accessed when secret while tainted") end }
+    hidden("error")
+    C_UnitAuras = { GetBuffDataByIndex = function() return { name = "x" } end }
+    issecretvalue = function(v) return v == "x" end
+    hidden("secreto")
+    C_UnitAuras, issecretvalue = saveUA, saveSecret
+    fire("CHAT_MSG_ADDON", "RTK1", "N;0,0,0,0,0,40,y", "RAID", "Druida")
+    local d = R.checks()["Druida"]
+    assert(d.unknown and d.dur == 40 and #R.missingOf(d) == 1, "del otro solo se sabe la durabilidad")
+    R.open("check"); R.refresh()
+  end
   IsInRaid = function() return false end
   GetNumGroupMembers = function() return 0 end
   GetInstanceInfo = function() return "Sima Ígnea", "party", 1, "Normal", 5, 0, false, 389 end

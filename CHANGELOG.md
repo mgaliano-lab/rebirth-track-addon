@@ -13,6 +13,19 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.35.2] - 2026-12-27
+
+### Para todos
+
+- **Arreglado un error en la revisión de la banda**: con un «¿Listos?» en combate, el addon daba error y no revisaba a
+  nadie. El juego esconde los beneficios en ese momento: ahora se ve «?» en comida, frasco, elixires y beneficios, y el
+  resto se revisa igual. Tampoco le avisa a nadie que le falta algo que no se pudo ver.
+
+### Técnico
+
+- `Raid.lua`: `auras` devuelve nil si `GetBuffDataByIndex` falla o da un valor secreto, y `buffCheck` marca `unknown`.
+  Quien no puede leer los suyos responde `N;` en vez de `R;`: los addons anteriores lo ignoran.
+
 ## [0.35.1] - 2026-12-23
 
 ### Para todos
