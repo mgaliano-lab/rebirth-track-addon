@@ -925,7 +925,7 @@ function refresh()
       elseif x then
         local p = x.p
         local cc = U.classColor(U.classOf(p.name))
-        local name = ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), charName(p.name))
+        local name = ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), U.fullName(p.name))
         if p.pending then name = name .. "|cff" .. U.HEX.amber .. "*|r" end
         b.fs:SetText(("|cff%s%d|r %s%s"):format(U.HEX.muted, x.n, mark(p), name))
         b.p, b.tipFn = p, tipFn

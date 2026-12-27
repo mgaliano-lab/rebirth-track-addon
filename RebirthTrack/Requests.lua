@@ -98,6 +98,7 @@ local function full(name)
 end
 -- Los nombres no llevan guiones: el nombre es lo que va antes del primero.
 local function short(name) return (tostring(name or ""):gsub("%-.*$", "")) end
+local function shown(name) return ns.ui.fullName(short(name)) end -- para mostrar
 -- Quién es, sin el reino: en Forever el juego no muestra reino y el que trae el remitente de un
 -- mensaje de addon no siempre es el que da GetNormalizedRealmName (ni el de la lista de la guild);
 -- comparando con reino, el pedido de otro se descartaba en silencio. Las posiciones (Collect.lua)
@@ -582,7 +583,7 @@ local function addLines(tooltip, id, redraw) -- redraw: solo en los clientes sin
   if #list == 0 then return end
   tooltip:AddLine(T("tipHeader"), 1, 0.55, 0.1)
   for _, x in ipairs(list) do
-    tooltip:AddLine("  " .. short(x.r.who) .. " ×" .. x.n .. (x.r.status == "p" and T("tipPending") or ""), 1, 1, 1)
+    tooltip:AddLine("  " .. shown(x.r.who) .. " ×" .. x.n .. (x.r.status == "p" and T("tipPending") or ""), 1, 1, 1)
   end
   if merchantOpen() then tooltip:AddLine(T("tipSell"), 1, 0.25, 0.25, true) end
   tooltip:AddLine(T("tipCopy"), 0.6, 0.6, 0.6)
@@ -663,7 +664,7 @@ local function warnBags()
     local list = forItem(id)
     if #list > 0 then
       local who = {}
-      for _, x in ipairs(list) do who[#who + 1] = short(x.r.who) end
+      for _, x in ipairs(list) do who[#who + 1] = shown(x.r.who) end
       names[#names + 1] = itemsText({ { id = id, n = 0 } }):gsub(" ×0$", "") .. " (" .. table.concat(who, ", ") .. ")"
     end
   end
@@ -683,7 +684,7 @@ local function onDeletePopup(which)
   local list = forItem(tonumber(id))
   if #list == 0 then return end
   local who = {}
-  for _, x in ipairs(list) do who[#who + 1] = short(x.r.who) end
+  for _, x in ipairs(list) do who[#who + 1] = shown(x.r.who) end
   local msg = T("deleteWarn"):format(table.concat(who, ", "))
   local dialog = StaticPopup_FindVisible and StaticPopup_FindVisible(which)
   local text = dialog and (dialog.text or dialog.Text or (dialog.GetName and _G[dialog:GetName() .. "Text"]))
@@ -1073,7 +1074,7 @@ function refreshWin()
     row.more:SetText(""); row.pill:Hide(); row.exp:SetText(""); row.recipe:SetText("")
     if not d then row:Hide()
     elseif d.reviewer then
-      row.who:SetText(short(d.reviewer)); rowClass(row, d.reviewer)
+      row.who:SetText(shown(d.reviewer)); rowClass(row, d.reviewer)
       if gm then
         row.c:SetLabel(T("remove")); row.c:Show()
         row.onC = function()
@@ -1085,7 +1086,7 @@ function refreshWin()
       row:Show()
     else
       local r = d
-      row.who:SetText(short(r.who)); rowClass(row, r.who)
+      row.who:SetText(shown(r.who)); rowClass(row, r.who)
       row.recipe:SetText(r.recipe)
       for k, it in ipairs(r.items) do
         if k > 4 then row.more:SetText("+" .. (#r.items - 4)); break end

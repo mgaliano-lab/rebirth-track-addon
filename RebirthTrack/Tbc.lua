@@ -973,7 +973,7 @@ local function compRoster()
     for _, u in ipairs(units) do
       local name = UnitName(u)
       local _, file = UnitClass(u)
-      if name then out[#out + 1] = { group = 1, name = name, cls = file and file:lower(), me = u == "player" } end
+      if name then out[#out + 1] = { group = 1, name = ns.ui.fullName(name), cls = file and file:lower(), me = u == "player" } end
     end
   end
   return out

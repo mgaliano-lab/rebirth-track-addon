@@ -36,7 +36,7 @@ local TX = {
     ready = "Listos", noFood = "Sin comida", noFlask = "Sin frasco", lowDur = "Durabilidad < 50%%", noAddon = "Sin addon",
     player = "Jugador", food = "Comida", flask = "Frasco", elix = "Elixires", buffs = "Buffs", ench = "Encant.", dur = "Durab.", rdy = "Listo",
     readyCheck = "Revisión de listos", checkNow = "Revisar ahora", warnMissing = "Avisar a los que les falta",
-    yes = "sí", no = "no", wait = "espera", missingN = "%d falta", noAddonCell = "sin addon", checkedAgo = "revisado %s",
+    yes = "sí", no = "no", wait = "espera", missingN = "%d falta", noAddonCell = "sin addon", checkedAgo = "revisado %s", buffsHidden = "El juego no deja ver los beneficios en este momento. Revisá de nuevo fuera de combate.",
     whisperMissing = "[Rebirth Track] Te falta: %s", missFood = "comida", missFlask = "frasco", missElix = "elixires", missBuffs = "buffs",
     missEnch = "encantamientos", missDur = "reparar (%d%%)", notInRaid = "No estás en una banda.",
     spell = "Hechizo", track = "Seguir", who = "Quién lo tiene", inRaid = "%d en la banda", showBars = "Barras flotantes", marks = "Barra de marcas",
@@ -69,7 +69,7 @@ local TX = {
     ready = "Ready", noFood = "No food", noFlask = "No flask", lowDur = "Durability < 50%%", noAddon = "No addon",
     player = "Player", food = "Food", flask = "Flask", elix = "Elixirs", buffs = "Buffs", ench = "Ench.", dur = "Dur.", rdy = "Ready",
     readyCheck = "Ready check", checkNow = "Check now", warnMissing = "Warn who's missing",
-    yes = "yes", no = "no", wait = "waiting", missingN = "%d missing", noAddonCell = "no addon", checkedAgo = "checked %s",
+    yes = "yes", no = "no", wait = "waiting", missingN = "%d missing", noAddonCell = "no addon", checkedAgo = "checked %s", buffsHidden = "The game hides buffs right now. Check again out of combat.",
     whisperMissing = "[Rebirth Track] You're missing: %s", missFood = "food", missFlask = "flask", missElix = "elixirs", missBuffs = "buffs",
     missEnch = "enchants", missDur = "repair (%d%%)", notInRaid = "You're not in a raid.",
     spell = "Spell", track = "Track", who = "Who has it", inRaid = "%d in the raid", showBars = "Floating bars", marks = "Marker bar",
@@ -245,17 +245,23 @@ local FOOD = { "well fed", "bien alimentad", "alimentado" }
 local FLASK = { "flask", "frasco" }
 local ELIXIR = { "elixir", "spirit of zanza", "espíritu de zanza", "juju", "firewater", "agua de fuego", "rage of ages", "furia de los siglos", "scorpok", "mageblood", "sangre de mago", "troll" }
 local ENCH_SLOTS = { 1, 3, 5, 7, 8, 9, 10, 15, 16 }
-local function auras(unit)
+-- nil = no se pueden leer: en Forever y Retail, en combate los beneficios son «secretos» y pedirlos da error.
+local function readAuras(unit)
   local out = {}
   for i = 1, 40 do
     local name
     if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
       local a = C_UnitAuras.GetBuffDataByIndex(unit, i); name = a and a.name
     elseif G("UnitBuff") then name = UnitBuff(unit, i) end
+    if U.secret(name) then return nil end
     if not name then break end
     out[#out + 1] = lower(name)
   end
   return out
+end
+local function auras(unit)
+  local ok, out = pcall(readAuras, unit)
+  return ok and out or nil
 end
 local function hasAny(list, words)
   local n = 0
@@ -265,6 +271,7 @@ end
 -- Lo que se ve desde afuera (sirve también para los que no tienen el addon).
 local function buffCheck(unit)
   local a = auras(unit)
+  if not a then return { unknown = true } end
   local buffs = 0
   for _, grp in ipairs(BUFF_GROUPS) do if hasAny(a, grp) > 0 then buffs = buffs + 1 end end
   return { food = hasAny(a, FOOD) > 0, flask = hasAny(a, FLASK) > 0, elix = hasAny(a, ELIXIR), buffs = buffs }
@@ -286,16 +293,18 @@ local function selfCheck()
   return r
 end
 local function encode(r) return table.concat({ r.food and 1 or 0, r.flask and 1 or 0, r.elix or 0, r.buffs or 0, r.ench or 0, r.dur or 100, r.ready or "" }, ",") end
-local function decode(s)
+local function decode(s, hidden)
   local f = {}
   for v in (tostring(s or "") .. ","):gmatch("([^,]*),") do f[#f + 1] = v end
   if #f < 6 then return nil end
+  if hidden then return { unknown = true, ench = tonumber(f[5]) or 0, dur = tonumber(f[6]) or 100, ready = f[7] ~= "" and f[7] or nil, addon = true } end
   return { food = f[1] == "1", flask = f[2] == "1", elix = tonumber(f[3]) or 0, buffs = tonumber(f[4]) or 0, ench = tonumber(f[5]) or 0, dur = tonumber(f[6]) or 100, ready = f[7] ~= "" and f[7] or nil, addon = true }
 end
 local checks, readyState, checkedAt = {}, {}, nil
 local function today() return date("%Y%m%d") end
 local savedCheck = 0
 local function saveMyCheck(r)
+  if r.unknown then return end
   if time() - savedCheck < 600 then return end
   savedCheck = time()
   S.put("rv", today() .. "|" .. S.myName(), table.concat({ r.food and 1 or 0, r.flask and 1 or 0, r.elix, r.buffs .. "/6", r.ench, r.dur, readyState[short(UnitName("player"))] or "" }, "\t"))
@@ -305,7 +314,7 @@ local function answerCheck()
   local r = selfCheck()
   r.ready = readyState[short(UnitName("player"))]
   checks[short(UnitName("player"))] = r; r.addon = true
-  raidSend("R;" .. encode(r))
+  raidSend((r.unknown and "N;" or "R;") .. encode(r)) -- N: no pudo leer sus beneficios (los addons viejos la ignoran)
   saveMyCheck(r)
 end
 local function requestCheck()
@@ -321,10 +330,12 @@ end
 local function missingOf(r)
   local out = {}
   if not r then return out end
-  if not r.food then out[#out + 1] = T("missFood") end
-  if not r.flask then out[#out + 1] = T("missFlask") end
-  if (r.elix or 0) < 1 then out[#out + 1] = T("missElix") end
-  if (r.buffs or 0) < 4 then out[#out + 1] = T("missBuffs") end
+  if not r.unknown then
+    if not r.food then out[#out + 1] = T("missFood") end
+    if not r.flask then out[#out + 1] = T("missFlask") end
+    if (r.elix or 0) < 1 then out[#out + 1] = T("missElix") end
+    if (r.buffs or 0) < 4 then out[#out + 1] = T("missBuffs") end
+  end
   if r.addon and (r.ench or 0) > 0 then out[#out + 1] = T("missEnch") end
   if r.addon and (r.dur or 100) < 50 then out[#out + 1] = T("missDur"):format(r.dur) end
   return out
@@ -797,7 +808,7 @@ local function hideRows(from)
 end
 local function colored(name, class)
   local cc = U.classColor(class or U.classOf(name))
-  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), name)
+  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), U.fullName(name))
 end
 local dot = { [true] = U.ICON.dotOn, [false] = U.ICON.cross }
 
@@ -900,8 +911,8 @@ local function renderCheck()
   for _, m in ipairs(members) do
     local c = checks[short(m.name)]
     if readyState[short(m.name)] == "y" then nReady = nReady + 1 end
-    if c and not c.food then nFood = nFood + 1 end
-    if c and not c.flask then nFlask = nFlask + 1 end
+    if c and not c.unknown and not c.food then nFood = nFood + 1 end
+    if c and not c.unknown and not c.flask then nFlask = nFlask + 1 end
     if c and c.addon and (c.dur or 100) < 50 then nDur = nDur + 1 end
     if c and not c.addon then nNo = nNo + 1 end
   end
@@ -919,20 +930,23 @@ local function renderCheck()
     local row = rowAt(i, 22)
     local c = checks[short(m.name)]
     local q = hex(U.HEX.muted, "?")
+    local seen = c and not c.unknown
     cell(row, "n", 10, 170, colored(m.name, m.class))
-    cell(row, "f", 185, 55, c and dot[c.food] or q)
-    cell(row, "fl", 240, 55, c and dot[c.flask] or q)
-    cell(row, "e", 295, 60, c and tostring(c.elix) or q)
-    cell(row, "b", 355, 55, c and (c.buffs .. "/6") or q)
+    cell(row, "f", 185, 55, seen and dot[c.food] or q)
+    cell(row, "fl", 240, 55, seen and dot[c.flask] or q)
+    cell(row, "e", 295, 60, seen and tostring(c.elix) or q)
+    cell(row, "b", 355, 55, seen and (c.buffs .. "/6") or q)
     cell(row, "en", 410, 70, c and (c.addon and ((c.ench or 0) == 0 and dot[true] or hex(U.HEX.amber, T("missingN"):format(c.ench))) or hex(U.HEX.muted, T("noAddonCell"))) or q)
     cell(row, "d", 480, 55, c and c.addon and hex((c.dur or 100) < 50 and U.HEX.red or U.HEX.text, (c.dur or 100) .. "%") or q)
     local rs = readyState[short(m.name)]
     cell(row, "r", 535, 70, rs == "y" and hex(U.HEX.green, T("yes")) or rs == "n" and hex(U.HEX.red, T("no")) or rs == "w" and hex(U.HEX.amber, T("wait")) or q)
     row.onEnter = function(self)
       local miss = missingOf(c)
-      if #miss == 0 then return end
+      if #miss == 0 and not (c and c.unknown) then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(m.name)
-      GameTooltip:AddLine(table.concat(miss, " · "), 1, 0.5, 0.5, true); GameTooltip:Show()
+      if #miss > 0 then GameTooltip:AddLine(table.concat(miss, " · "), 1, 0.5, 0.5, true) end
+      if c and c.unknown then GameTooltip:AddLine(T("buffsHidden"), 0.7, 0.7, 0.7, true) end
+      GameTooltip:Show()
     end
     row:SetScript("OnClick", function()
       local miss = missingOf(c)
@@ -1168,7 +1182,7 @@ f:SetScript("OnEvent", function(_, event, ...)
       if inst then showNote(inst, boss, true) end
     elseif kind == "J" and lead then if ns.bossFromRaid then ns.bossFromRaid(rest) end
     elseif kind == "C" then answerCheck()
-    elseif kind == "R" then local r = decode(rest); if r then checks[who] = r; if r.ready then readyState[who] = r.ready end; refresh() end
+    elseif kind == "R" or kind == "N" then local r = decode(rest, kind == "N"); if r then checks[who] = r; if r.ready then readyState[who] = r.ready end; refresh() end
     elseif kind == "P" and lead then local n = tonumber(rest); if n and n > 0 and n <= 60 then showCountdown(n) end end
   elseif event == "ENCOUNTER_START" then
     local _, name = ...

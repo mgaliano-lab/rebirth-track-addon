@@ -233,10 +233,11 @@ local WIN_W, WIN_H, MAX_CARDS, LINE_H, MAX_LINES = 500, 33 + 440 + 44, 20, 14, 2
 local HEAD_H, MIN_H = 28, 46
 local win, offset = nil, 0
 
+local function namesOf(l) local o = {}; for i, w in ipairs(l) do o[i] = ns.ui.fullName(w) end; return table.concat(o, ", ") end
 local function colorName(who)
   local U = ns.ui
   local cc = U.classColor(U.classOf(who))
-  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), who)
+  return ("|cff%02x%02x%02x%s|r"):format(math.floor(cc[1] * 255 + 0.5), math.floor(cc[2] * 255 + 0.5), math.floor(cc[3] * 255 + 0.5), U.fullName(who))
 end
 -- Fecha y hora: «18:42» si es de hoy, «05/12 18:42» si no; full = con segundos y año (tooltip).
 local function when(at, full)
@@ -302,7 +303,7 @@ local function create()
       if not e then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       if e.link and GameTooltip.SetHyperlink then GameTooltip:SetHyperlink(e.link) else GameTooltip:AddLine(T("loose"), 1, 1, 1) end
-      if e.by then GameTooltip:AddLine(T("by"):format(e.by), 0.6, 0.6, 0.6) end
+      if e.by then GameTooltip:AddLine(T("by"):format(ns.ui.fullName(e.by)), 0.6, 0.6, 0.6) end
       GameTooltip:AddLine(when(e.at, true), 0.6, 0.6, 0.6)
       for _, line in ipairs(summary(e, true)) do GameTooltip:AddLine(line, 1, 1, 1) end -- en orden, con fecha y hora completas
       GameTooltip:Show()
@@ -364,7 +365,7 @@ function refresh()
       if open then res = "|cff" .. U.HEX.amber .. T("open") .. "|r"
         if #who > 0 then res = res .. " · " .. colorName(who[1]) .. (n and (" " .. n) or "") end
       elseif e.k == "loot" and e.res == "p" then res = "|cff" .. U.HEX.muted .. T("passed") .. "|r"
-      elseif #who > 1 then res = "|cff" .. U.HEX.amber .. T("tie"):format(table.concat(who, ", ")) .. (n and (" " .. n) or "") .. "|r"
+      elseif #who > 1 then res = "|cff" .. U.HEX.amber .. T("tie"):format(namesOf(who)) .. (n and (" " .. n) or "") .. "|r"
       elseif #who == 1 then res = T("won"):format(colorName(who[1])) .. (n and (" |cff" .. U.HEX.gold .. n .. "|r") or "")
       else res = "|cff" .. U.HEX.muted .. T("unknown") .. "|r" end
       r.win:SetText(res)
