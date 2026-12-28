@@ -13,6 +13,23 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.35.3] - 2026-12-27
+
+### Para todos
+
+- **BiS al día con wowtbc.gg (27/12)**: cambió el mejor ítem en 12 lugares, casi todos en la lista de T1: guerrero
+  Protección y Furia, paladín Protección, Reprensión y Shockadin, y mago Escarcha. También se ajustaron alternativas.
+- **Talentos y hechizos con los valores del último parche**: Golpe mortal, Voluntad de hierro (ahora de 3 puntos),
+  Enfurecer, Bola de Fuego, Explosión Arcana, venenos, Marca mortal, Juramento de Luz y más.
+- **Druida feral**: se suma la build de tanque secundario.
+- **Botín de Las Cavernas del Túmulo**: las piezas que figuraban como «Desconocido» ya dicen qué jefe las suelta.
+- **Ranking de DPS, profesiones y armado de raid**, también actualizados.
+
+### Técnico
+
+- Datos regenerados con `raidtrack/scripts/gen-*.mjs` (cliente 1.60.1.71619). Varias plantillas en español tenían los
+  números atados al orden del inglés anterior: corregidas en `tbc-es.mjs`.
+
 ## [0.35.2] - 2026-12-27
 
 ### Para todos
