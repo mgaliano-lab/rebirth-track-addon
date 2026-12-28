@@ -363,7 +363,8 @@ assert(has(RebirthTrackDB.events, "^bf1;Player%-6065%-044C2423;%d+;663;Lucifron;
 do
   local lm, un, ug, gp, gt, err = GetLootMethod, UnitName, UnitGUID, GetTradePlayerItemLink, GetTradeTargetItemLink, ERR_TRADE_COMPLETE
   ERR_TRADE_COMPLETE = ERR_TRADE_COMPLETE or "Intercambio completo."
-  local with, give, get = "Healz", {}, {}
+  local with, give, get, gunOld = "Healz", {}, {}, GetUnitName
+  GetUnitName = function(u) if u == "NPC" then return with end return gunOld and gunOld(u, true) end
   UnitName = function(u) if u == "NPC" then return with end return un(u) end
   UnitGUID = function(u) if u == "NPC" then return "Player-6065-0000AAAA" end return ug(u) end
   GetTradePlayerItemLink = function(i) return give[i] end
@@ -404,10 +405,32 @@ do
   fire("CHAT_MSG_LOOT", "Recibes botín: " .. link(19032) .. ".")
   local p = C.pendingML()
   for _, x in ipairs(p) do assert(x.item ~= 19031 and x.item ~= 19032, x.item) end
-  -- Pasadas las 2 h ya no se puede intercambiar: deja de estar pendiente.
-  for _, x in ipairs(p) do x.at = x.at - 3 * 3600 end
+  -- Forever: el juego da «Healz» en unas funciones y «Healz Lopez» en otras; se anota siempre completo.
+  local gun, me0 = GetUnitName, UnitGUID
+  GetUnitName = function(u) if u == "NPC" then return "Healz Lopez" end return "Roguebash Dwimorberg" end
+  GetLootMethod = function() return "master", nil, 3 end
+  fire("CHAT_MSG_LOOT", "Healz Lopez recibe botín: " .. link(19040) .. ".")
+  doTrade({}, { link(19040) }, true)
+  ld = events("^ld1;")
+  assert(ld[#ld]:match(";Healz Lopez;Roguebash Dwimorberg;409;19040$"), ld[#ld])
+  -- Las casillas se vacían justo antes del «completado»: igual cuenta. Y a las 3 h también.
+  GetLootMethod = function() return "master", 0, nil end
+  fire("CHAT_MSG_LOOT", "Recibes botín: " .. link(19041) .. ".")
+  p = C.pendingML(); p[#p].at = p[#p].at - 3 * 3600
+  give, get = { link(19041) }, {}
+  fire("TRADE_SHOW"); fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+  give = {}
+  fire("TRADE_PLAYER_ITEM_CHANGED", 1); fire("UI_INFO_MESSAGE", 0, ERR_TRADE_COMPLETE)
+  ld = events("^ld1;")
+  assert(ld[#ld]:match(";Roguebash Dwimorberg;Healz Lopez;409;19041$"), ld[#ld])
+  GetUnitName, UnitGUID = gun, me0
+  -- (el reenvío del canal tiene tope y más abajo se prueba con lo de antes)
+  for l in pairs(C.relayIndex()) do if l:match(";1904[01]$") or l:match(";1904[01];") then C.relayIndex()[l] = nil end end
+  -- Pasadas las 8 h deja de estar pendiente.
+  for _, x in ipairs(C.pendingML()) do x.at = x.at - 9 * 3600 end
   assert(#C.pendingML() == 0)
   GetLootMethod, UnitName, UnitGUID, GetTradePlayerItemLink, GetTradeTargetItemLink, ERR_TRADE_COMPLETE = lm, un, ug, gp, gt, err
+  GetUnitName = gunOld
 end
 print("botín maestro: entregas OK")
 function IsInInstance() return false end
@@ -997,6 +1020,29 @@ do
   local mw = ns.openCouncilMembers()
   local first = mw.checks[1]
   assert(first.who and LC.current() and first.who == LC.current().mlName and first:GetChecked(), "el botín maestro, primero y marcado")
+end
+-- Dado sin «Adjudicar»: por intercambio a mano o desde la ventana de botín, queda en quien lo recibió.
+do
+  local s = LC.current()
+  local _, g = LC.addItems({ { item = "item:16830", dest = "council" }, { item = "item:16830", dest = "council" }, { item = "item:7076", dest = "council" } })
+  ns.councilTraded("Tanque", { 16830 })
+  local a, b, c3 = s.items[g[1]], s.items[g[2]], s.items[g[3]]
+  assert(a.award.to == "Tanque-Nightslayer" and a.award.how == "trade" and a.delivered and not b.award, "una entrega, una copia")
+  ns.councilLooted("Healz", 7076)
+  assert(c3.award.to == "Healz-Nightslayer" and c3.award.how == "ml" and c3.delivered, "botín maestro directo")
+  -- Era para uno y se lo dio a otro: queda el que lo recibió.
+  LC.award(s, g[2], "Healz-Nightslayer", "bis")
+  ns.councilTraded("Druidito", { 16830 })
+  assert(b.award.to == "Druidito-Nightslayer" and b.delivered, b.award.to)
+  ns.councilTraded("Tanque", { 16830, 99999 }) -- ya no queda ninguno pendiente
+  assert(b.award.to == "Druidito-Nightslayer" and a.award.to == "Tanque-Nightslayer")
+  -- Se lo quedó y más tarde se lo dio a otro.
+  local _, g2 = LC.addItems({ { item = "item:16831", dest = "council" } })
+  local k = s.items[g2[1]]
+  LC.award(s, g2[1], s.mlName, "bis")
+  assert(k.award.how == "self" and k.delivered)
+  ns.councilTraded("Tanque", { 16831 })
+  assert(k.award.to == "Tanque-Nightslayer" and k.award.how == "trade" and k.delivered, k.award.to)
 end
 UnitName = realUnitName; GetNumGroupMembers = function() return 0 end
 -- Modo demo: un consejo de prueba vacío, que se llena con Alt+clic; no se guarda nada.
