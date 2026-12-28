@@ -822,16 +822,17 @@ end
 
 -- ── Botín maestro: entregas por intercambio ──────────────────────────────────────────
 -- Con botín maestro, el maestro levanta el ítem y después se lo da a quien corresponde por intercambio.
--- Lo levantado queda anotado a su nombre (lt1) y pendiente acá; si lo entrega por intercambio antes de las
--- 2 h (lo que el juego deja intercambiar el botín ligado), sale un ld1 y el sitio lo pasa a quien lo
+-- Lo levantado queda anotado a su nombre (lt1) y pendiente acá; si lo entrega por intercambio en la misma
+-- noche (el juego dice 2 h, pero se vieron entregas de hasta 3 h 20), sale un ld1 y el sitio lo pasa a quien lo
 -- recibió. Si no lo entrega, queda en el maestro. Lo anotan el que da y el que recibe (los dos ven el
 -- intercambio) y viaja por el canal como el botín.
-local ML_WINDOW = 2 * 3600
-local function shortName(n) return (tostring(n or ""):gsub("%-.*$", ""):lower()) end
+local ML_WINDOW = 8 * 3600
+-- Para comparar: solo el nombre de pila. En Forever unas funciones dan «Nombre Apellido» y otras «Nombre».
+local function shortName(n) return (tostring(n or ""):gsub("%-.*$", ""):lower():match("^%S+")) or "" end
 local function masterLooter()
   local m, party, raid
   if GetLootMethod then m, party, raid = GetLootMethod()
-  elseif C_PartyInfo and C_PartyInfo.GetLootMethod then m = C_PartyInfo.GetLootMethod() end
+  elseif C_PartyInfo and C_PartyInfo.GetLootMethod then m, party, raid = C_PartyInfo.GetLootMethod() end
   if not (m == "master" or (Enum and Enum.LootMethod and m == Enum.LootMethod.Masterlooter)) then return false end
   local name
   if raid then name = UnitName("raid" .. raid) elseif party then name = party == 0 and UnitName("player") or UnitName("party" .. party) end
@@ -867,17 +868,23 @@ local function tradeItems(fn)
   return out
 end
 local function onTradeShow()
-  local name = UnitName and UnitName("NPC")
+  local name = GetUnitName and GetUnitName("NPC", true)
+  if type(name) ~= "string" or name == "" then name = UnitName and UnitName("NPC") end
+  -- En Forever, siempre con apellido.
+  if name and not name:find("[%s%-]") and tostring(selfName()):find(" ", 1, true) and ns.ui and ns.ui.fullName then name = ns.ui.fullName(name) or name end
   trade = name and { target = name, guid = UnitGUID and UnitGUID("NPC"), give = {}, get = {} } or nil
 end
 local function onTradeItems()
   if not trade then return end
-  trade.give, trade.get = tradeItems(GetTradePlayerItemLink), tradeItems(GetTradeTargetItemLink)
+  local give, get = tradeItems(GetTradePlayerItemLink), tradeItems(GetTradeTargetItemLink)
+  -- Al completarse, el juego puede vaciar las casillas antes de avisar: se guarda lo último que había.
+  if #give + #get == 0 and #trade.give + #trade.get > 0 then trade.emptied = GetTime(); return end
+  trade.give, trade.get, trade.emptied = give, get, nil
 end
 local function onTradeDone()
   local t = trade
   trade = nil
-  if not t then return end
+  if not t or (t.emptied and GetTime() - t.emptied > 2) then return end -- lo sacaron antes de cerrar
   local mine = selfName()
   for _, id in ipairs(t.give) do
     local p = takePendingML(mine, id)
@@ -887,6 +894,7 @@ local function onTradeDone()
     local p = takePendingML(t.target, id)
     if p then event("ld1", me() or "", J(tok(t.target), tok(mine), p.inst, id)) end
   end
+  if #t.give > 0 and ns.councilTraded then pcall(ns.councilTraded, t.target, t.give) end
 end
 
 local function onLoot(msg)
@@ -901,6 +909,7 @@ local function onLoot(msg)
         local name, _, difficulty, _, _, _, _, instanceId = GetInstanceInfo()
         event("lt1", (p.self and me() or UnitGUID(who)) or "", J(tok(who), instanceId or 0, difficulty or 0, id, tonumber(count) or 1, tok(name)))
         addPendingML(who, id, instanceId)
+        if not p.self and ns.councilLooted then pcall(ns.councilLooted, who, tonumber(id)) end
         if p.self and ns.lootGlowAdd then pcall(ns.lootGlowAdd, tonumber(id)) end -- brilla en las bolsas
       end
       return

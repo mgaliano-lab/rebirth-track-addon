@@ -1234,7 +1234,7 @@ local function markDelivered(s, n, to)
   say(T("deliveredMsg"):format(linkOf(s.items[n].item), short(to)))
 end
 local function onTradeShow()
-  placed = {}
+  placed, P.justDone = {}, nil
   if not trade then return end
   local target = UnitName and UnitName("NPC")
   if target and not same(target, trade.to) then trade = nil; return end
@@ -1248,12 +1248,54 @@ local function onTradeShow()
   end
 end
 local function onTradeDone()
+  P.justDone = {}
   for _, e in ipairs(placed) do
     local it = e.s.items[e.n]
-    if it and it.award and not it.delivered then markDelivered(e.s, e.n, it.award.to) end
+    if it and it.award and not it.delivered then
+      markDelivered(e.s, e.n, it.award.to)
+      P.justDone[#P.justDone + 1] = itemId(it.item)
+    end
   end
   placed, trade = {}, nil
   if refresh then refresh() end
+end
+
+-- Lo que el botín maestro dio sin pasar por «Adjudicar» (a mano por intercambio, o desde la ventana de
+-- botín): queda para quien lo recibió. Avisa Collect.lua, que ve todos los intercambios y el botín.
+function P.gave(id, to, how)
+  local s = not demo and current()
+  if not s or not isML(s) or same(to, meFull()) then return end
+  local best, bestRank
+  for n, it in pairs(s.items) do
+    local a = it.award
+    local kept = it.delivered and a and a.how == "self" and how == "trade" -- se lo quedó y después lo dio
+    if it.item and (kept or not it.delivered) and itemId(it.item) == id and (how == "trade" or time() - (it.addedAt or 0) <= 900) then
+      -- El que ya era para esa persona, después uno sin adjudicar, uno que era para otro y uno que se quedó.
+      local r = kept and 4 or a and same(a.to, to) and 1 or not a and 2 or a.how == "trade" and 3 or nil
+      if r and (not best or r < bestRank or (r == bestRank and n < best)) then best, bestRank = n, r end
+    end
+  end
+  if not best then return end
+  if bestRank > 1 then
+    local resp = s.items[best].responses[full(to)]
+    local p = table.concat({ s.sid, best, tok(full(to)), resp and resp.kind or "", how, meFull() }, ";")
+    record("la1", s.ml, p)
+    send("A;" .. p); P.relay(s, best, "A;" .. p)
+  end
+  if not s.items[best].delivered then markDelivered(s, best, full(to)) end -- con «ml» ya queda entregado
+  if refresh then refresh() end
+end
+function ns.councilLooted(who, id) P.gave(id, who, "ml") end
+function ns.councilTraded(who, ids)
+  -- El aviso del juego le llega antes a Collect.lua: primero se marca lo que puso «Entregar».
+  if #placed > 0 then onTradeDone() end
+  local skip = P.justDone or {}
+  P.justDone = nil
+  for _, id in ipairs(ids) do
+    local done
+    for i, x in ipairs(skip) do if x == id then table.remove(skip, i); done = true; break end end
+    if not done then P.gave(id, who, "trade") end
+  end
 end
 
 -- Elegir (consejo) y adjudicar. Si se lo queda el looter queda entregado al toque; si va a otro, el

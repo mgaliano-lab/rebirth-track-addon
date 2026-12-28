@@ -13,6 +13,22 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.35.4] - 2026-12-28
+
+### Para todos
+
+- **El botín maestro ya no figura como dueño de lo que repartió**: si le da un ítem a alguien desde la ventana de botín
+  o por intercambio, sin tocar «Adjudicar», el consejo lo anota solo a nombre de quien lo recibió.
+- **Si era para uno y se lo dio a otro**, queda quien lo recibió.
+- **Las entregas valen toda la noche**: antes se perdían las hechas más de 2 horas después de levantar el ítem.
+- En WoW Forever, la entrega queda con nombre y apellido.
+
+### Técnico
+
+- `Collect.lua` avisa a `Council.lua` (`ns.councilTraded`, `ns.councilLooted`): sale un `la1` (`trade` o `ml`) y su `lg1`.
+- `ld1`: ventana de 8 h; comparación por nombre de pila (en Forever el que recibía nunca lo anotaba); se conserva lo
+  que había en el intercambio si el juego vacía las casillas justo antes de avisar que se completó.
+
 ## [0.35.3] - 2026-12-27
 
 ### Para todos
