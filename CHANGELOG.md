@@ -13,6 +13,21 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.35.6] - 2026-12-31
+
+### Para todos
+
+- **BiS al día con wowtbc.gg (31/12)**: cambian tres mejores ítems de la lista de T1:
+  - Paladín Sagrado, piernas: Kilt of Eternal Devotion.
+  - Chamán Restauración, cabeza: Circlet of Preserved Moments.
+  - Chamán Restauración, mano izquierda: Despair's End.
+- **Alternativas reordenadas** para sacerdote Disciplina y Sagrado, druida Restauración y chamán Restauración.
+- El «BiS para…» del botín y de las profesiones acompaña esos cambios, y se actualizan los precios de los materiales.
+
+### Técnico
+
+- `BisData`, `TbcData`, `LootTablesData` y `ProfessionsData` regenerados con `raidtrack/scripts/gen-*.mjs` (cliente 1.60.1.71619).
+
 ## [0.35.5] - 2026-12-31
 
 ### Para todos
