@@ -138,6 +138,7 @@ for _, p in ipairs(PROFS) do
   for _, n in ipairs(p.aliases or {}) do BY_NAME[norm(n)] = p end
 end
 local function profOf(name) return BY_NAME[norm(name)] end
+ns.professionKey = function(name) local p = profOf(name); return p and p.key or nil end
 local function profsOfGame(g)
   local out = {}
   for _, p in ipairs(PROFS) do if not p.games or p.games[g] then out[#out + 1] = p end end
@@ -179,6 +180,7 @@ local function chars()
         for _, line in pairs(c) do
           local f = fields(line)
           if f[1] == "sk1" then
+            ch.skillsAt = tonumber(f[3]) or 0
             for nm, r, m in (f[4] or ""):gmatch("([^,=]+)=(%d+)/(%d+)") do ch.skills[#ch.skills + 1] = { name = nm, rank = tonumber(r), max = tonumber(m) } end
           elseif f[1] == "r1" then
             local ids = {}
@@ -190,6 +192,15 @@ local function chars()
             ch.cds[#ch.cds + 1] = { prof = f[4], list = list }
           end
         end
+        -- Una profesión que dejó (como currentProfessions del sitio): vacía, o con recetas de antes de la
+        -- última lista de habilidades y sin estar en ella (la dejó con un addon anterior al 0.35.5).
+        local has, kept = {}, {}
+        for _, s in ipairs(ch.skills) do local pr = profOf(s.name); if pr then has[pr.key] = true end end
+        for _, r in ipairs(ch.recipes) do
+          local pr = profOf(r.prof)
+          if #r.ids > 0 and not (pr and ch.skillsAt and not has[pr.key] and r.at <= ch.skillsAt) then kept[#kept + 1] = r end
+        end
+        ch.recipes = kept
         out[#out + 1] = ch
       end
     end
@@ -330,20 +341,22 @@ local function build()
       if p then
         local m = member(p.key)
         if m.rank == 0 then m.rank, m.max = r.rank, r.max end
-        local ids = cleanList(p.key, r.ids, votes, cat)
-        m.recipes = #ids
         m.at = math.max(m.at or 0, r.at)
+        m.ids = m.ids or {} -- la misma anotada en dos idiomas (cambió el del juego) cuenta una vez
         local e = entry(p.key)
-        for _, id in ipairs(ids) do
-          if not e.byRecipe[id] then e.byRecipe[id] = {}; e.recipeCount = e.recipeCount + 1 end
-          local w = e.byRecipe[id]
-          w[#w + 1] = ch.guid
+        for _, id in ipairs(cleanList(p.key, r.ids, votes, cat)) do
+          if not m.ids[id] then
+            m.ids[id], m.recipes = true, m.recipes + 1
+            if not e.byRecipe[id] then e.byRecipe[id] = {}; e.recipeCount = e.recipeCount + 1 end
+            local w = e.byRecipe[id]
+            w[#w + 1] = ch.guid
+          end
         end
       end
     end
     for _, cd in ipairs(ch.cds) do
       local p = profOf(cd.prof)
-      if p then member(p.key).cds = cd.list end
+      if p and mine[p.key] and #cd.list > 0 then mine[p.key].cds = cd.list end -- un cooldown solo no la da por aprendida
     end
     for _, key in ipairs(order) do
       local e = entry(key)

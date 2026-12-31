@@ -13,6 +13,26 @@ Al taggear `vX.Y.Z` la versión tiene que estar arriba de todo y coincidir con `
 `.toc`. La 0.2.0 es el inicio de este changelog: resume todo lo que hace el addon hasta ahí. Lo
 anterior está en [docs/CHANGELOG-anterior.md](docs/CHANGELOG-anterior.md).
 
+## [0.35.5] - 2026-12-31
+
+### Para todos
+
+- **Si dejás una profesión, dejás de figurar**: en segundos sale de «Profesiones de la guild» para todos, con sus recetas
+  y cooldowns. Los que la habían dejado antes y seguían apareciendo se corrigen solos.
+- **Si la volvés a aprender, arrancás de cero**: ya no reaparecen las recetas de antes.
+- **Nadie se queda con datos viejos**: al entrar, cada addon avisa qué tan al día está lo de tus personajes y, al que le
+  falta algo, se le manda. Antes, si cambiabas de profesión sin nadie conectado, el resto podía no enterarse.
+- Cambiar el idioma del juego ya no hace contar dos veces la misma receta.
+
+### Técnico
+
+- `Collect.lua`: al faltar una profesión en dos lecturas separadas por 10 s, `r1` y `cd1` se anotan vacíos con la hora de
+  ahora y viajan por RTK1 (le ganan a lo viejo también en el sitio). `sk1` vacío si dejó todas (Forever). Gancho a `AbandonSkill`.
+- Con un encabezado plegado solo se conserva lo que estaba en ese encabezado (`skillHeads`), no todo lo que falta.
+- El Salero en la bolsa y la ventana todavía abierta ya no reviven la profesión.
+- Mensajes nuevos `p` (hora de lo último de p1, sk1, r1 y cd1) y `q` (pedido de lo que falta); los addons anteriores los ignoran.
+- `Professions.lua`: para quien tiene un addon anterior, no cuenta un `r1` de antes de su `sk1` que no está en él.
+
 ## [0.35.4] - 2026-12-28
 
 ### Para todos
