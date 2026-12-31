@@ -4953,3 +4953,125 @@ assert(loadfile("RebirthTrack/Perf.lua"))("RebirthTrack", ns)
   C_Timer.After = oldAfter; C_VoiceChat = nil
   print("ventana única, jefes, voz y ajustes OK")
 end
+
+-- ── Dejar una profesión ───────────────────────────────────────────────────────────────────
+-- Deja de figurar acá, para la guild (viaja por el canal) y para el sitio (queda en la base del addon).
+do
+  local D, C, P = RebirthTrackDB.data, ns._collect, ns._professions
+  local ME, NOW = UnitGUID("player"), time()
+  local saved = D[ME]
+  local old = { GetNumSkillLines, GetSkillLineInfo, GetProfessions, GetProfessionInfo, GetTime, time, C_Timer.After }
+  local clock, wall = GetTime() + 5000, NOW
+  GetTime = function() return clock end
+  time = function() return wall end
+  local function sent(pat) for _, s in ipairs(sentAddon) do if s[1] == "RTK1" and s[2]:find(pat) then return s[2] end end end
+  local function fresh(o)
+    D[ME] = { p1 = "p1;" .. ME .. ";" .. NOW .. ";Roguebash;Nightslayer;us;5;ROGUE;Orc;60;Horde;Rebirth Knights" }
+    for k, v in pairs(o) do D[ME][k] = v end
+    sentAddon = {}
+    wall = wall + 100
+  end
+  local function L(k, rest) return k .. ";" .. ME .. ";" .. NOW .. ";" .. rest end
+  local function has(key) local pr = P.build()[key]; for _, m in ipairs(pr and pr.members or {}) do if m.guid == ME then return m end end end
+
+  -- WoW Forever: profesiones por GetProfessions (y r1 siempre con nivel 0).
+  local profs = {}
+  GetNumSkillLines, GetSkillLineInfo = nil, nil
+  GetProfessions = function() return profs[1] and 1, profs[2] and 2, nil, profs[4] and 4, profs[5] and 5 end
+  GetProfessionInfo = function(i) return table.unpack(profs[i], 1, 4) end
+  profs = { { "Sastrería", 1, 80, 150 }, nil, nil, nil, { "Cooking", 1, 40, 75 } }
+  fresh({ sk1 = L("sk1", "Alquimia=290/300,Sastrería=80/150,Cocina=40/75"), ["r1:Alquimia"] = L("r1", "Alquimia;0;0;s2330"),
+    ["cd1:Alquimia"] = L("cd1", "Alquimia;s11479=" .. (NOW + 7200)), ["r1:Cocina"] = L("r1", "Cocina;0;0;s2538"),
+    ["r1:Venenos"] = L("r1", "Venenos;0;0;s2835"), ["r1:Sastrería"] = L("r1", "Sastrería;0;0;s3915") })
+  assert(has("alchemy"), "antes figuraba")
+  fire("SKILL_LINES_CHANGED")
+  assert(D[ME]["r1:Alquimia"] == ("r1;%s;%d;Alquimia;0;0;"):format(ME, wall), D[ME]["r1:Alquimia"])
+  assert(D[ME]["cd1:Alquimia"] == ("cd1;%s;%d;Alquimia;"):format(ME, wall), D[ME]["cd1:Alquimia"])
+  assert(D[ME].sk1:match(";Sastrería=80/150,Cooking=40/75$"), D[ME].sk1)
+  assert(sent(";r1;.*;Alquimia;0;0;$") and sent(";cd1;.*;Alquimia;$") and sent(";sk1;"), "la baja viaja por el canal")
+  assert(D[ME]["r1:Cocina"]:find("s2538", 1, true), "cambiar el idioma del juego no es dejarla")
+  assert(D[ME]["r1:Venenos"]:find("s2835", 1, true) and D[ME]["r1:Sastrería"]:find("s3915", 1, true), "lo demás queda igual")
+  assert(not has("alchemy") and has("tailoring") and has("cooking").recipes == 1, "ya no figura")
+  sentAddon = {}
+  wall = wall + 100
+  fire("SKILL_LINES_CHANGED")
+  assert(not sent(";[srcd]+1;"), "sin cambios no se repite")
+  -- Con la ventana todavía abierta el juego la sigue mostrando: no vuelve. Aprenderla de nuevo arranca de cero.
+  local oldTL, oldRec = GetTradeSkillLine, recipes
+  GetTradeSkillLine = function() return "Alquimia", 0, 0 end
+  recipes = { { "Poción", "optimal", "|cffffffff|Hitem:118:0|h[Poción]|h|r", 0 } }
+  C.readTradeSkill()
+  assert(D[ME]["r1:Alquimia"]:match(";Alquimia;0;0;$"), "la ventana abierta no la revive")
+  profs[2] = { "Alquimia", 1, 1, 75 }
+  fire("SKILL_LINES_CHANGED")
+  C.readTradeSkill()
+  assert(D[ME]["r1:Alquimia"]:match(";Alquimia;0;0;i118$"), "sin las recetas de antes: " .. D[ME]["r1:Alquimia"])
+  assert(has("alchemy").recipes == 1)
+  GetTradeSkillLine, recipes = oldTL, oldRec
+  -- Dejó las únicas que tenía: la lista queda vacía.
+  profs = {}
+  fresh({ sk1 = L("sk1", "Minería=80/150") })
+  fire("SKILL_LINES_CHANGED")
+  assert(D[ME].sk1 == ("sk1;%s;%d;"):format(ME, wall) and not has("mining"), D[ME].sk1)
+  -- El juego tardó en cargarlas: a los 10 s están, no se borra nada.
+  fresh({ sk1 = L("sk1", "Alquimia=290/300"), ["r1:Alquimia"] = L("r1", "Alquimia;0;0;s2330") })
+  local wait = {}
+  C_Timer.After = function(_, fn) wait[#wait + 1] = fn end
+  C.collectSkills()
+  profs = { { "Alquimia", 1, 290, 300 } }
+  while #wait > 0 do table.remove(wait, 1)() end
+  C_Timer.After = old[7]
+  assert(D[ME]["r1:Alquimia"]:find("s2330", 1, true) and D[ME].sk1:find("290/300", 1, true), "una lectura a medias no borra")
+
+  -- Classic: con otra sección plegada también se nota; con la suya plegada, no se toca.
+  GetProfessions, GetProfessionInfo = nil, nil
+  local skills
+  GetNumSkillLines = function() return #skills end
+  GetSkillLineInfo = function(i) return table.unpack(skills[i], 1, 7) end
+  skills = { { "Profesiones", true, true }, { "Alquimia", false, nil, 290, 0, 0, 300 }, { "Minería", false, nil, 80, 0, 0, 150 }, { "Armas", true, true }, { "Dagas", false, nil, 300, 0, 0, 300 } }
+  fresh({})
+  fire("SKILL_LINES_CHANGED")
+  D[ME]["r1:Alquimia"] = L("r1", "Alquimia;290;300;s2330")
+  skills = { { "Profesiones", true, false }, { "Armas", true, true }, { "Dagas", false, nil, 300, 0, 0, 300 } }
+  fire("SKILL_LINES_CHANGED")
+  assert(D[ME].sk1:find("Alquimia=290/300", 1, true) and D[ME]["r1:Alquimia"]:find("s2330", 1, true), "plegada no es dejada")
+  skills = { { "Profesiones", true, true }, { "Minería", false, nil, 80, 0, 0, 150 }, { "Armas", true, false } }
+  fire("SKILL_LINES_CHANGED")
+  assert(not D[ME].sk1:find("Alquimia", 1, true) and D[ME].sk1:find("Dagas=300/300", 1, true), D[ME].sk1)
+  assert(D[ME]["r1:Alquimia"]:match(";0;0;$"), "las armas plegadas no la retienen")
+
+  -- Alguien con un addon anterior: no manda la baja, pero su lista de habilidades es más nueva.
+  local G = "Player-6065-0777"
+  local function peer(line) fire("CHAT_MSG_ADDON", "RTK1", "D;7f;1;1;" .. line, "GUILD", "Velka-Nightslayer") end
+  peer("p1;" .. G .. ";" .. NOW .. ";Velka;Nightslayer;us;5;MAGE;Gnome;60;Alliance;Rebirth Knights")
+  peer("r1;" .. G .. ";" .. NOW .. ";Encantamiento;0;0;s13501")
+  local function velka() local e = P.build().enchanting; for _, m in ipairs(e and e.members or {}) do if m.guid == G then return true end end end
+  assert(velka(), "sin lista de habilidades vale la ventana")
+  peer("sk1;" .. G .. ";" .. (NOW + 5) .. ";Minería=10/75")
+  assert(not velka(), "la dejó")
+  peer("r1;" .. G .. ";" .. (NOW + 9) .. ";Encantamiento;0;0;s13501")
+  assert(velka(), "la aprendió después de esa lista")
+
+  -- Ponerse al día: se anuncia lo último; al que le falta lo pide y el dueño lo manda una vez.
+  sentAddon = {}
+  C.announceMine()
+  local inv = sent("^p;" .. ME:gsub("%-", "%%-") .. ";")
+  assert(inv and inv:find("sk1=" .. wall, 1, true) and inv:find("r1:Alquimia=" .. wall, 1, true), tostring(inv))
+  for _, s in ipairs(sentAddon) do assert(#s[2] <= 255, "entra en un mensaje") end
+  local function net(m) fire("CHAT_MSG_ADDON", "RTK1", m, "GUILD", "Velka-Nightslayer") end
+  sentAddon = {}
+  net("q;" .. ME .. ";r1:Alquimia"); net("q;" .. ME .. ";r1:Alquimia"); net("q;" .. ME .. ";rep1"); net("q;" .. G .. ";sk1")
+  local n = 0
+  for _, s in ipairs(sentAddon) do if s[2]:match("^D;") then n = n + 1 end end
+  assert(n == 1 and sent(";r1;.*;Alquimia;0;0;$"), "lo manda el dueño, una vez, y nada privado: " .. n)
+  sentAddon = {}
+  net("p;" .. G .. ";sk1=" .. (NOW + 5) .. ",r1:Encantamiento=" .. (NOW + 50) .. ",rep1=" .. (NOW + 50))
+  local function asks() local out = {} for _, s in ipairs(sentAddon) do if s[2]:match("^q;") then out[#out + 1] = s[2] end end return out end
+  assert(#asks() == 1 and asks()[1] == "q;" .. G .. ";r1:Encantamiento", "pide solo lo que tiene viejo")
+  net("p;" .. G .. ";r1:Encantamiento=" .. (NOW + 50))
+  assert(#asks() == 1, "no insiste enseguida")
+
+  D[G], D[ME] = nil, saved
+  GetNumSkillLines, GetSkillLineInfo, GetProfessions, GetProfessionInfo, GetTime, time, C_Timer.After = table.unpack(old, 1, 7)
+  print("dejar una profesión OK")
+end

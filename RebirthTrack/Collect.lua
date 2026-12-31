@@ -50,6 +50,10 @@
 -- Por el canal (mensajes de hasta 255 caracteres):
 --   "D;id;parte;partes;texto"  una línea, en partes de 200 caracteres
 --   "E;desde"                  al entrar: «mandenme lo que cambió desde esta hora»
+--   "p;dueño;clave=hora,…"     lo último de cada dato de tus personajes (p1, sk1, r1, cd1): «esto es lo mío»
+--   "q;dueño;clave"            «eso me falta o lo tengo viejo»: lo manda el dueño (ver «Ponerse al día»)
+-- Al dejar una profesión, r1 y cd1 quedan vacíos con la hora de ahora («r1;…;Alquimia;0;0;»): así el
+-- borrado viaja y le gana a lo viejo en cada addon y en el sitio.
 -- Las tiradas (rl1) y el botín de instancias (lt1) también viajan por el canal y se reenvían a quien
 -- entra (ver «Reenvío»): así llegan al sitio aunque quien estuvo en la instancia no tenga la app.
 local ADDON, ns = ...
@@ -252,9 +256,11 @@ end
 -- Primero lo chico y lo que más cambia (cooldowns, posición, personaje…); las recetas y sus
 -- definiciones, que son largas, al final. Dentro de cada grupo, lo más nuevo primero.
 local REPLY_ORDER = { cd1 = 1, pos1 = 2, p1 = 3, sk1 = 4, t1 = 5, eq1 = 6, tt1 = 7, r1 = 8, rd1 = 9 }
+local announceSoon
 local function onHello(rest)
   local since = tonumber(rest)
   if not since then return end
+  announceSoon()
   local asked = GetTime()
   local function fresh(k) return not ((heardAt[k] or -1) >= asked) end
   C_Timer.After(2 + math.random() * 6, function()
@@ -295,6 +301,84 @@ ns.onComm = ns.onComm or {}
 ns.onComm.D = onData
 ns.onComm.E = onHello
 
+-- ── Ponerse al día ─────────────────────────────────────────────────────────────────────
+-- «E» trae lo que cambió desde la última salida, hasta un tope y solo si alguien conectado lo tiene: si
+-- dejaste una profesión sin nadie más jugando, el resto podía no enterarse nunca. Por eso cada uno
+-- anuncia la hora de lo último de sus personajes (al entrar y, como mucho cada 10 minutos, cuando entra
+-- otro); a quien le falta algo o lo tiene viejo lo pide, y el dueño lo manda una sola vez para todos.
+local INVENTORY = { p1 = true, sk1 = true, r1 = true, cd1 = true }
+local ANNOUNCE_EVERY, ASK_EVERY = 600, 60
+local askedAt, answeredAt, announcedAt = {}, {}, -math.huge
+local function lineAt(line) return line and tonumber((select(3, split4(line)))) or 0 end
+local function recent(at, every) return at and GetTime() - at < every end
+
+-- Proyecto y guild de un personaje propio (p1 sin «@»).
+local function homeOf(c)
+  if not c or not c.p1 or c.p1:sub(1, 1) == "@" then return nil end
+  local project, guild = (select(4, split4(c.p1)) or ""):match("^[^;]*;[^;]*;[^;]*;([^;]*);[^;]*;[^;]*;[^;]*;[^;]*;(.*)$")
+  return project and guild ~= "" and (project .. ";" .. guild) or nil
+end
+local function announceMine(alts)
+  if not ns.send then return end
+  announcedAt = GetTime()
+  local data = store().data
+  local home = homeOf(data[me() or ""])
+  if not home then return end
+  for owner, c in pairs(data) do
+    if owner == me() or (alts and owner:match("^Player%-") and homeOf(c) == home) then
+      local keys = {}
+      for key, line in pairs(c) do
+        if INVENTORY[key:match("^%w+")] and line:sub(1, 1) ~= "@" then keys[#keys + 1] = key .. "=" .. lineAt(line) end
+      end
+      table.sort(keys)
+      local head = "p;" .. owner .. ";"
+      local msg = head
+      for _, k in ipairs(keys) do
+        if #msg > #head and #msg + #k + 1 > 240 then ns.send(msg); msg = head end
+        msg = msg .. (#msg > #head and "," or "") .. k
+      end
+      if #msg > #head then ns.send(msg) end
+    end
+  end
+end
+function announceSoon()
+  if recent(announcedAt, ANNOUNCE_EVERY) then return end
+  announcedAt = GetTime()
+  C_Timer.After(5 + math.random() * 25, function() pcall(announceMine) end)
+end
+
+ns.onComm.p = function(rest)
+  local owner, list = rest:match("^(Player%-[%w%-]+);(.+)$")
+  if not owner or owner == me() then return end
+  local function behind(key, at) return lineAt((store().data[owner] or {})[key]) < at end
+  local want = {}
+  for key, at in list:gmatch("([^,=]+)=(%d+)") do
+    at = tonumber(at)
+    if INVENTORY[key:match("^%w+")] and at <= time() + 86400 and behind(key, at) then want[#want + 1] = { key = key, at = at } end
+  end
+  if #want == 0 then return end
+  C_Timer.After(1 + math.random() * 8, function()
+    for _, w in ipairs(want) do
+      local k = owner .. "/" .. w.key
+      if behind(w.key, w.at) and not recent(askedAt[k], ASK_EVERY) then
+        askedAt[k] = GetTime()
+        ns.send("q;" .. owner .. ";" .. w.key)
+      end
+    end
+  end)
+end
+ns.onComm.q = function(rest)
+  local owner, key = rest:match("^(Player%-[%w%-]+);(.+)$")
+  if not owner then return end
+  local k = owner .. "/" .. key
+  askedAt[k] = GetTime() -- ya lo pidió otro: no hace falta repetirlo
+  local c = store().data[owner]
+  local line = c and c[key]
+  if not line or line:sub(1, 1) == "@" or not INVENTORY[key:match("^%w+")] or recent(answeredAt[k], ASK_EVERY) then return end
+  answeredAt[k] = GetTime()
+  shareLater(line, function() return c[key] == line end)
+end
+
 -- ── Personaje ──────────────────────────────────────────────────────────────────────────
 local function collectPlayer(atLogout)
   local g = me()
@@ -318,25 +402,42 @@ local function collectPlayer(atLogout)
     race or "", UnitLevel("player") or 0, UnitFactionGroup and UnitFactionGroup("player") or "", tok(guild)), true)
 end
 
-local function collectSkills()
-  local g, out = me(), {}
-  if not g then return end
+-- La profesión de un nombre, en español o en inglés (nil: armas, idiomas, venenos…). Se compara por
+-- profesión y no por nombre: al cambiar el idioma del juego, Cocina pasa a ser Cooking.
+local function profKey(name) return ns.professionKey and ns.professionKey(name) or nil end
+
+-- Las habilidades que el juego dice ahora: lista de «nombre=nivel/máx» y si falta ver algo por estar
+-- plegado. nil si este cliente no las da.
+local function readSkills()
+  local g, out, folded = me(), {}, false
+  if not g then return nil end
   if GetNumSkillLines and GetSkillLineInfo then
-    local folded = false
+    local d = store()
+    d.skillHeads = d.skillHeads or {}
+    local heads = d.skillHeads[g] or {} -- bajo qué encabezado se vio cada habilidad
+    d.skillHeads[g] = heads
+    local shut, head = {}, ""
     for i = 1, GetNumSkillLines() or 0 do
       local name, header, expanded, rank, _, _, max = GetSkillLineInfo(i)
-      if header and not expanded then folded = true end
-      if name and not header and rank then out[#out + 1] = tok(name) .. "=" .. rank .. "/" .. (max or 0) end
+      if name and header then
+        head = tok(name)
+        if not expanded then folded, shut[head] = true, true end
+      elseif name and rank then
+        out[#out + 1] = tok(name) .. "=" .. rank .. "/" .. (max or 0)
+        heads[tok(name)] = head
+      end
     end
     -- Con un encabezado plegado en la ventana de Habilidades («Profesiones», «Profesiones
     -- secundarias»…) el juego no lista lo de adentro: se conserva lo anotado antes en vez de borrarlo
-    -- (si no, desaparecías de Minería, Herboristería, Pesca… en la lista de profesiones).
-    local old = folded and store().data[g] and store().data[g].sk1
+    -- (si no, desaparecías de Minería, Herboristería, Pesca… en la lista de profesiones). Solo lo que
+    -- estaba en un encabezado plegado: hasta la 0.35.4 alcanzaba con tener plegadas las armas para que
+    -- una profesión que dejaste siguiera figurando.
+    local old = folded and d.data[g] and d.data[g].sk1
     if old then
       local have = {}
       for _, e in ipairs(out) do have[e:match("^([^=]+)=")] = true end
       for nm, v in ((select(4, split4(old))) or ""):gmatch("([^,=]+)=([^,]+)") do
-        if not have[nm] then out[#out + 1] = nm .. "=" .. v end
+        if not have[nm] and (not heads[nm] or shut[heads[nm]]) then out[#out + 1] = nm .. "=" .. v end
       end
     end
   elseif GetProfessions and GetProfessionInfo then
@@ -347,8 +448,61 @@ local function collectSkills()
         if name then out[#out + 1] = tok(name) .. "=" .. (rank or 0) .. "/" .. (max or 0) end
       end
     end
+  else return nil end
+  return out, folded
+end
+local function profsIn(list)
+  local have = {}
+  for _, e in ipairs(list) do
+    local k = profKey(e:match("^([^=]+)="))
+    if k then have[k] = true end
   end
-  if #out > 0 then put(g, "sk1", table.concat(out, ","), true) end
+  return have
+end
+-- Lo anotado (sk1, r1, cd1) de profesiones que ya no están en la lista.
+local function lostProfs(list)
+  local c, have, lost = store().data[me()] or {}, profsIn(list), {}
+  for key, line in pairs(c) do
+    local t, prof = key:match("^(%w+):(.+)$")
+    local k = (t == "r1" or t == "cd1") and profKey(prof)
+    local rest = k and (select(4, split4(line)) or ""):match("([^;]*)$") or ""
+    if k and not have[k] and rest ~= "" then lost[#lost + 1] = key end
+  end
+  for nm in ((c.sk1 and select(4, split4(c.sk1))) or ""):gmatch("([^,=]+)=") do
+    local k = profKey(nm)
+    if k and not have[k] then lost[#lost + 1] = "sk1:" .. nm end
+  end
+  table.sort(lost)
+  return lost
+end
+
+-- Si falta una profesión que estaba, se vuelve a mirar a los 10 segundos y recién ahí se da por dejada:
+-- mientras carga, el juego puede no listarlas todas, y borrar de más obliga a reabrir la ventana.
+local checking = false
+local function collectSkills(confirmed)
+  local g, out = me(), readSkills()
+  if not g or not out then return end
+  local lost = lostProfs(out)
+  local sig = table.concat(lost, ",")
+  if sig ~= "" and sig ~= confirmed then
+    if not checking then
+      checking = true
+      C_Timer.After(10, function() checking = false; pcall(collectSkills, sig) end)
+    end
+    return
+  end
+  if #out > 0 or sig ~= "" then put(g, "sk1", table.concat(out, ","), true) end
+  for _, key in ipairs(lost) do
+    local t, prof = key:match("^(%w+):(.+)$")
+    if t == "r1" then put(g, "r1", J(prof, 0, 0, ""), true)
+    elseif t == "cd1" then put(g, "cd1", J(prof, ""), true) end
+  end
+end
+-- ¿El juego dice que no la tenés? (false si no se sabe).
+local function dropped(prof)
+  local k = profKey(prof)
+  local list, folded = readSkills()
+  return k and list and not folded and not profsIn(list)[k] or false
 end
 
 -- ── Profesiones: recetas y cooldowns (con la ventana de la profesión abierta) ───────────
@@ -418,10 +572,11 @@ saveCooldowns = function(prof, cds, covers)
 end
 
 -- Las recetas se suman a las que ya estaban: una lista con categorías cerradas o con filtros no
--- borra nada. Si el nivel bajó (la olvidó y la volvió a aprender), arranca de cero.
+-- borra nada. Si el nivel bajó (la olvidó y la volvió a aprender), arranca de cero. Con la ventana
+-- abierta al dejar la profesión el juego todavía la muestra: no se vuelve a anotar.
 local function saveProfession(prof, rank, max, ids, cds)
   local g = me()
-  if not g or not prof or prof == "" or prof == "UNKNOWN" then return end
+  if not g or not prof or prof == "" or prof == "UNKNOWN" or dropped(prof) then return end
   prof, rank = tok(prof), tonumber(rank) or 0
   local set, list = {}, {}
   local c = store().data[g]
@@ -585,7 +740,7 @@ scanCooldowns = function()
   for item, spell in pairs(ITEM_CD) do
     local count = (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(item)) or (GetItemCount and GetItemCount(item)) or 0
     local prof = profName(spell)
-    if prof and count > 0 then
+    if prof and count > 0 and not dropped(prof) then -- con el Salero en la bolsa pero sin Peletería, no
       local ok, start, dur = pcall(itemCd, item)
       if ok then
         local l = left(start, dur)
@@ -1398,6 +1553,7 @@ local ON = {
     C_Timer.After(15, function()
       for _, fn in ipairs({ collectPlayer, collectSkills, collectGear, collectTalents, collectTalentTree, collectReputation, collectQuests }) do pcall(fn) end
       if ns.send then ns.send("E;" .. math.max(0, (store().syncAt or 0) - 86400)) end
+      C_Timer.After(20, function() pcall(announceMine, true) end) -- después de confirmar las profesiones
       pcall(function() if QueryGuildEventLog and IsInGuild() then QueryGuildEventLog() end end)
     end)
     if C_Timer.NewTicker then
@@ -1463,6 +1619,7 @@ local ON = {
 local cf = CreateFrame("Frame")
 for e in pairs(ON) do pcall(cf.RegisterEvent, cf, e) end -- los que una versión no tiene, se saltean
 cf:SetScript("OnEvent", function(_, e, ...) local fn = ON[e]; if fn then fn(...) end end)
+if hooksecurefunc and AbandonSkill then hooksecurefunc("AbandonSkill", function() soon("skills", collectSkills) end) end
 if hooksecurefunc and PlaceAuctionBid then hooksecurefunc("PlaceAuctionBid", function(...) pcall(onBid, ...) end) end
 
 -- /rt datos: qué hay anotado.
@@ -1483,7 +1640,7 @@ function ns.dataSummary()
 end
 
 -- Para las pruebas.
-ns._collect = { onTradeShow = onTradeShow, onTradeItems = onTradeItems, onTradeDone = onTradeDone, pendingML = pendingML,  put = put, collectPosition = collectPosition, resetPosition = function() last.at = -math.huge end, putPeer = putPeer, share = share, pattern = pattern,
+ns._collect = { onTradeShow = onTradeShow, onTradeItems = onTradeItems, onTradeDone = onTradeDone, pendingML = pendingML,  put = put, collectPosition = collectPosition, collectSkills = collectSkills, announceMine = announceMine, resetPosition = function() last.at = -math.huge end, putPeer = putPeer, share = share, pattern = pattern,
   collectTalentTree = collectTalentTree, collectOwnedAuctions = collectOwnedAuctions, collectInvoices = collectInvoices, readTradeSkill = readTradeSkill,
   readCraft = readCraft, scanCooldowns = scanCooldowns, collectGuildBank = collectGuildBank, collectGuildEvents = collectGuildEvents, collectGuildMoneyLog = collectGuildMoneyLog, onLoot = onLoot,
   onRollMsg = onRollMsg, putRelay = putRelay, relayIndex = relayIndex, pruneRelay = pruneRelay, onStartRoll = onStartRoll, onEncounterEnd = onEncounterEnd, flushStaleRolls = flushStaleRolls, fmtPattern = fmtPattern, openRolls = function() return rolls end,
